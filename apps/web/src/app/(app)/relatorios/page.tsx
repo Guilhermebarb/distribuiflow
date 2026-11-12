@@ -1,6 +1,6 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Download, Lock, Printer } from 'lucide-react';
+import { Download, FileSpreadsheet, Lock, Printer } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
@@ -49,7 +49,8 @@ function ReportsInner() {
             <Field label="De"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
             <Field label="Até"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
             <div className="ml-auto flex gap-2">
-              <Button variant="secondary" onClick={() => download(`/reports/${key}`, { ...q, format: 'csv' }, `${key}.csv`).catch(toast.error)}><Download className="h-4 w-4" /> CSV</Button>
+              <Button variant="secondary" disabled={locked} onClick={() => download(`/reports/${key}`, { ...q, format: 'xlsx' }, `${key}.xlsx`).catch(toast.error)}><FileSpreadsheet className="h-4 w-4" /> Excel</Button>
+              <Button variant="ghost" disabled={locked} onClick={() => download(`/reports/${key}`, { ...q, format: 'csv' }, `${key}.csv`).catch(toast.error)}><Download className="h-4 w-4" /> CSV</Button>
               <Button variant="secondary" onClick={() => window.print()} title="Use 'Salvar como PDF' na janela de impressão"><Printer className="h-4 w-4" /> Imprimir / PDF</Button>
             </div>
           </div>
@@ -73,7 +74,7 @@ function ReportsInner() {
                 </div>
               )}
               {report.data.notes && <ul className="mt-3 list-disc pl-5 text-xs text-muted">{report.data.notes.map((n: string) => <li key={n}>{n}</li>)}</ul>}
-              <p className="no-print mt-4 text-xs text-muted">Exportação Excel (.xlsx) ainda não disponível — o CSV abre normalmente no Excel. PDF via impressão do navegador.</p>
+              <p className="no-print mt-4 text-xs text-muted">Excel (.xlsx) com valores numéricos e título do período; PDF pela impressão do navegador.</p>
             </div>
           ) : <Empty title="Selecione um relatório" />}
         </Card>

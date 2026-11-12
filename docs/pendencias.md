@@ -20,8 +20,7 @@ Estado real em 12/11/2026. Nada aqui está implementado; o que está pronto est�
 - `docker compose up` validado num host com Docker (o CI constrói as imagens, mas não as executou).
 
 ## Funcionalidades
-- **Arquivos:** upload de imagens de produto e de comprovantes (armazenamento S3); hoje a imagem é só por URL.
-- **Excel:** importação `.xlsx` e exportação de relatórios em `.xlsx` (hoje: CSV, e PDF pela impressão do navegador).
+- **Arquivos:** comprovantes anexados a contas e vendas; armazenamento em S3 quando houver mais de um servidor (fotos de produto já existem, em disco).
 - **Estoque:** lotes e validade (tabela preparada), vários depósitos e transferência entre filiais (tabela preparada), sugestão de compra por estoque mínimo.
 - **Compras:** gerar o pedido de compra direto do XML da NF-e importado; crédito financeiro com fornecedor na devolução de compra.
 - **Financeiro:** conciliação de um lançamento bancário com vários movimentos (depósito de lote de cartão); centro de custo com relatório; regras de desconto por cliente/grupo além da tabela de preços.

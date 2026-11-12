@@ -65,8 +65,11 @@ services:
       EXPOSE_DOCS: ${EXPOSE_DOCS:-false}
       # Estado do servidor gravado por scripts/watchdog.sh (mostrado em Painel da plataforma › Saúde)
       MONITOR_STATUS_FILE: /app/monitor/status.json
+      # Fotos de produto enviadas pelas empresas (incluídas no backup diário)
+      UPLOAD_DIR: /app/uploads
     volumes:
       - ./monitor:/app/monitor:ro
+      - ./uploads:/app/uploads
     ports:
       - "127.0.0.1:${API_PORT:-3333}:3333"
 

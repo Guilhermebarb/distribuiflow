@@ -1558,7 +1558,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "format": "uri"
+                        "maxLength": 500
                       },
                       {
                         "type": "null"
@@ -1670,6 +1670,20 @@
     "/api/products/export": {
       "get": {
         "operationId": "ProductsController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Produtos"
+        ]
+      }
+    },
+    "/api/products/import-template": {
+      "get": {
+        "operationId": "ProductsController_template",
         "parameters": [],
         "responses": {
           "200": {
@@ -1848,7 +1862,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "format": "uri"
+                        "maxLength": 500
                       },
                       {
                         "type": "null"
@@ -1878,6 +1892,71 @@
       },
       "delete": {
         "operationId": "ProductsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Produtos"
+        ]
+      }
+    },
+    "/api/products/{id}/image": {
+      "post": {
+        "operationId": "ProductsController_uploadImage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "data": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 3000000
+                  }
+                },
+                "required": [
+                  "data"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Produtos"
+        ]
+      },
+      "delete": {
+        "operationId": "ProductsController_removeImage",
         "parameters": [
           {
             "name": "id",
@@ -2080,11 +2159,16 @@
                     "type": "string",
                     "minLength": 10,
                     "maxLength": 2000000
+                  },
+                  "file": {
+                    "type": "string",
+                    "maxLength": 7000000
+                  },
+                  "fileName": {
+                    "type": "string",
+                    "maxLength": 200
                   }
-                },
-                "required": [
-                  "csv"
-                ]
+                }
               }
             }
           }
@@ -2595,6 +2679,59 @@
         "parameters": [],
         "responses": {
           "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Clientes"
+        ]
+      }
+    },
+    "/api/customers/import-template": {
+      "get": {
+        "operationId": "CustomersController_template",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Clientes"
+        ]
+      }
+    },
+    "/api/customers/import": {
+      "post": {
+        "operationId": "CustomersController_import",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "maxLength": 7000000
+                  },
+                  "csv": {
+                    "type": "string",
+                    "maxLength": 2000000
+                  },
+                  "fileName": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
             "description": ""
           }
         },
@@ -8337,6 +8474,37 @@
         },
         "tags": [
           "Webhooks"
+        ]
+      }
+    },
+    "/api/files/{tenant}/{name}": {
+      "get": {
+        "operationId": "FilesController_get",
+        "parameters": [
+          {
+            "name": "tenant",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Arquivos"
         ]
       }
     }

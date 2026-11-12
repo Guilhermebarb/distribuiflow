@@ -5,6 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, ErrorBox, Field, Input, Modal, PageHeader, Pagination, Select, Spinner, Textarea, useToast } from '@/components/ui';
+import { ExportButtons, SpreadsheetImport } from '@/components/spreadsheet';
+import { ProductPhoto } from '@/components/product-photo';
 import { api, download } from '@/lib/api';
 import { brl, date, num, parseDecimal, pct } from '@/lib/format';
 import { useAction, useList } from '@/lib/hooks';
@@ -24,6 +26,7 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
       : emptyForm,
   );
   const [units, setUnits] = useState<Unit[]>([]);
+  const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => api('/categories') });
   const sups = useQuery({ queryKey: ['suppliers-all'], queryFn: () => api('/suppliers', { query: { pageSize: 200 } }), enabled: can('suppliers.view') });
   const set = (k: keyof typeof emptyForm) => (e: any) => setF({ ...f, [k]: e.target.value });
@@ -38,9 +41,12 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
         location: f.location || null, ncm: f.ncm || null, cest: f.cest || null,
       };
       if (editing) return api(`/products/${product.id}`, { method: 'PATCH', body: { ...body, priceChangeReason: f.priceChangeReason || undefined } });
-      return api('/products', {
+      const created = await api('/products', {
         body: { ...body, barcodes: f.barcode ? [f.barcode] : [], units: units.filter((u) => u.code).map((u) => ({ ...u, factor: parseDecimal(u.factor), salePrice: u.salePrice ? parseDecimal(u.salePrice) : null, barcode: u.barcode || undefined })) },
       });
+      // Foto escolhida no cadastro novo: envia logo depois de criar o produto.
+      if (pendingPhoto) await api(`/products/${created.id}/image`, { body: { data: pendingPhoto } }).catch(() => undefined);
+      return created;
     },
     { success: editing ? 'Produto atualizado' : 'Produto cadastrado', invalidate: ['/products'], onSuccess: onClose },
   );
@@ -49,6 +55,9 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
   return (
     <Modal open onClose={onClose} title={editing ? `Editar ${product.sku}` : 'Novo produto'} size="xl"
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button loading={save.isPending} onClick={() => save.mutate(undefined)}>Salvar</Button></>}>
+      <div className="mb-4">
+        <ProductPhoto productId={product?.id} imageUrl={product?.imageUrl} onPending={setPendingPhoto} disabled={!can('products.manage')} />
+      </div>
       <div className="grid gap-3 md:grid-cols-4">
         <Field label="SKU *"><Input value={f.sku} onChange={set('sku')} /></Field>
         <Field label="Descrição *" className="md:col-span-3"><Input value={f.description} onChange={set('description')} /></Field>
@@ -113,21 +122,10 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
 }
 
 function ImportDialog({ onClose }: { onClose: () => void }) {
-  const [csv, setCsv] = useState('');
-  const [result, setResult] = useState<any>();
-  const imp = useAction((body: any) => api('/products/import', { body }), { success: 'Importação processada', invalidate: ['/products'], onSuccess: setResult });
   return (
-    <Modal open onClose={onClose} title="Importar produtos (CSV)" size="lg" footer={<><Button variant="secondary" onClick={onClose}>Fechar</Button><Button loading={imp.isPending} disabled={!csv} onClick={() => imp.mutate({ csv })}>Importar</Button></>}>
-      <p className="mb-2 text-sm text-muted">Colunas (separador ; ou ,): <code>sku;descricao;categoria;unidade;custo;preco;estoque_minimo;codigo_barras;ncm</code>. SKUs existentes são atualizados (preços só com permissão). Importação de Excel (.xlsx): ainda não disponível — salve a planilha como CSV.</p>
-      <input type="file" accept=".csv,text/csv" className="mb-2 text-sm" onChange={async (e) => { const file = e.target.files?.[0]; if (file) setCsv(await file.text()); }} />
-      <Textarea rows={6} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder="ou cole o conteúdo aqui" />
-      {result && (
-        <div className="mt-3 text-sm">
-          <p>{result.results.filter((r: any) => r.status === 'created').length} criados · {result.results.filter((r: any) => r.status === 'updated').length} atualizados · {result.results.filter((r: any) => r.status === 'error').length} com erro</p>
-          <ul className="mt-2 max-h-40 overflow-y-auto text-xs text-danger">{result.results.filter((r: any) => r.status === 'error').map((r: any) => <li key={r.line}>Linha {r.line} ({r.sku}): {r.message}</li>)}</ul>
-        </div>
-      )}
-    </Modal>
+    <SpreadsheetImport title="Importar produtos" endpoint="/products/import" template={{ path: '/products/import-template', name: 'modelo-produtos' }} onClose={onClose}
+      columns="sku, descricao, categoria, unidade, custo, preco, estoque_minimo, codigo_barras, ncm" invalidate={['/products']} label={(r) => r.sku}
+      notes="SKUs que já existem são atualizados (preços só com permissão de preço); os novos são criados. Dica: exporte em Excel, ajuste e importe a mesma planilha." />
   );
 }
 
@@ -189,7 +187,7 @@ function ProductsInner() {
     <div>
       <PageHeader title="Produtos" description="Cadastro, embalagens, preços e informações fiscais."
         actions={<>
-          <Button variant="secondary" onClick={() => download('/products/export', undefined, 'produtos.csv').catch(toast.error)}><Download className="h-4 w-4" /> Exportar CSV</Button>
+          <ExportButtons path="/products/export" name="produtos" />
           {can('products.manage') && <Button variant="secondary" onClick={() => setCatsOpen(true)}>Categorias</Button>}
           {can('products.manage') && <Button variant="secondary" onClick={() => setImporting(true)}><Upload className="h-4 w-4" /> Importar</Button>}
           {can('products.manage') && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Novo produto</Button>}
@@ -208,7 +206,7 @@ function ProductsInner() {
             columns={[
               { key: 'sel', label: '', render: (r: any) => <input type="checkbox" checked={selected.includes(r.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => setSelected(e.target.checked ? [...selected, r.id] : selected.filter((x) => x !== r.id))} aria-label="Selecionar" /> },
               { key: 'sku', label: 'SKU' },
-              { key: 'description', label: 'Descrição', render: (r: any) => <div><p>{r.description}</p><p className="text-xs text-muted">{r.units.map((u: any) => `${u.code}${Number(u.factor) !== 1 ? `×${num(u.factor)}` : ''}`).join(' · ')}</p></div> },
+              { key: 'description', label: 'Descrição', render: (r: any) => <div className="flex items-center gap-2">{r.imageUrl ? <img src={r.imageUrl} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-md object-cover" /> : <span className="h-9 w-9 shrink-0 rounded-md bg-surface-2" />}<div><p>{r.description}</p><p className="text-xs text-muted">{r.units.map((u: any) => `${u.code}${Number(u.factor) !== 1 ? `×${num(u.factor)}` : ''}`).join(' · ')}</p></div></div> },
               { key: 'category', label: 'Categoria', render: (r: any) => r.category?.name ?? '—' },
               { key: 'costPrice', label: 'Custo', align: 'right', render: (r: any) => brl(r.costPrice) },
               { key: 'salePrice', label: 'Venda', align: 'right', render: (r: any) => brl(r.salePrice) },

@@ -1,12 +1,13 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Download, Plus } from 'lucide-react';
+import { Plus, Upload } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { applyCnpj, CepInput, CnpjInput, CnpjResult } from '@/components/lookup-fields';
 import { usePerm } from '@/components/providers';
 import { Button, Card, DataTable, Empty, ErrorBox, Field, Input, Modal, PageHeader, Pagination, Select, Spinner, StatusBadge, Textarea, useToast } from '@/components/ui';
-import { api, download } from '@/lib/api';
+import { ExportButtons, SpreadsheetImport } from '@/components/spreadsheet';
+import { api } from '@/lib/api';
 import { brl, date, maskCpfCnpj, maskPhone, parseDecimal } from '@/lib/format';
 import { useAction, useList } from '@/lib/hooks';
 
@@ -113,14 +114,22 @@ function CustomersInner() {
   const list = useList('/customers', { status, overdue });
   const [form, setForm] = useState<{ open: boolean; customer?: any }>({ open: false });
   const [detail, setDetail] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
   useEffect(() => { const id = params.get('id'); if (id) setDetail(id); }, [params]);
   return (
     <div>
       <PageHeader title="Clientes" description="Pessoas físicas e jurídicas, crédito e histórico."
         actions={<>
-          {can('customers.export') && <Button variant="secondary" onClick={() => download('/customers/export', undefined, 'clientes.csv').catch(toast.error)}><Download className="h-4 w-4" /> Exportar</Button>}
+          {can('customers.export') && <ExportButtons path="/customers/export" name="clientes" />}
+          {can('customers.manage') && <Button variant="secondary" onClick={() => setImporting(true)}><Upload className="h-4 w-4" /> Importar</Button>}
           {can('customers.manage') && <Button onClick={() => setForm({ open: true })}><Plus className="h-4 w-4" /> Novo cliente</Button>}
         </>} />
+      {importing && (
+        <SpreadsheetImport title="Importar clientes" endpoint="/customers/import" template={{ path: '/customers/import-template', name: 'modelo-clientes' }} onClose={() => setImporting(false)}
+          columns="nome, tipo, cpf_cnpj, inscricao_estadual, telefone, whatsapp, email, cep, logradouro, numero, bairro, cidade, uf, limite_credito, prazo_dias"
+          invalidate={['/customers']} label={(r) => r.name}
+          notes="Com CPF/CNPJ: atualiza o cliente se já existir (só as colunas preenchidas), senão cria. Documentos são validados. Limite de crédito e situação exigem a permissão de crédito." />
+      )}
       <Card>
         <div className="mb-3 flex flex-wrap gap-2">
           <Input className="max-w-sm" placeholder="Buscar por nome ou documento" value={list.q} onChange={(e) => list.setQ(e.target.value)} />

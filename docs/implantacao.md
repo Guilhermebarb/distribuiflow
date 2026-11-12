@@ -85,6 +85,9 @@ Faça um backup **antes** de atualizar.
 
 **Obrigatório:** copie os backups para fora do servidor (bucket S3/R2/Backblaze com versionamento, ou outro provedor) e acompanhe os logs. Com banco gerenciado, ative também o PITR (recuperação ponto a ponto) do provedor.
 
+### Fotos e arquivos enviados
+As fotos de produto ficam em `./uploads` (volume `UPLOAD_DIR=/app/uploads` da API). Antes do primeiro deploy: `mkdir -p uploads && chown 1000:1000 uploads` (usuário `node` do contêiner). O `scripts/backup.sh` gera também `uploads-AAAAMMDD-HHMMSS.tar.gz` com a mesma retenção. Restaurar: `tar -xzf backups/uploads-….tar.gz -C /opt/distribuiflow`.
+
 ## Monitoramento
 Três camadas, todas com aviso por e-mail:
 1. **Vigia externo** (`.github/workflows/monitor.yml`): o GitHub Actions confere a cada 10 min, de fora, `GET /api/health` (inclui o banco), a tela `/login` e a validade do certificado HTTPS (mínimo 14 dias). Falha gera o e-mail "Run failed" do GitHub. Pode ser executado à mão em *Actions › Monitor › Run workflow*.

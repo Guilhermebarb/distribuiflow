@@ -29,5 +29,14 @@ fi
 sha256sum "$FILE" > "$FILE.sha256"
 echo "[backup] OK $FILE ($SIZE bytes)"
 
+# Fotos e arquivos enviados pelas empresas (pasta ./uploads, se existir)
+UPLOAD_DIR="${UPLOAD_DIR:-./uploads}"
+if [ -d "$UPLOAD_DIR" ]; then
+  UFILE="$BACKUP_DIR/uploads-$STAMP.tar.gz"
+  tar -czf "$UFILE" -C "$(dirname "$UPLOAD_DIR")" "$(basename "$UPLOAD_DIR")"
+  echo "[backup] OK $UFILE ($(wc -c < "$UFILE") bytes, $(find "$UPLOAD_DIR" -type f | wc -l) arquivos)"
+fi
+
 # Retenção local
 find "$BACKUP_DIR" -name 'distribuiflow-*.dump*' -type f -mtime +"$KEEP_DAYS" -print -delete
+find "$BACKUP_DIR" -name 'uploads-*.tar.gz' -type f -mtime +"$KEEP_DAYS" -print -delete
