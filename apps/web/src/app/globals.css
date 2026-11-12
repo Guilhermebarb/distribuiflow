@@ -47,3 +47,79 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   .no-print { display: none !important; }
   body { background: white; color: black; }
 }
+
+/* ───────── Login: painel "esteira de expedição" ─────────
+   Paleta: noite de galpão #0A1630 · azul da marca #2563EB · kraft #C9A27E · fita âmbar #F4B740 · papel #EEF3FB */
+.df-showcase {
+  position: relative; overflow: hidden; flex-direction: column; justify-content: space-between; gap: 2rem;
+  padding: 2.5rem; color: #EEF3FB;
+  background:
+    radial-gradient(60rem 30rem at 110% -10%, rgba(37, 99, 235, 0.35), transparent 60%),
+    linear-gradient(180deg, #0A1630 0%, #0C1B3D 100%);
+}
+.df-showcase::before { /* piso do galpão: grade discreta */
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.35;
+  background-image: linear-gradient(rgba(141, 180, 255, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(141, 180, 255, 0.07) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(180deg, transparent, #000 40%, #000 80%, transparent);
+}
+.df-showcase > * { position: relative; }
+.df-live { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--font-df-mono), ui-monospace, monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #BBD0F5; }
+.df-live-dot { width: 8px; height: 8px; border-radius: 999px; background: #F4B740; box-shadow: 0 0 0 0 rgba(244, 183, 64, 0.7); animation: df-pulse 2s infinite; }
+.df-hero { max-width: 34rem; }
+.df-headline { font-family: var(--font-df-display), var(--font-sans); font-size: clamp(2.6rem, 4.2vw, 3.9rem); line-height: 0.98; font-weight: 700; letter-spacing: -0.035em; }
+.df-sub { margin-top: 1.1rem; max-width: 28rem; font-size: 1rem; line-height: 1.55; color: #BBD0F5; }
+.df-foot { font-size: 11px; color: #7E95C2; }
+
+/* Esteira */
+.df-belt { position: relative; height: 128px; }
+.df-belt--compact { height: 64px; }
+.df-belt-track { position: absolute; inset: 0 0 18px 0; overflow: hidden; }
+.df-belt--compact .df-belt-track { bottom: 12px; }
+.df-box {
+  position: absolute; bottom: 0; left: -140px; height: 78%; border-radius: 4px;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 8px 8px 7px;
+  background: linear-gradient(180deg, #D6B48F 0%, #C9A27E 55%, #B88D66 100%);
+  box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.08), 0 10px 18px -10px rgba(0, 0, 0, 0.6);
+  color: #3B2A18; animation: df-ride 27s linear infinite;
+}
+.df-belt--compact .df-box { height: 74%; padding: 4px 5px; border-radius: 3px; }
+.df-box-tape { position: absolute; top: 0; left: 50%; width: 22%; min-width: 10px; height: 100%; transform: translateX(-50%); background: linear-gradient(180deg, rgba(244, 183, 64, 0.85), rgba(244, 183, 64, 0.55)); }
+.df-box-sku { position: relative; font-family: var(--font-df-mono), ui-monospace, monospace; font-size: 8.5px; letter-spacing: 0.04em; opacity: 0.75; }
+.df-box-label { position: relative; font-family: var(--font-df-stencil), var(--font-df-mono), monospace; font-size: 15px; line-height: 1; letter-spacing: 0.02em; }
+.df-box-label, .df-box-sku { white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.df-belt--compact .df-box-label { font-size: 9px; letter-spacing: 0; }
+.df-rollers {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 18px; border-radius: 3px;
+  background:
+    repeating-linear-gradient(90deg, #1B2D55 0 14px, #2A4378 14px 16px, #1B2D55 16px 30px),
+    #1B2D55;
+  box-shadow: inset 0 2px 0 rgba(141, 180, 255, 0.25), inset 0 -3px 0 rgba(0, 0, 0, 0.35);
+  animation: df-roll 1.2s linear infinite;
+}
+.df-belt--compact .df-rollers { height: 12px; }
+
+/* Movimento do dia */
+.df-feed { display: grid; gap: 6px; font-family: var(--font-df-mono), ui-monospace, monospace; font-size: 12.5px; }
+.df-feed-row {
+  display: grid; grid-template-columns: 6.5rem 1fr auto; align-items: center; gap: 0.75rem;
+  padding: 9px 12px; border-radius: 8px; background: rgba(141, 180, 255, 0.06); border: 1px solid rgba(141, 180, 255, 0.1);
+  animation: df-in 0.5s ease-out both;
+}
+.df-feed-row:first-child { border-color: rgba(244, 183, 64, 0.45); background: rgba(244, 183, 64, 0.08); }
+.df-feed-tag { color: #F4B740; text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.08em; }
+.df-feed-text { color: #DDE7F8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.df-feed-value { color: #8DB4FF; font-variant-numeric: tabular-nums; }
+
+/* Lado do formulário: chão de depósito bem discreto */
+.df-form-side { background: radial-gradient(40rem 24rem at 100% 100%, rgba(37, 99, 235, 0.07), transparent 70%), var(--bg); }
+
+@keyframes df-ride { from { left: -140px; } to { left: calc(100% + 20px); } }
+@keyframes df-roll { from { background-position: 0 0; } to { background-position: 30px 0; } }
+@keyframes df-in { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes df-pulse { 70% { box-shadow: 0 0 0 8px rgba(244, 183, 64, 0); } 100% { box-shadow: 0 0 0 0 rgba(244, 183, 64, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .df-box, .df-rollers, .df-live-dot, .df-feed-row { animation: none; }
+  .df-box:nth-child(1) { left: 4%; } .df-box:nth-child(2) { left: 22%; } .df-box:nth-child(3) { left: 38%; }
+  .df-box:nth-child(4) { left: 52%; } .df-box:nth-child(5) { left: 71%; } .df-box:nth-child(6) { left: 85%; }
+}
