@@ -1,6 +1,6 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, FileText, RefreshCw } from 'lucide-react';
+import { ExternalLink, FileText, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { date } from '@/lib/format';
@@ -30,8 +30,7 @@ export function FiscalSettingsCard() {
   if (!data || !rules) return <><ErrorBox error={error} /><Spinner /></>;
   const f = data.focus;
   const set = (k: string) => (e: { target: { value: string } }) => setRules({ ...rules, [k]: e.target.value });
-  return (
-    <div className="space-y-4">
+  const manualCard = (
       <Card title={<span className="flex items-center gap-2"><FileText className="h-4 w-4" /> Focus NFe — emissão de NFC-e e NF-e</span>}
         actions={f.connected ? <Badge tone={f.environment === 'PRODUCTION' ? 'green' : 'yellow'}>{f.environment === 'PRODUCTION' ? 'Produção' : 'Homologação'}</Badge> : <Badge>Não conectada</Badge>}>
         {!f.connected && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Sem provedor conectado, o sistema usa um <b>adaptador de teste</b> (documentos simulados, sem valor fiscal, bloqueados em produção).</p>}
@@ -62,6 +61,13 @@ export function FiscalSettingsCard() {
           </div>
         )}
       </Card>
+  );
+  return (
+    <div className="space-y-4">
+      {(data.autoRegistration || f.managed) && <FocusAutoCard data={data} onDone={refetch} />}
+      {!f.managed && (data.autoRegistration
+        ? <details className="rounded-xl border border-base bg-surface p-4"><summary className="cursor-pointer text-sm font-medium">Já tenho minha própria conta na Focus NFe (conectar com token)</summary><div className="mt-3">{manualCard}</div></details>
+        : manualCard)}
 
       <Card title="Parametrização tributária (preencher com o contador)">
         <p className="mb-3 text-sm text-muted">O DistribuiFlow não define tributação. Estes códigos valem para todos os itens das notas; sem eles a emissão é bloqueada. Casos com regras diferentes por produto (substituição tributária, monofásicos etc.) devem ser avaliados com o contador antes de emitir.</p>
@@ -124,5 +130,100 @@ export function SaleFiscalDocs({ saleId, canManage, onChange }: { saleId: string
       <ConfirmDialog open={!!cancelId} danger requireReason title="Cancelar documento fiscal" confirmLabel="Cancelar documento" loading={cancel.isPending} onClose={() => setCancelId(null)} onConfirm={(r) => cancel.mutate(r)}
         message="Justificativa de 15 a 255 caracteres. Prazos: NFC-e até 30 minutos e NF-e até 24 horas após a autorização (regra geral; confirme a do seu estado)." />
     </div>
+  );
+}
+
+const REGIMES = [['1', 'Simples Nacional'], ['2', 'Simples Nacional — excesso de sublimite'], ['3', 'Regime normal (Lucro Presumido/Real)'], ['4', 'MEI']];
+
+function readBase64(file: File): Promise<string> {
+  return new Promise((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => fail(new Error('Não foi possível ler o arquivo'));
+    r.readAsDataURL(file);
+  });
+}
+
+/**
+ * Cadastro automático na Focus NFe pela conta do DistribuiFlow: a distribuidora envia o certificado A1,
+ * que segue direto para a Focus (não fica gravado aqui), e a emissão já fica conectada.
+ */
+function FocusAutoCard({ data, onDone }: { data: any; onDone: () => void }) {
+  const f = data.focus;
+  const [open, setOpen] = useState(!f.managed);
+  const [file, setFile] = useState<File | null>(null);
+  const [form, setForm] = useState({
+    stateRegistration: data.companyStateRegistration ?? '', municipalRegistration: '', regimeTributario: '1',
+    habilitaNfe: f.habilitaNfe ?? true, habilitaNfce: f.habilitaNfce ?? true,
+    cscHomologacao: '', idTokenHomologacao: '', cscProducao: '', idTokenProducao: '', certificatePassword: '', environment: f.environment ?? 'SANDBOX',
+  });
+  const set = (k: string) => (e: any) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const send = useAction(async () => {
+    const certificateBase64 = file ? await readBase64(file) : undefined;
+    const clean = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== ''));
+    return api('/fiscal/focus/company', { body: { ...clean, regimeTributario: Number(form.regimeTributario), certificateBase64, ...(file ? {} : { certificatePassword: undefined }) } });
+  }, {
+    onSuccess: (r: any) => { setFile(null); setForm((x) => ({ ...x, certificatePassword: '' })); setOpen(false); onDone(); },
+    success: 'Empresa cadastrada na Focus NFe',
+  });
+  const switchEnv = useAction((environment: string) => api('/fiscal/focus/environment', { method: 'PATCH', body: { environment } }), { success: 'Ambiente alterado', onSuccess: onDone });
+  const validUntil = f.certificadoValidoAte ? new Date(f.certificadoValidoAte) : null;
+  const expiring = validUntil && validUntil.getTime() - Date.now() < 30 * 86400_000;
+  return (
+    <Card title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4" /> Emissão de notas — cadastro automático</span>}
+      actions={f.managed ? (f.connected ? <Badge tone={f.environment === 'PRODUCTION' ? 'green' : 'yellow'}>{f.environment === 'PRODUCTION' ? 'Produção' : 'Homologação'}</Badge> : <Badge>Desativada</Badge>) : <Badge>Não cadastrada</Badge>}>
+      {f.managed && (
+        <div className="mb-3 space-y-2 text-sm">
+          <p>Empresa cadastrada na Focus NFe (código {f.companyId}). {f.connected ? (f.environment === 'PRODUCTION' ? 'Emitindo notas com valor fiscal.' : 'Emitindo em homologação (testes, sem valor fiscal).') : 'Emissão desativada.'}</p>
+          {validUntil && <p className={expiring ? 'text-danger' : 'text-muted'}>Certificado A1 válido até {date(f.certificadoValidoAte)}.{expiring ? ' Renove e envie o novo certificado.' : ''}</p>}
+          {f.lastError && <p className="text-warning">{f.lastError}</p>}
+          <div className="flex flex-wrap gap-2">
+            {f.environment !== 'PRODUCTION' || !f.connected
+              ? <Button size="sm" variant="secondary" disabled={!f.tokens?.producao} loading={switchEnv.isPending} onClick={() => switchEnv.mutate('PRODUCTION')}>Usar produção</Button>
+              : null}
+            {f.environment !== 'SANDBOX' || !f.connected
+              ? <Button size="sm" variant="secondary" disabled={!f.tokens?.homologacao} loading={switchEnv.isPending} onClick={() => switchEnv.mutate('SANDBOX')}>Usar homologação</Button>
+              : null}
+            <Button size="sm" variant="ghost" onClick={() => setOpen(!open)}>{open ? 'Fechar' : 'Atualizar dados / enviar novo certificado'}</Button>
+          </div>
+          <ErrorBox error={switchEnv.error} />
+        </div>
+      )}
+      {open && (
+        <div className="space-y-3">
+          {!f.managed && <p className="text-sm text-muted">Sem contratar nada à parte: o DistribuiFlow cadastra a sua empresa no emissor fiscal (Focus NFe). Antes, confira razão social, CNPJ e endereço em <b>Configurações › Empresa</b>.</p>}
+          <div className="grid gap-3 md:grid-cols-3">
+            <Field label="Inscrição estadual"><Input inputMode="numeric" value={form.stateRegistration} onChange={set('stateRegistration')} /></Field>
+            <Field label="Inscrição municipal" hint="Opcional"><Input inputMode="numeric" value={form.municipalRegistration} onChange={set('municipalRegistration')} /></Field>
+            <Field label="Regime tributário"><Select value={form.regimeTributario} onChange={set('regimeTributario')}>{REGIMES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
+          </div>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={form.habilitaNfce} onChange={set('habilitaNfce')} /> NFC-e (venda no balcão)</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={form.habilitaNfe} onChange={set('habilitaNfe')} /> NF-e (venda para empresas)</label>
+          </div>
+          {form.habilitaNfce && (
+            <div className="grid gap-3 md:grid-cols-4">
+              <Field label="CSC homologação" hint="Gerado no site da SEFAZ"><Input value={form.cscHomologacao} onChange={set('cscHomologacao')} autoComplete="off" /></Field>
+              <Field label="ID do token (homolog.)"><Input inputMode="numeric" value={form.idTokenHomologacao} onChange={set('idTokenHomologacao')} placeholder="000001" /></Field>
+              <Field label="CSC produção" hint="Pode enviar depois"><Input value={form.cscProducao} onChange={set('cscProducao')} autoComplete="off" /></Field>
+              <Field label="ID do token (produção)"><Input inputMode="numeric" value={form.idTokenProducao} onChange={set('idTokenProducao')} /></Field>
+            </div>
+          )}
+          <div className="grid gap-3 md:grid-cols-3">
+            <Field label={f.managed ? 'Novo certificado A1 (opcional)' : 'Certificado digital A1'} hint="Arquivo .pfx ou .p12">
+              <label className="flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-base px-3 text-sm">
+                <Upload className="h-4 w-4" /> <span className="truncate">{file ? file.name : 'Escolher arquivo…'}</span>
+                <input type="file" accept=".pfx,.p12,application/x-pkcs12" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              </label>
+            </Field>
+            <Field label="Senha do certificado"><Input type="password" autoComplete="new-password" value={form.certificatePassword} onChange={set('certificatePassword')} disabled={!file} /></Field>
+            <Field label="Emitir em"><Select value={form.environment} onChange={set('environment')}><option value="SANDBOX">Homologação (testes)</option><option value="PRODUCTION">Produção (notas reais)</option></Select></Field>
+          </div>
+          <p className="text-xs text-muted">O certificado e a senha vão direto para a Focus NFe pela conexão segura e não ficam gravados no DistribuiFlow. Comece em homologação e só passe para produção depois de testar com o contador.</p>
+          <Button loading={send.isPending} disabled={!f.managed && (!file || !form.certificatePassword)} onClick={() => send.mutate(undefined)}>{f.managed ? 'Atualizar cadastro' : 'Cadastrar empresa e conectar'}</Button>
+          <ErrorBox error={send.error} />
+        </div>
+      )}
+    </Card>
   );
 }

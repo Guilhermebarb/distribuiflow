@@ -122,3 +122,27 @@ export function ReceivableCharges({ receivableId, open, canManage, onChange }: {
     </div>
   );
 }
+
+/** Painel da plataforma › token de revenda da Focus NFe (cadastro automático das empresas). */
+export function FocusPlatformCard() {
+  const { data, refetch } = useQuery({ queryKey: ['p-focus'], queryFn: () => api('/platform/settings/focus') });
+  const [token, setToken] = useState('');
+  const save = useAction(() => api('/platform/settings/focus', { method: 'PUT', body: { token } }), { success: 'Token da Focus salvo', onSuccess: () => { setToken(''); refetch(); } });
+  const remove = useAction(() => api('/platform/settings/focus', { method: 'DELETE' }), { success: 'Token removido', onSuccess: () => refetch() });
+  if (!data) return null;
+  return (
+    <Card title="Focus NFe — conta da plataforma" actions={data.configured ? <Badge tone="green">Cadastro automático ativo</Badge> : <Badge tone="yellow">Não configurado</Badge>}>
+      <p className="mb-3 text-sm text-muted">
+        Com o token da conta Focus do DistribuiFlow, cada distribuidora cadastra a própria empresa em <b>Configurações › Fiscal</b> enviando o certificado A1, sem contratar a Focus à parte. As empresas cadastradas entram na fatura da sua conta Focus.
+        {data.configured && <> Empresas cadastradas pela plataforma: <b>{data.managedCompanies}</b>.</>}
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label={data.configured ? 'Trocar token' : 'Token da conta (Painel API › Tokens de acesso)'}><Input type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} className="w-80" /></Field>
+        <Button loading={save.isPending} disabled={token.trim().length < 10} onClick={() => save.mutate(undefined)}>Validar e salvar</Button>
+        {data.configured && <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate(undefined)}>Remover</Button>}
+      </div>
+      <ErrorBox error={save.error} />
+      {data.updatedAt && <p className="mt-2 text-xs text-muted">Atualizado em {date(data.updatedAt, true)}. O token fica cifrado e não é exibido.</p>}
+    </Card>
+  );
+}

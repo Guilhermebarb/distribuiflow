@@ -64,7 +64,7 @@ export class FocusClient {
     return FOCUS_BASE[this.env].replace(/\/v2$/, '') + path;
   }
 
-  async request<T = FocusResult>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<{ status: number; data: T }> {
+  async request<T = FocusResult>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<{ status: number; data: T }> {
     let res: Response;
     try {
       res = await FocusClient.fetchImpl(`${FOCUS_BASE[this.env]}${path}`, {

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import { BusinessError, NotFound } from '../../common/errors';
 import { ZBody } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
 import { decryptSecret, encryptSecret } from '../auth/totp';
+import { FocusCompaniesService, ManagedConfig } from './focus-companies';
 import { buildFocusPayload, FiscalRules, FocusClient, FocusEnv, focusMessage, FocusResult, mapFocusStatus, missingRules } from './focus';
 
 /**
@@ -53,6 +54,22 @@ const settingsSchema = z.object({
   rules: rulesSchema.optional(),
 });
 const focusSchema = z.object({ environment: z.enum(['SANDBOX', 'PRODUCTION']), token: z.string().trim().min(10).max(200) });
+const companySchema = z.object({
+  stateRegistration: z.string().trim().max(20).optional(),
+  municipalRegistration: z.string().trim().max(20).optional(),
+  regimeTributario: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  habilitaNfe: z.boolean(),
+  habilitaNfce: z.boolean(),
+  cscHomologacao: z.string().trim().max(60).optional(),
+  idTokenHomologacao: z.string().trim().regex(/^\d{1,6}$/, 'ID do token: até 6 dígitos').optional().or(z.literal('').transform(() => undefined)),
+  cscProducao: z.string().trim().max(60).optional(),
+  idTokenProducao: z.string().trim().regex(/^\d{1,6}$/, 'ID do token: até 6 dígitos').optional().or(z.literal('').transform(() => undefined)),
+  /** Arquivo .pfx/.p12 em base64 — repassado à Focus, nunca gravado. */
+  certificateBase64: z.string().max(4_000_000).regex(/^[A-Za-z0-9+/=\s]+$/, 'Arquivo inválido').optional(),
+  certificatePassword: z.string().max(200).optional(),
+  environment: z.enum(['SANDBOX', 'PRODUCTION']),
+});
+const envSchema = z.object({ environment: z.enum(['SANDBOX', 'PRODUCTION']) });
 const issueSchema = z.object({ saleId: z.string(), type: z.enum(['NFE', 'NFCE']) });
 const cancelSchema = z.object({ reason: z.string().min(15, 'Justificativa deve ter ao menos 15 caracteres').max(255) });
 
@@ -61,7 +78,7 @@ const cancelSchema = z.object({ reason: z.string().min(15, 'Justificativa deve t
 export class FiscalController {
   /** Fallback quando a empresa não conectou um provedor real (somente homologação/desenvolvimento). */
   private readonly provider: FiscalProvider;
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly companies: FocusCompaniesService) {
     const name = process.env.FISCAL_PROVIDER ?? 'test';
     if (name !== 'test') throw new Error(`Provedor fiscal "${name}" não implementado (ver docs/integracoes.md)`);
     this.provider = new TestFiscalProvider();
@@ -85,11 +102,20 @@ export class FiscalController {
     const s = await this.prisma.fiscalSettings.findUnique({ where: { tenantId: ctx.tenantId } });
     const focus = await this.prisma.tenantIntegration.findUnique({ where: { tenantId_provider: { tenantId: ctx.tenantId, provider: FOCUS } } });
     const rules = (s?.rules ?? {}) as FiscalRules;
+    const cfg = focus?.config as ManagedConfig | null;
+    const company = await this.prisma.company.findUnique({ where: { tenantId: ctx.tenantId }, select: { stateRegistration: true } });
     return {
       ...s, rules,
       provider: focus?.enabled ? FOCUS : this.provider.name,
       providerIsTest: !focus?.enabled,
-      focus: focus ? { connected: true, enabled: focus.enabled, environment: focus.environment, lastCheckAt: focus.lastCheckAt } : { connected: false },
+      focus: focus ? {
+        connected: focus.enabled, enabled: focus.enabled, environment: focus.environment, lastCheckAt: focus.lastCheckAt, lastError: focus.lastError,
+        managed: !!cfg?.managed, companyId: cfg?.companyId ?? null, certificadoValidoAte: cfg?.certificadoValidoAte ?? null,
+        habilitaNfe: cfg?.habilitaNfe ?? null, habilitaNfce: cfg?.habilitaNfce ?? null,
+        tokens: cfg?.managed ? { homologacao: !!cfg.tokenHomologacaoEnc, producao: !!cfg.tokenProducaoEnc } : null,
+      } : { connected: false },
+      autoRegistration: (await this.companies.platformStatus()).configured,
+      companyStateRegistration: company?.stateRegistration ?? null,
       missing: { NFCE: missingRules(rules, 'NFCE'), NFE: missingRules(rules, 'NFE') },
       requirements: ['CNPJ e inscrição estadual da empresa', 'Certificado digital A1 cadastrado na Focus NFe', 'CSC/ID Token da NFC-e cadastrados na Focus (por ambiente)', 'Parametrização tributária (CFOP, origem, CST/CSOSN) definida pelo contador', 'Testes em homologação antes de ativar a produção'],
     };
@@ -122,10 +148,31 @@ export class FiscalController {
     return this.settings(ctx);
   }
 
+  /** Cadastro automático da empresa na Focus (conta da plataforma), com envio do certificado A1. */
+  @Post('focus/company')
+  @Perms('fiscal.manage')
+  @HttpCode(200)
+  @ZBody(companySchema)
+  async provisionCompany(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof companySchema>) {
+    const r = await this.companies.provision(ctx, body as any);
+    return { ...r, settings: await this.settings(ctx) };
+  }
+
+  @Patch('focus/environment')
+  @Perms('fiscal.manage')
+  @ZBody(envSchema)
+  async switchEnvironment(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof envSchema>) {
+    await this.companies.switchEnvironment(ctx, body.environment);
+    return this.settings(ctx);
+  }
+
   @Delete('focus')
   @Perms('fiscal.manage')
   async disconnectFocus(@Ctx() ctx: RequestContext) {
-    await this.prisma.tenantIntegration.deleteMany({ where: { tenantId: ctx.tenantId, provider: FOCUS } });
+    const i = await this.prisma.tenantIntegration.findUnique({ where: { tenantId_provider: { tenantId: ctx.tenantId, provider: FOCUS } } });
+    // Empresa cadastrada pela plataforma: só desativa (a empresa continua na Focus; religar não duplica o cadastro).
+    if ((i?.config as ManagedConfig | null)?.managed) await this.prisma.tenantIntegration.update({ where: { id: i!.id }, data: { enabled: false } });
+    else await this.prisma.tenantIntegration.deleteMany({ where: { tenantId: ctx.tenantId, provider: FOCUS } });
     await this.prisma.fiscalSettings.update({ where: { tenantId: ctx.tenantId }, data: { provider: 'test', environment: 'HOMOLOGACAO' } });
     await this.audit.log(ctx, 'integration.disconnect', 'tenant_integration', FOCUS, { provider: FOCUS });
     return this.settings(ctx);

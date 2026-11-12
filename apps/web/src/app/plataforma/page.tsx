@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { EmailSettingsCard } from '@/components/email-settings';
+import { FocusPlatformCard } from '@/components/integrations';
 import { Logo } from '@/components/logo';
 import { useMe } from '@/components/providers';
 import { Button, Card, ConfirmDialog, DataTable, Field, Input, Modal, Select, Spinner, Stat, StatusBadge } from '@/components/ui';
@@ -67,6 +68,7 @@ export default function PlatformPage() {
           ]} />}
         </Card>
         <EmailSettingsCard />
+        <FocusPlatformCard />
         <Card title="Planos comerciais (valores editáveis)">
           <DataTable rows={plans.data ?? []} columns={[
             { key: 'name', label: 'Plano' }, { key: 'priceMonthly', label: 'Preço/mês', align: 'right', render: (p: any) => brl(p.priceMonthly) },

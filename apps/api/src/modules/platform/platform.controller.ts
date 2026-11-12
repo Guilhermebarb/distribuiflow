@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
@@ -9,6 +9,7 @@ import { ZBody, zNonNegDecimal, zPositiveDecimal } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EMAIL_SETTINGS_KEY, EmailSettings, MailService } from '../auth/mail.service';
 import { encryptSecret } from '../auth/totp';
+import { FocusCompaniesService } from '../fiscal/focus-companies';
 
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'CANCELLED']), reason: z.string().min(5).max(300) });
 const planChange = z.object({ planCode: z.string(), reason: z.string().min(3).max(300) });
@@ -34,7 +35,7 @@ const invoiceSchema = z.object({ amount: zPositiveDecimal.optional(), dueDate: z
 @PlatformAdmin()
 @Controller('platform')
 export class PlatformController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly focusCompanies: FocusCompaniesService) {}
 
   @Get('metrics')
   async metrics() {
@@ -175,6 +176,23 @@ export class PlatformController {
     const { password, ...safe } = body;
     await this.audit.log({ tenantId: '', userId: ctx.userId, ip: ctx.ip }, 'platform.email_settings', 'platform_setting', EMAIL_SETTINGS_KEY, { ...safe, passwordChanged: !!password });
     return this.getEmail();
+  }
+
+  /** Token de revenda da conta Focus NFe da plataforma (cadastro automático das empresas). */
+  @Get('settings/focus')
+  focusStatus() {
+    return this.focusCompanies.platformStatus();
+  }
+
+  @Put('settings/focus')
+  @ZBody(z.object({ token: z.string().trim().min(10).max(200) }))
+  saveFocus(@Ctx() ctx: RequestContext, @Body() body: { token: string }) {
+    return this.focusCompanies.savePlatformToken(ctx, body.token);
+  }
+
+  @Delete('settings/focus')
+  removeFocus(@Ctx() ctx: RequestContext) {
+    return this.focusCompanies.removePlatformToken(ctx);
   }
 
   @Post('settings/email/test')
