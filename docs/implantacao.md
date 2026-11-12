@@ -91,6 +91,11 @@ Três camadas, todas com aviso por e-mail:
 2. **Vigia interno** (`scripts/watchdog.sh`, cron a cada 5 min em `/etc/cron.d/distribuiflow-watchdog`): religa o Docker e os contêineres caídos, confere a API local, disco (aviso ≥ 85%, problema ≥ 92%), backup com mais de 26 h e o último teste de restauração. Grava `monitor/status.json`, que a API lê (volume somente leitura).
 3. **Saúde na aplicação** (*Painel da plataforma › Saúde*): API, banco, estado do servidor e **erros internos (HTTP 500) agrupados** por impressão digital, com contagem e o mesmo código (`errorId`) que o usuário vê. A cada 10 min envia um único e-mail aos administradores da plataforma com erros novos, problemas do servidor (no máximo a cada 6 h por problema), vigia parado há mais de 20 min e correções automáticas feitas. Botões "Verificar agora" e "Testar e-mail de alerta".
 
+Limpeza semanal do Docker (`scripts/docker-cleanup.sh`, domingo 05:30, depois do teste de restauração): mantém no máximo 5 GB de cache de montagem e apaga imagens sem uso há mais de 7 dias. Nunca apaga volumes (bancos), contêineres ou imagens em uso — de nenhum projeto da VPS. Log em `monitor/cleanup.log`.
+```bash
+echo '30 5 * * 0 root cd /opt/distribuiflow && ./scripts/docker-cleanup.sh >> monitor/cleanup.log 2>&1' > /etc/cron.d/distribuiflow-cleanup
+```
+
 Instalação do vigia interno no servidor:
 ```bash
 echo '*/5 * * * * root cd /opt/distribuiflow && ./scripts/watchdog.sh >> monitor/watchdog.log 2>&1' > /etc/cron.d/distribuiflow-watchdog
