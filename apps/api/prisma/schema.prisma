@@ -1553,3 +1553,18 @@ model ErrorEvent {
   @@index([lastSeenAt])
   @@map("error_events")
 }
+
+/// Arquivo enviado pela empresa (ex.: foto de produto). Conteúdo no disco (UPLOAD_DIR), nunca no banco.
+model StoredFile {
+  id          String   @id @default(cuid())
+  tenantId    String
+  key         String   @unique
+  purpose     String // PRODUCT_IMAGE
+  mime        String
+  size        Int
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId])
+  @@map("stored_files")
+}

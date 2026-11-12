@@ -23,6 +23,7 @@ import { FocusCompaniesService } from './modules/fiscal/focus-companies';
 import { BillingController, PlatformBillingController, PlatformBillingWebhookController } from './modules/billing/billing.controller';
 import { BillingService } from './modules/billing/billing.service';
 import { MonitorService } from './modules/platform/monitor.service';
+import { FilesController, FilesService } from './modules/files/files';
 import { PaymentsService, PIX_PROVIDER } from './modules/payments/payments.service';
 import { pixProviderFactory } from './modules/payments/pix.provider';
 import { LookupController } from './modules/integrations/lookup.controller';
@@ -70,11 +71,11 @@ class HealthController {
     ProductsController, CategoriesController, PriceListsController, CustomersController, SuppliersController,
     StockController, PurchasesController, CashController, SalesController, PaymentsController, WebhooksController,
     FinanceController, ReportsController, DashboardController, FiscalController, PlatformController,
-    LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController,
+    LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, FilesController,
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
-    CashService, SalesService, PaymentsService, ReportsService, LookupService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService,
+    CashService, SalesService, PaymentsService, ReportsService, LookupService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, FilesService,
     { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },

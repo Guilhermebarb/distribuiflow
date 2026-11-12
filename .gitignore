@@ -13,3 +13,4 @@ storage/
 .env.docker
 .env.pgtest
 monitor/
+uploads/

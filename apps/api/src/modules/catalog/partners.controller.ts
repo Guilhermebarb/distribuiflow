@@ -6,7 +6,9 @@ import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
 import { isValidDocument, maskDocument, onlyDigits } from '../../common/br';
 import { Ctx, Perms, RequestContext } from '../../common/context';
-import { sendCsv, toCsv } from '../../common/csv';
+import { parseCsv, sendCsv, toCsv } from '../../common/csv';
+import { rowsFromUpload, sendXlsx, toXlsx, XlsxColumn } from '../../common/xlsx';
+import { parseNumber } from './products.controller';
 import { Forbidden, NotFound } from '../../common/errors';
 import { D } from '../../common/money';
 import { ZBody, ZQuery, zNonNegDecimal, zPage } from '../../common/zod';
@@ -57,6 +59,17 @@ const supplierSchema = z.object({
   notes: z.string().max(1000).nullish(),
   active: z.boolean().optional(),
 });
+const formatQuery = z.object({ format: z.enum(['csv', 'xlsx']).default('csv') });
+const importSchema = z.object({ file: z.string().max(7_000_000).optional(), csv: z.string().max(2_000_000).optional(), fileName: z.string().max(200).optional() })
+  .refine((v) => v.csv || v.file, 'Envie um arquivo .xlsx ou .csv');
+/** Colunas da planilha de clientes (exportação = modelo de importação). */
+const CUSTOMER_COLUMNS: XlsxColumn[] = [
+  { key: 'name', label: 'nome', width: 36 }, { key: 'tradeName', label: 'fantasia' }, { key: 'type', label: 'tipo' }, { key: 'document', label: 'cpf_cnpj', width: 18 },
+  { key: 'stateRegistration', label: 'inscricao_estadual' }, { key: 'contactName', label: 'contato' }, { key: 'phone', label: 'telefone' }, { key: 'whatsapp', label: 'whatsapp' },
+  { key: 'email', label: 'email', width: 28 }, { key: 'zipCode', label: 'cep' }, { key: 'street', label: 'logradouro', width: 30 }, { key: 'number', label: 'numero' },
+  { key: 'district', label: 'bairro' }, { key: 'city', label: 'cidade' }, { key: 'state', label: 'uf' },
+  { key: 'creditLimit', label: 'limite_credito', type: 'money' }, { key: 'paymentTermsDays', label: 'prazo_dias', type: 'number' }, { key: 'status', label: 'status' },
+];
 const listQuery = zPage.extend({ status: z.string().optional(), overdue: z.enum(['true', 'false']).optional() });
 
 @ApiTags('Clientes')
@@ -87,14 +100,69 @@ export class CustomersController {
 
   @Get('export')
   @Perms('customers.export')
-  async export(@Ctx() ctx: RequestContext, @Res() res: Response) {
+  @ZQuery(formatQuery)
+  async export(@Ctx() ctx: RequestContext, @Query() q: z.infer<typeof formatQuery>, @Res() res: Response) {
     const items = await this.prisma.customer.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { name: 'asc' } });
-    await this.audit.log(ctx, 'customers.export', 'customer', null, { count: items.length });
-    sendCsv(res, 'clientes.csv', toCsv(items as any, [
-      { key: 'name', label: 'nome' }, { key: 'tradeName', label: 'fantasia' }, { key: 'type', label: 'tipo' }, { key: 'document', label: 'documento' },
-      { key: 'phone', label: 'telefone' }, { key: 'email', label: 'email' }, { key: 'city', label: 'cidade' }, { key: 'state', label: 'uf' },
-      { key: 'creditLimit', label: 'limite_credito' }, { key: 'status', label: 'status' },
-    ]));
+    await this.audit.log(ctx, 'customers.export', 'customer', null, { count: items.length, format: q.format });
+    if (q.format === 'xlsx') return sendXlsx(res, 'clientes.xlsx', await toXlsx('Clientes', items as any, CUSTOMER_COLUMNS));
+    sendCsv(res, 'clientes.csv', toCsv(items as any, CUSTOMER_COLUMNS));
+  }
+
+  @Get('import-template')
+  @Perms('customers.manage')
+  @ZQuery(formatQuery)
+  async template(@Query() q: z.infer<typeof formatQuery>, @Res() res: Response) {
+    const example = [{ name: 'Mercado Bom Preço Ltda', tradeName: 'Bom Preço', type: 'PJ', document: '', phone: '3133334444', whatsapp: '31988887777', email: 'compras@exemplo.com', zipCode: '30110000', street: 'Rua das Flores', number: '100', district: 'Centro', city: 'Belo Horizonte', state: 'MG', creditLimit: 1500, paymentTermsDays: 28, status: 'ACTIVE' }];
+    if (q.format === 'xlsx') return sendXlsx(res, 'modelo-clientes.xlsx', await toXlsx('Clientes', example, CUSTOMER_COLUMNS));
+    sendCsv(res, 'modelo-clientes.csv', toCsv(example, CUSTOMER_COLUMNS));
+  }
+
+  /**
+   * Importação de clientes (.xlsx ou .csv). Com CPF/CNPJ: atualiza se já existir, senão cria.
+   * Sem documento: sempre cria. Limite de crédito e status exigem a permissão de crédito.
+   */
+  @Post('import')
+  @Perms('customers.manage')
+  @ZBody(importSchema)
+  async import(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof importSchema>) {
+    const rows = await rowsFromUpload(body, parseCsv);
+    const canCredit = ctx.permissions.has('customers.credit');
+    const results: { line: number; name?: string; status: 'created' | 'updated' | 'error'; message?: string }[] = [];
+    for (const [i, r] of rows.entries()) {
+      const line = i + 2;
+      try {
+        const docRaw = r.cpf_cnpj ?? r.documento;
+        const opt = (v?: string, f: (x: string) => string = (x) => x) => (v ? f(v) : undefined); // coluna ausente/vazia = não mexe
+        const raw: Record<string, unknown> = {
+          type: r.tipo ? (r.tipo.toUpperCase() === 'PF' ? 'PF' : 'PJ') : docRaw ? (onlyDigits(docRaw).length === 11 ? 'PF' : 'PJ') : undefined,
+          name: r.nome, tradeName: opt(r.fantasia), document: docRaw, stateRegistration: opt(r.inscricao_estadual),
+          contactName: opt(r.contato), phone: opt(r.telefone, onlyDigits), whatsapp: opt(r.whatsapp, onlyDigits),
+          email: opt(r.email), zipCode: opt(r.cep, onlyDigits), street: opt(r.logradouro), number: opt(r.numero),
+          district: opt(r.bairro), city: opt(r.cidade), state: opt(r.uf, (x) => x.toUpperCase()),
+          ...(canCredit && r.limite_credito ? { creditLimit: parseNumber(r.limite_credito) } : {}),
+          ...(r.prazo_dias ? { paymentTermsDays: Number(parseNumber(r.prazo_dias)) } : {}),
+          ...(canCredit && r.status ? { status: r.status.toUpperCase() } : {}),
+        };
+        const provided = Object.keys(raw).filter((k) => raw[k] !== undefined);
+        const parsed = customerSchema.safeParse(raw);
+        if (!parsed.success) throw new Error(parsed.error.issues.map((x) => `${x.path.join('.') || 'linha'}: ${x.message}`).join('; '));
+        const full = parsed.data as any;
+        // Atualização só altera as colunas preenchidas na planilha.
+        const data: any = Object.fromEntries(Object.entries(full).filter(([k]) => provided.includes(k)));
+        const existing = full.document ? await this.prisma.customer.findUnique({ where: { tenantId_document: { tenantId: ctx.tenantId, document: full.document } } }) : null;
+        if (existing) {
+          await this.prisma.customer.update({ where: { id: existing.id }, data });
+          results.push({ line, name: full.name, status: 'updated' });
+        } else {
+          await this.prisma.customer.create({ data: { ...full, ...data, tenantId: ctx.tenantId } });
+          results.push({ line, name: full.name, status: 'created' });
+        }
+      } catch (e: any) {
+        results.push({ line, name: r.nome, status: 'error', message: e?.code === 'P2002' ? 'CPF/CNPJ duplicado' : e.message });
+      }
+    }
+    await this.audit.log(ctx, 'customers.import', 'customer', null, { rows: rows.length, errors: results.filter((x) => x.status === 'error').length });
+    return { total: rows.length, results };
   }
 
   @Get(':id')

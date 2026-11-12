@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
 import { Ctx, Perms, RequestContext } from '../../common/context';
 import { parseCsv, sendCsv, toCsv } from '../../common/csv';
+import { rowsFromUpload, sendXlsx, toXlsx, XlsxColumn } from '../../common/xlsx';
+import { FilesService } from '../files/files';
 import { BusinessError, Forbidden, NotFound } from '../../common/errors';
 import { D, money, unitCost } from '../../common/money';
 import { ZBody, ZQuery, zDecimal, zNonNegDecimal, zPage, zPositiveDecimal } from '../../common/zod';
@@ -38,7 +40,8 @@ const productBase = {
   ncm: z.string().regex(/^\d{8}$/, 'NCM deve ter 8 dígitos').nullish(),
   cest: z.string().max(10).nullish(),
   fiscalOrigin: z.string().max(2).nullish(),
-  imageUrl: z.string().url().nullish(),
+  // Link externo (https) ou foto enviada pelo sistema (/api/files/...)
+  imageUrl: z.string().max(500).refine((v) => /^https?:\/\//.test(v) || v.startsWith('/api/files/'), 'Endereço de imagem inválido').nullish(),
 };
 const createSchema = z.object({ ...productBase, barcodes: z.array(z.string().min(3).max(30)).default([]), units: z.array(unitSchema).default([]) });
 const updateSchema = z.object(productBase).partial().extend({ active: z.boolean().optional(), priceChangeReason: z.string().max(200).optional() });
@@ -50,7 +53,27 @@ const bulkSchema = z.object({
   salePriceAdjustPercent: zDecimal.optional(),
   reason: z.string().min(3).max(200),
 });
-const importSchema = z.object({ csv: z.string().min(10).max(2_000_000) });
+const importSchema = z.object({
+  csv: z.string().min(10).max(2_000_000).optional(),
+  /** Arquivo .xlsx ou .csv em base64 (até 5 MB). */
+  file: z.string().max(7_000_000).optional(),
+  fileName: z.string().max(200).optional(),
+}).refine((v) => v.csv || v.file, 'Envie um arquivo .xlsx ou .csv');
+const formatQuery = z.object({ format: z.enum(['csv', 'xlsx']).default('csv') });
+/** Colunas da planilha de produtos (mesmas da exportação, para editar e reimportar). */
+const PRODUCT_COLUMNS: XlsxColumn[] = [
+  { key: 'sku', label: 'sku' }, { key: 'description', label: 'descricao', width: 40 }, { key: 'categoria', label: 'categoria' },
+  { key: 'brand', label: 'marca' }, { key: 'baseUnit', label: 'unidade' }, { key: 'costPrice', label: 'custo', type: 'money' },
+  { key: 'salePrice', label: 'preco', type: 'money' }, { key: 'wholesalePrice', label: 'preco_atacado', type: 'money' }, { key: 'minStock', label: 'estoque_minimo', type: 'number' },
+  { key: 'stock', label: 'estoque_atual', type: 'number' }, { key: 'ncm', label: 'ncm' }, { key: 'codigo_barras', label: 'codigo_barras', width: 18 },
+  { key: 'active', label: 'ativo' },
+];
+/** Número vindo de planilha ou CSV: "1.234,56" (Brasil) ou "1234.56". */
+export function parseNumber(v?: string) {
+  if (v === undefined || v === null || v === '') return undefined;
+  const s = String(v).trim().replace(/^R\$\s*/i, '').replace(/\s/g, '');
+  return s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
+}
 const categorySchema = z.object({ name: z.string().min(2).max(60) });
 const priceListSchema = z.object({ name: z.string().min(2).max(60), active: z.boolean().default(true) });
 const priceListItems = z.object({ items: z.array(z.object({ productId: z.string(), price: zNonNegDecimal })).min(1) });
@@ -58,7 +81,7 @@ const priceListItems = z.object({ items: z.array(z.object({ productId: z.string(
 @ApiTags('Produtos')
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly files: FilesService) {}
 
   private include = {
     category: { select: { id: true, name: true } },
@@ -107,17 +130,24 @@ export class ProductsController {
 
   @Get('export')
   @Perms('products.view')
-  async export(@Ctx() ctx: RequestContext, @Res() res: Response) {
+  @ZQuery(formatQuery)
+  async export(@Ctx() ctx: RequestContext, @Query() q: z.infer<typeof formatQuery>, @Res() res: Response) {
     const items = await this.prisma.product.findMany({ where: { tenantId: ctx.tenantId }, include: this.include, orderBy: { description: 'asc' } });
     const rows = items.map((p) => ({ ...this.shape(p), categoria: p.category?.name, codigo_barras: p.barcodes.map((b) => b.code).join(' ') }));
-    await this.audit.log(ctx, 'products.export', 'product', null, { count: rows.length });
-    sendCsv(res, 'produtos.csv', toCsv(rows, [
-      { key: 'sku', label: 'sku' }, { key: 'description', label: 'descricao' }, { key: 'categoria', label: 'categoria' },
-      { key: 'brand', label: 'marca' }, { key: 'baseUnit', label: 'unidade' }, { key: 'costPrice', label: 'custo' },
-      { key: 'salePrice', label: 'preco' }, { key: 'wholesalePrice', label: 'preco_atacado' }, { key: 'minStock', label: 'estoque_minimo' },
-      { key: 'stock', label: 'estoque_atual' }, { key: 'ncm', label: 'ncm' }, { key: 'codigo_barras', label: 'codigo_barras' },
-      { key: 'active', label: 'ativo' },
-    ]));
+    await this.audit.log(ctx, 'products.export', 'product', null, { count: rows.length, format: q.format });
+    if (q.format === 'xlsx') return sendXlsx(res, 'produtos.xlsx', await toXlsx('Produtos', rows, PRODUCT_COLUMNS));
+    sendCsv(res, 'produtos.csv', toCsv(rows, PRODUCT_COLUMNS));
+  }
+
+  /** Modelo de planilha para importação (com uma linha de exemplo). */
+  @Get('import-template')
+  @Perms('products.manage')
+  @ZQuery(formatQuery)
+  async template(@Query() q: z.infer<typeof formatQuery>, @Res() res: Response) {
+    const cols = PRODUCT_COLUMNS.filter((c) => !['stock', 'active', 'brand', 'wholesalePrice'].includes(c.key));
+    const example = [{ sku: 'REFRI-LATA-350', description: 'Refrigerante lata 350 ml', categoria: 'Bebidas', baseUnit: 'UN', costPrice: 2.1, salePrice: 4, minStock: 48, ncm: '22021000', codigo_barras: '7890000000000' }];
+    if (q.format === 'xlsx') return sendXlsx(res, 'modelo-produtos.xlsx', await toXlsx('Produtos', example, cols));
+    sendCsv(res, 'modelo-produtos.csv', toCsv(example, cols));
   }
 
   @Get(':id')
@@ -167,6 +197,31 @@ export class ProductsController {
       await this.audit.log(ctx, 'product.create', 'product', p.id, { sku: p.sku }, tx);
       return tx.product.findUniqueOrThrow({ where: { id: p.id }, include: this.include }).then((x) => this.shape(x));
     });
+  }
+
+  /** Foto do produto: imagem JPEG/PNG/WebP em base64 (a tela já reduz o tamanho antes de enviar). */
+  @Post(':id/image')
+  @Perms('products.manage')
+  @ZBody(z.object({ data: z.string().min(20).max(3_000_000) }))
+  async uploadImage(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: { data: string }) {
+    const p = await this.prisma.product.findFirst({ where: { id, tenantId: ctx.tenantId } });
+    if (!p) throw new NotFound('Produto');
+    const saved = await this.files.saveImage(ctx.tenantId, ctx.userId, body.data);
+    await this.prisma.product.update({ where: { id }, data: { imageUrl: saved.url } });
+    await this.files.removeByUrl(ctx.tenantId, p.imageUrl);
+    await this.audit.log(ctx, 'product.image', 'product', id, { size: saved.size, mime: saved.mime });
+    return { imageUrl: saved.url };
+  }
+
+  @Delete(':id/image')
+  @Perms('products.manage')
+  async removeImage(@Ctx() ctx: RequestContext, @Param('id') id: string) {
+    const p = await this.prisma.product.findFirst({ where: { id, tenantId: ctx.tenantId } });
+    if (!p) throw new NotFound('Produto');
+    await this.prisma.product.update({ where: { id }, data: { imageUrl: null } });
+    await this.files.removeByUrl(ctx.tenantId, p.imageUrl);
+    await this.audit.log(ctx, 'product.image_removed', 'product', id);
+    return { imageUrl: null };
   }
 
   @Patch(':id')
@@ -271,12 +326,12 @@ export class ProductsController {
     return { ok: true };
   }
 
-  /** Importação CSV: colunas sku;descricao;categoria;unidade;custo;preco;estoque_minimo;codigo_barras;ncm. */
+  /** Importação de planilha (.xlsx ou .csv): colunas sku, descricao, categoria, unidade, custo, preco, estoque_minimo, codigo_barras, ncm. */
   @Post('import')
   @Perms('products.manage')
   @ZBody(importSchema)
   async import(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof importSchema>) {
-    const rows = parseCsv(body.csv);
+    const rows = await rowsFromUpload(body, parseCsv);
     const results: { line: number; sku?: string; status: 'created' | 'updated' | 'error'; message?: string }[] = [];
     const canPrice = ctx.permissions.has('products.price');
     for (const [i, r] of rows.entries()) {
@@ -285,7 +340,7 @@ export class ProductsController {
         const sku = r.sku?.trim();
         const description = r.descricao?.trim();
         if (!sku || !description) throw new Error('sku e descricao são obrigatórios');
-        const num = (v?: string) => (v ? v.replace(/\./g, '').replace(',', '.') : undefined);
+        const num = parseNumber;
         const cost = num(r.custo);
         const price = num(r.preco);
         for (const v of [cost, price, num(r.estoque_minimo)]) if (v !== undefined && !/^\d+(\.\d+)?$/.test(v)) throw new Error(`valor numérico inválido: ${v}`);
@@ -302,11 +357,11 @@ export class ProductsController {
             if (canPrice) {
               if (cost && !D(cost).equals(existing.costPrice)) {
                 data.costPrice = cost;
-                await tx.priceHistory.create({ data: { tenantId: ctx.tenantId, productId: existing.id, field: 'COST', oldValue: existing.costPrice, newValue: cost, reason: 'Importação CSV', userId: ctx.userId } });
+                await tx.priceHistory.create({ data: { tenantId: ctx.tenantId, productId: existing.id, field: 'COST', oldValue: existing.costPrice, newValue: cost, reason: 'Importação de planilha', userId: ctx.userId } });
               }
               if (price && !D(price).equals(existing.salePrice)) {
                 data.salePrice = price;
-                await tx.priceHistory.create({ data: { tenantId: ctx.tenantId, productId: existing.id, field: 'SALE', oldValue: existing.salePrice, newValue: price, reason: 'Importação CSV', userId: ctx.userId } });
+                await tx.priceHistory.create({ data: { tenantId: ctx.tenantId, productId: existing.id, field: 'SALE', oldValue: existing.salePrice, newValue: price, reason: 'Importação de planilha', userId: ctx.userId } });
               }
             }
             await tx.product.update({ where: { id: existing.id }, data });

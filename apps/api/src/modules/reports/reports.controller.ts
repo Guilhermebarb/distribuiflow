@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
 import { Ctx, Perms, RequestContext } from '../../common/context';
 import { sendCsv, toCsv } from '../../common/csv';
+import { sendXlsx, toXlsx } from '../../common/xlsx';
 import { Forbidden, NotFound } from '../../common/errors';
 import { D, money, sum } from '../../common/money';
 import { ZQuery } from '../../common/zod';
@@ -16,7 +17,7 @@ import { PlanService } from '../tenancy/plan.service';
 const q = z.object({
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
-  format: z.enum(['json', 'csv']).default('json'),
+  format: z.enum(['json', 'csv', 'xlsx']).default('json'),
   operatorId: z.string().optional(),
   customerId: z.string().optional(),
   categoryId: z.string().optional(),
@@ -79,6 +80,14 @@ export class ReportsController {
       throw new Forbidden('Relatório avançado: disponível nos planos Pro e Business. Veja em Configurações › Assinatura.', 'PLAN_FEATURE');
     }
     const result = await def.run(this.reports, ctx.tenantId, query);
+    if (query.format === 'xlsx') {
+      await this.audit.log(ctx, 'report.export', 'report', key, { from: query.from, to: query.to, rows: result.rows.length, format: 'xlsx' });
+      const p = period(query.from, query.to);
+      const title = `${result.title} — ${p.gte.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })} a ${p.lte.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`;
+      const cols = result.columns.map((c: any) => ({ key: c.key, label: c.label, type: (['money', 'number', 'percent', 'date', 'datetime'].includes(c.type) ? c.type : 'text') as any }));
+      sendXlsx(res, `${key}.xlsx`, await toXlsx(def.label, result.rows, cols, { title }));
+      return;
+    }
     if (query.format === 'csv') {
       await this.audit.log(ctx, 'report.export', 'report', key, { from: query.from, to: query.to, rows: result.rows.length });
       sendCsv(res, `${key}.csv`, toCsv(result.rows, result.columns));
