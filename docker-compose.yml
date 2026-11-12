@@ -1,0 +1,92 @@
+# DistribuiFlow — ambiente completo com PostgreSQL real.
+#
+#   cp .env.docker.example .env.docker    # e ajuste os segredos
+#   docker compose --env-file .env.docker up -d --build
+#   → http://localhost:3000   (API em http://localhost:3333/api, docs em /api/docs se EXPOSE_DOCS=true)
+#
+# Testes automatizados contra o PostgreSQL do compose (concorrência real):
+#   docker compose --env-file .env.docker --profile test run --rm api-test
+#
+# Em produção: coloque um proxy HTTPS (Caddy/Nginx/Traefik) na frente do serviço "web".
+
+name: distribuiflow
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-distribuiflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env.docker}
+      POSTGRES_DB: ${POSTGRES_DB:-distribuiflow}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/docker/init-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Porta exposta apenas no host local (útil para backup/inspeção). Remova em produção se não precisar.
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3333
+      DATABASE_URL: postgresql://${POSTGRES_USER:-distribuiflow}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-distribuiflow}?schema=public&connection_limit=10
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
+      PIX_PROVIDER: ${PIX_PROVIDER:-sandbox}
+      PIX_WEBHOOK_SECRET: ${PIX_WEBHOOK_SECRET:?Defina PIX_WEBHOOK_SECRET no .env.docker}
+      FISCAL_PROVIDER: ${FISCAL_PROVIDER:-test}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-log}
+      MAIL_FROM: ${MAIL_FROM:-nao-responda@distribuiflow.local}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      LOOKUP_PROVIDER: ${LOOKUP_PROVIDER:-public}
+      EXPOSE_DOCS: ${EXPOSE_DOCS:-false}
+    ports:
+      - "127.0.0.1:${API_PORT:-3333}:3333"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:3333
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+  # Executa a suíte de testes da API contra o PostgreSQL real (banco separado "distribuiflow_test").
+  api-test:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: test
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TEST_DATABASE_URL: postgresql://${POSTGRES_USER:-distribuiflow}:${POSTGRES_PASSWORD}@postgres:5432/distribuiflow_test?schema=public&connection_limit=10
+
+volumes:
+  pgdata:

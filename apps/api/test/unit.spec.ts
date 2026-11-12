@@ -24,3 +24,27 @@ describe('unit — utilitários', () => {
     expect(out).toContain('-10.5');
   });
 });
+
+describe('unit — e-mail', () => {
+  const { MailService } = require('../src/modules/auth/mail.service');
+  const prev = { ...process.env };
+  afterEach(() => { process.env = { ...prev }; });
+
+  it('SMTP envia com remetente configurado e não lança erro se o servidor falhar', async () => {
+    process.env.MAIL_PROVIDER = 'smtp';
+    process.env.MAIL_FROM = 'nao-responda@empresa.com.br';
+    const svc = new MailService();
+    const sent: any[] = [];
+    svc['transporter'] = { sendMail: async (m: any) => { sent.push(m); }, verify: async () => true };
+    await svc.send('cliente@exemplo.com', 'Assunto', 'Corpo');
+    expect(sent[0]).toMatchObject({ from: 'nao-responda@empresa.com.br', to: 'cliente@exemplo.com', subject: 'Assunto', text: 'Corpo' });
+    svc['transporter'] = { sendMail: async () => { throw Object.assign(new Error('x'), { code: 'ECONNREFUSED' }); } };
+    await expect(svc.send('a@b.com', 'S', 'C')).resolves.toBeUndefined();
+    expect(svc.outbox).toHaveLength(0);
+  });
+
+  it('provider desconhecido é recusado', async () => {
+    process.env.MAIL_PROVIDER = 'pombo';
+    await expect(new MailService().send('a@b.com', 's', 'c')).rejects.toThrow('não suportado');
+  });
+});

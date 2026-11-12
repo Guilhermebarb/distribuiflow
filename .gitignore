@@ -10,3 +10,5 @@ coverage/
 next-env.d.ts
 *.tsbuildinfo
 storage/
+.env.docker
+.env.pgtest

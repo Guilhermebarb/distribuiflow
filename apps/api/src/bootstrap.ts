@@ -7,6 +7,16 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { JsonLogger } from './common/logger';
 
+export function buildOpenApi(app: INestApplication) {
+  const config = new DocumentBuilder()
+    .setTitle('DistribuiFlow API')
+    .setDescription('API REST do ERP DistribuiFlow. Todas as rotas usam o prefixo /api. Autenticação por cookie de sessão (web, com token CSRF no header x-csrf-token) ou Bearer token (clientes de API: envie x-client: api no login).')
+    .setVersion('0.1.0')
+    .addBearerAuth()
+    .build();
+  return SwaggerModule.createDocument(app, config);
+}
+
 export async function createApp(opts: { logger?: boolean } = {}): Promise<INestApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true, // necessário para validar assinatura de webhooks
@@ -20,13 +30,7 @@ export async function createApp(opts: { logger?: boolean } = {}): Promise<INestA
   app.enableCors({ origin: (process.env.WEB_ORIGIN ?? 'http://localhost:3000').split(','), credentials: true });
   app.enableShutdownHooks();
 
-  const config = new DocumentBuilder()
-    .setTitle('DistribuiFlow API')
-    .setDescription('API REST do ERP DistribuiFlow. Autenticação por cookie de sessão (web) ou Bearer token (clientes de API com header x-client: api).')
-    .setVersion('0.1.0')
-    .addBearerAuth()
-    .build();
-  const doc = SwaggerModule.createDocument(app, config);
+  const doc = buildOpenApi(app);
   if (process.env.NODE_ENV !== 'production' || process.env.EXPOSE_DOCS === 'true') SwaggerModule.setup('api/docs', app, doc);
   return app;
 }

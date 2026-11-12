@@ -1,0 +1,57 @@
+# Integração contínua: typecheck, testes da API contra PostgreSQL REAL e build do frontend.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: distribuiflow_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d distribuiflow_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/distribuiflow_test?schema=public&connection_limit=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Pacote compartilhado (build + testes)
+        run: npm run build:shared && npm test -w @distribuiflow/shared
+      - name: Typecheck da API (o build do Next também verifica os tipos do frontend)
+        run: |
+          npx --workspace @distribuiflow/api prisma generate
+          npm run typecheck -w @distribuiflow/api
+      - name: Testes da API (PostgreSQL real)
+        run: npm test -w @distribuiflow/api
+      - name: Build do frontend
+        run: npm run build -w @distribuiflow/web
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build das imagens
+        run: |
+          docker build -f apps/api/Dockerfile --target runtime -t distribuiflow-api:ci .
+          docker build -f apps/web/Dockerfile --build-arg API_INTERNAL_URL=http://api:3333 -t distribuiflow-web:ci .

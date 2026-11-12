@@ -1,0 +1,13 @@
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/*.tsbuildinfo
+.git
+.pgdata
+.pgdata-test
+.env
+.env.docker
+**/.env
+docs
+.claude

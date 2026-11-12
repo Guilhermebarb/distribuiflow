@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import path from 'node:path';
 
 const api = process.env.API_INTERNAL_URL ?? 'http://localhost:3333';
 
@@ -21,6 +22,8 @@ const nextConfig: NextConfig = {
   },
   // Build "standalone" apenas para imagem Docker (NEXT_OUTPUT=standalone); local usa `next start`.
   ...(process.env.NEXT_OUTPUT === 'standalone' ? { output: 'standalone' as const } : {}),
+  // Monorepo: rastreia dependências a partir da raiz (pacotes hoisted em /node_modules).
+  outputFileTracingRoot: path.join(__dirname, '../../'),
 };
 
 export default nextConfig;
