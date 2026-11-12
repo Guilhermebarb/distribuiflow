@@ -85,6 +85,11 @@ Faça um backup **antes** de atualizar.
 
 **Obrigatório:** copie os backups para fora do servidor (bucket S3/R2/Backblaze com versionamento, ou outro provedor) e acompanhe os logs. Com banco gerenciado, ative também o PITR (recuperação ponto a ponto) do provedor.
 
+### Usuário restrito do banco (isolamento por empresa)
+1. No `.env.docker`, defina `APP_DB_PASSWORD` (só letras e números): `echo "APP_DB_PASSWORD=$(openssl rand -hex 24)" >> .env.docker`.
+2. Com o Postgres no ar, rode `./scripts/db-app-role.sh` (cria o usuário `distribuiflow_app` e as permissões). Rode de novo a cada deploy.
+3. Suba a API: ela migra com o dono e roda com o usuário restrito.
+
 ### Fotos e arquivos enviados
 As fotos de produto ficam em `./uploads` (volume `UPLOAD_DIR=/app/uploads` da API). Antes do primeiro deploy: `mkdir -p uploads && chown 1000:1000 uploads` (usuário `node` do contêiner). O `scripts/backup.sh` gera também `uploads-AAAAMMDD-HHMMSS.tar.gz` com a mesma retenção. Restaurar: `tar -xzf backups/uploads-….tar.gz -C /opt/distribuiflow`.
 

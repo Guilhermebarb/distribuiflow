@@ -42,5 +42,6 @@ WORKDIR /app/apps/api
 USER node
 EXPOSE 3333
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD node -e "fetch('http://127.0.0.1:3333/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-# Aplica migrações pendentes antes de iniciar (idempotente).
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+# Aplica migrações pendentes com o DONO do banco e roda o sistema com o usuário restrito (RLS),
+# quando APP_DATABASE_URL estiver definido (ver scripts/db-app-role.sh).
+CMD ["sh", "-c", "npx prisma migrate deploy && if [ -n \"$APP_DATABASE_URL\" ]; then export DATABASE_URL=\"$APP_DATABASE_URL\"; fi && exec node dist/main.js"]

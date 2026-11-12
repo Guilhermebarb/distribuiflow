@@ -1,4 +1,6 @@
 import { execSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const TEST_ENV = {
@@ -40,4 +42,19 @@ export default async function globalSetup() {
   }
   Object.assign(process.env, { DATABASE_URL: url, ...TEST_ENV });
   execSync('npx prisma migrate deploy', { cwd: apiDir, env: process.env, stdio: 'pipe' });
+
+  // PostgreSQL real: a suíte inteira roda com um usuário SEM superpoderes, como em produção,
+  // para que as regras por empresa (RLS) valham de verdade. Senha aleatória a cada execução.
+  if (process.env.TEST_DATABASE_URL) {
+    const user = 'df_app_test';
+    const password = randomBytes(18).toString('hex');
+    const sql = readFileSync(resolve(apiDir, '../../scripts/db-app-role.sql.tpl'), 'utf8').replace(/__APP_USER__/g, user).replace(/__APP_PASSWORD__/g, password);
+    execSync(`npx prisma db execute --stdin --url "${url}"`, { cwd: apiDir, input: sql, stdio: ['pipe', 'pipe', 'pipe'] });
+    const appUrl = new URL(url);
+    appUrl.username = user;
+    appUrl.password = password;
+    process.env.TEST_OWNER_DATABASE_URL = url;
+    process.env.DATABASE_URL = appUrl.toString();
+    process.stdout.write(`[testes] sistema conectado como "${user}" (sem superusuário: RLS ativo)\n`);
+  }
 }

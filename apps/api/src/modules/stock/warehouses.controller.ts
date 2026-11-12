@@ -74,10 +74,10 @@ export class WarehousesController {
       await this.prisma.cashRegister.updateMany({ where: { tenantId: ctx.tenantId, warehouseId: id }, data: { warehouseId: null } });
     }
     if (body.active === true && !w.active) await this.assertLimit(ctx.tenantId);
-    await this.prisma.$transaction([
-      ...(body.isDefault ? [this.prisma.warehouse.updateMany({ where: { tenantId: ctx.tenantId }, data: { isDefault: false } })] : []),
-      this.prisma.warehouse.update({ where: { id }, data: { ...(body.name ? { name: body.name } : {}), ...(body.active !== undefined ? { active: body.active } : {}), ...(body.isDefault ? { isDefault: true, active: true } : {}) } }),
-    ]);
+    await this.prisma.tx(async (tx) => {
+      if (body.isDefault) await tx.warehouse.updateMany({ where: { tenantId: ctx.tenantId }, data: { isDefault: false } });
+      await tx.warehouse.update({ where: { id }, data: { ...(body.name ? { name: body.name } : {}), ...(body.active !== undefined ? { active: body.active } : {}), ...(body.isDefault ? { isDefault: true, active: true } : {}) } });
+    });
     await this.audit.log(ctx, 'warehouse.update', 'warehouse', id, body);
     return this.prisma.warehouse.findUniqueOrThrow({ where: { id } });
   }

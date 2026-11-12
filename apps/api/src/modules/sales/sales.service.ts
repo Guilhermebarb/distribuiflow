@@ -99,7 +99,10 @@ export class SalesService {
       const saleId = await this.prisma.tx((tx) => this.checkoutInTx(tx, ctx, input));
       return this.get(ctx, saleId);
     } catch (e: any) {
-      if (e?.code === 'P2002' && String(e?.meta?.target ?? '').includes('idempotencyKey')) {
+      // Mesma chave enviada ao mesmo tempo: a outra requisição criou a venda. Com RLS ligado o PostgreSQL
+      // não informa quais campos duplicaram (target vem vazio), então conferimos pela própria chave.
+      const target = String(e?.meta?.target ?? '');
+      if (e?.code === 'P2002' && (!target || target.includes('idempotencyKey'))) {
         const s = await this.prisma.sale.findUnique({ where: { tenantId_idempotencyKey: { tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey } } });
         if (s) return this.get(ctx, s.id);
       }

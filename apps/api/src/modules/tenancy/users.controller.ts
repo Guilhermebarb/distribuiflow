@@ -120,10 +120,10 @@ export class UsersController {
     if (m.userId === ctx.userId) throw new BusinessError('SELF_EDIT', 'Use Configurações › Segurança para a sua própria conta');
     if (m.role.key === 'owner') throw new Forbidden('O 2FA do proprietário só pode ser redefinido pelo suporte da plataforma');
     if (m.user.isPlatformAdmin) throw new Forbidden('Usuário administrador da plataforma: redefinição apenas pelo suporte');
-    await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: m.userId }, data: { mfaEnabled: false, mfaSecret: null, mfaPendingSecret: null, mfaRecoveryCodes: [], mfaLastUsedStep: null, mfaEnabledAt: null } }),
-      this.prisma.userSession.updateMany({ where: { userId: m.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
-    ]);
+    await this.prisma.tx(async (tx) => {
+      await tx.user.update({ where: { id: m.userId }, data: { mfaEnabled: false, mfaSecret: null, mfaPendingSecret: null, mfaRecoveryCodes: [], mfaLastUsedStep: null, mfaEnabledAt: null } });
+      await tx.userSession.updateMany({ where: { userId: m.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    });
     await this.audit.log(ctx, 'user.mfa_reset', 'membership', id, { user: m.user.email });
     return { ok: true };
   }
@@ -191,10 +191,10 @@ export class RolesController {
     const role = await this.prisma.role.findFirst({ where: { id, tenantId: ctx.tenantId } });
     if (!role) throw new NotFound('Perfil');
     if (role.key === 'owner') throw new Forbidden('As permissões do Proprietário não podem ser reduzidas');
-    await this.prisma.$transaction([
-      this.prisma.rolePermission.deleteMany({ where: { roleId: id } }),
-      this.prisma.rolePermission.createMany({ data: body.permissions.map((permissionKey) => ({ roleId: id, permissionKey })) }),
-    ]);
+    await this.prisma.tx(async (tx) => {
+      await tx.rolePermission.deleteMany({ where: { roleId: id } });
+      await tx.rolePermission.createMany({ data: body.permissions.map((permissionKey) => ({ roleId: id, permissionKey })) });
+    });
     await this.audit.log(ctx, 'role.permissions', 'role', id, body);
     return { ok: true };
   }

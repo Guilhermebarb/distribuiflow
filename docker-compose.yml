@@ -45,7 +45,10 @@ services:
       PORT: 3333
       # Proxy HTTPS do host → Next.js → API
       TRUST_PROXY: ${TRUST_PROXY:-2}
+      # Dono do banco: só para as migrações na subida
       DATABASE_URL: postgresql://${POSTGRES_USER:-distribuiflow}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-distribuiflow}?schema=public&connection_limit=10
+      # Usuário restrito com que o sistema roda (regras por empresa valem). Vazio = usa o dono.
+      APP_DATABASE_URL: ${APP_DB_PASSWORD:+postgresql://${APP_DB_USER:-distribuiflow_app}:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-distribuiflow}?schema=public&connection_limit=10}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}

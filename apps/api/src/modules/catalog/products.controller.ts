@@ -295,11 +295,11 @@ export class ProductsController {
     if (mov || sales || purchases) {
       throw new BusinessError('PRODUCT_HAS_HISTORY', 'Produto possui movimentações e não pode ser excluído. Desative-o.');
     }
-    await this.prisma.$transaction([
-      this.prisma.stockBalance.deleteMany({ where: { tenantId: ctx.tenantId, productId: id } }),
-      this.prisma.productPrice.deleteMany({ where: { tenantId: ctx.tenantId, productId: id } }),
-      this.prisma.product.delete({ where: { id } }),
-    ]);
+    await this.prisma.tx(async (tx) => {
+      await tx.stockBalance.deleteMany({ where: { tenantId: ctx.tenantId, productId: id } });
+      await tx.productPrice.deleteMany({ where: { tenantId: ctx.tenantId, productId: id } });
+      await tx.product.delete({ where: { id } });
+    });
     await this.audit.log(ctx, 'product.delete', 'product', id, { sku: p.sku });
     return { ok: true };
   }

@@ -11,7 +11,6 @@ Estado real em 12/11/2026. Nada aqui está implementado; o que está pronto est�
 | Backups fora do servidor e e-mail SMTP em produção | Sistema publicado em https://app.distribuiflow.tech (VPS Hostinger); backups ficam na própria VPS e o e-mail está em modo log | Bucket externo e conta SMTP |
 
 ## Segurança e operação
-- *Row Level Security* no PostgreSQL como segunda camada de isolamento entre empresas (hoje garantida na aplicação e coberta por testes).
 - Métricas de desempenho (tempo de resposta por rota, Prometheus/OpenTelemetry). Erros e disponibilidade já são monitorados (ver implantação › Monitoramento).
 - CAPTCHA no link público de pedidos e no cadastro, caso haja abuso.
 - Verificação de força de senha contra senhas vazadas (HIBP) e expiração de sessão por inatividade.
