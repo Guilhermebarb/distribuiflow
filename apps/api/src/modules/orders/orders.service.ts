@@ -28,7 +28,8 @@ export interface OrderInput {
   customerPhone?: string;
   deliveryType: 'DELIVERY' | 'PICKUP';
   address?: { street?: string; addressNumber?: string; complement?: string; district?: string; city?: string; state?: string; zipCode?: string; reference?: string };
-  items: { productId: string; unitCode: string; quantity: string }[];
+  /** unitPrice só é aceito em integrações (opts.trustedPrices): o preço cobrado no app de delivery. */
+  items: { productId: string; unitCode: string; quantity: string; unitPrice?: string }[];
   deliveryFee?: string;
   discount?: string;
   paymentMethod: 'CASH' | 'PIX' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'BANK_TRANSFER' | 'ON_ACCOUNT' | 'PAID_IN_APP';
@@ -65,7 +66,7 @@ export class OrdersService {
   }
 
   /** Monta itens com preço resolvido no servidor. Lança erro para produto/embalagem inválida. */
-  private async buildItems(tx: Tx, tenantId: string, items: OrderInput['items'], priceListId?: string | null) {
+  private async buildItems(tx: Tx, tenantId: string, items: OrderInput['items'], priceListId?: string | null, trustedPrices = false) {
     if (!items.length) throw new BusinessError('EMPTY_ORDER', 'Pedido sem itens');
     const out = [];
     for (const it of items) {
@@ -76,7 +77,7 @@ export class OrdersService {
       let base: string;
       try { base = toBaseQuantity(it.quantity, unit.factor.toString()); } catch (e: any) { throw new BusinessError('CONVERSION', e.message); }
       if (D(base).lte(0)) throw new BusinessError('INVALID_QTY', 'Quantidade deve ser maior que zero');
-      const { unitPrice } = await this.pricing.resolve(tx, tenantId, product, unit, D(base), priceListId);
+      const unitPrice = trustedPrices && it.unitPrice !== undefined ? money(it.unitPrice) : (await this.pricing.resolve(tx, tenantId, product, unit, D(base), priceListId)).unitPrice;
       out.push({
         tenantId, productId: product.id, description: product.description, unitCode: unit.code, factor: unit.factor,
         quantity: D(it.quantity), baseQuantity: D(base), unitPrice, total: money(unitPrice.times(it.quantity)),
@@ -85,7 +86,7 @@ export class OrdersService {
     return out;
   }
 
-  async create(ctx: Ctx | { tenantId: string; userId: null; ip?: string; permissions: Set<string> }, input: OrderInput, opts: { confirm?: boolean; minItemsTotal?: string } = {}) {
+  async create(ctx: Ctx | { tenantId: string; userId: null; ip?: string; permissions: Set<string> }, input: OrderInput, opts: { confirm?: boolean; minItemsTotal?: string; trustedPrices?: boolean } = {}) {
     const tenantId = ctx.tenantId;
     if (input.idempotencyKey) {
       const ex = await this.prisma.order.findUnique({ where: { tenantId_idempotencyKey: { tenantId, idempotencyKey: input.idempotencyKey } } });
@@ -106,7 +107,7 @@ export class OrdersService {
         throw new BusinessError('PAYMENT_CHANNEL', '"Pago no aplicativo" só se aplica a pedidos de apps de delivery');
       }
       if (input.deliveryType === 'DELIVERY' && !input.address?.street) throw new BusinessError('ADDRESS_REQUIRED', 'Informe o endereço de entrega');
-      const items = await this.buildItems(tx, tenantId, input.items, customer?.priceListId);
+      const items = await this.buildItems(tx, tenantId, input.items, customer?.priceListId, !!opts.trustedPrices);
       const itemsTotal = sum(items.map((i) => i.total));
       if (opts.minItemsTotal && itemsTotal.lt(opts.minItemsTotal)) {
         throw new BusinessError('MIN_ORDER', `Pedido mínimo de R$ ${D(opts.minItemsTotal).toFixed(2).replace('.', ',')}`);

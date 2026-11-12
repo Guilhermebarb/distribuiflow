@@ -32,6 +32,9 @@ import { LookupController } from './modules/integrations/lookup.controller';
 import { LookupService } from './modules/integrations/lookup.service';
 import { ReconciliationController } from './modules/integrations/reconciliation.controller';
 import { ReconciliationService } from './modules/integrations/reconciliation.service';
+import { WhatsappController, WhatsappIntegrationController, WhatsappService, WhatsappWebhookController } from './modules/integrations/whatsapp';
+import { IfoodIntegrationController, IfoodPlatformController, IfoodService } from './modules/integrations/ifood';
+import { CardTerminalController, MercadoPagoIntegrationController, MercadoPagoService, MercadoPagoWebhookController } from './modules/payments/mercadopago';
 import { OrdersController, PublicStoreController } from './modules/orders/orders.controller';
 import { OrdersService } from './modules/orders/orders.service';
 import { PlatformController } from './modules/platform/platform.controller';
@@ -74,10 +77,12 @@ class HealthController {
     StockController, PurchasesController, CashController, SalesController, PaymentsController, WebhooksController,
     FinanceController, ReportsController, DashboardController, FiscalController, PlatformController,
     LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, FilesController, OnboardingController, AutomationsController, WarehousesController,
+    WhatsappIntegrationController, WhatsappController, WhatsappWebhookController, MercadoPagoIntegrationController, CardTerminalController, MercadoPagoWebhookController, IfoodIntegrationController, IfoodPlatformController,
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
     CashService, SalesService, PaymentsService, ReportsService, LookupService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, FilesService, OnboardingService, AutomationsService,
+    WhatsappService, MercadoPagoService, IfoodService,
     { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },

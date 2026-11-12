@@ -7,7 +7,7 @@ import { date } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Field, Input, Select, useToast } from './ui';
 
-function CopyField({ label, value, hint }: { label: string; value: string; hint?: string }) {
+export function CopyField({ label, value, hint }: { label: string; value: string; hint?: string }) {
   const toast = useToast();
   return (
     <Field label={label} hint={hint}>

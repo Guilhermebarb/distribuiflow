@@ -64,6 +64,17 @@ export const HELP: HelpArticle[] = [
     link: { href: '/caixa', label: 'Abrir Caixa' },
   },
   {
+    slug: 'maquininha', category: 'Pagamentos', title: 'Maquininha integrada ao PDV (Mercado Pago Point)',
+    summary: 'O valor vai direto para a maquininha e a venda só fecha quando o pagamento é aprovado.',
+    steps: [
+      'Em Configurações › Integrações › Maquininha, cole o Access Token da sua aplicação no Mercado Pago e escolha o terminal.',
+      'No PDV (F8), escolha Débito ou Crédito, informe as parcelas e clique em Cobrar na maquininha.',
+      'Quando o cliente pagar, o pagamento entra aprovado, com a bandeira; finalize a venda (F10).',
+    ],
+    tips: ['Com outra maquininha, use a modalidade Registro manual e informe os dados do comprovante.'],
+    link: { href: '/configuracoes?tab=integracoes', label: 'Abrir Integrações' },
+  },
+  {
     slug: 'pix', category: 'Pagamentos', title: 'Receber Pix e boleto com baixa automática',
     summary: 'Com a sua conta Asaas, a venda e o título se confirmam sozinhos quando o cliente paga.',
     steps: [
@@ -84,6 +95,29 @@ export const HELP: HelpArticle[] = [
       'Pedidos ainda não despachados podem ser editados; o motivo fica no histórico.',
     ],
     link: { href: '/pedidos', label: 'Abrir Central de pedidos' },
+  },
+  {
+    slug: 'whatsapp-oficial', category: 'Pedidos', title: 'WhatsApp oficial: conversas e aviso de status',
+    summary: 'Receba e responda clientes pela Central de pedidos e avise a situação do pedido automaticamente, pelo número da empresa.',
+    steps: [
+      'Em Configurações › Integrações › WhatsApp oficial, siga o passo a passo da Meta e cole o ID do número, o token permanente e a chave secreta do app.',
+      'Copie a URL e o token de verificação para o webhook do app na Meta e assine o campo messages.',
+      'Na Central de pedidos, o botão WhatsApp mostra as conversas; use Lançar pedido para transformar a conversa em pedido.',
+      'Para avisar fora das 24 h da última mensagem do cliente, cadastre um modelo aprovado (categoria Utilidade, 3 variáveis) e ligue o aviso automático.',
+    ],
+    tips: ['Responder em texto livre só é permitido até 24 h depois da última mensagem do cliente: é regra do WhatsApp, não do sistema.'],
+    link: { href: '/configuracoes?tab=integracoes', label: 'Abrir Integrações' },
+  },
+  {
+    slug: 'ifood', category: 'Pedidos', title: 'Pedidos do iFood direto na central',
+    summary: 'Os pedidos do iFood entram sozinhos, já confirmados, e o iFood é avisado quando o pedido sai ou é cancelado.',
+    steps: [
+      'No Portal do Parceiro do iFood, autorize o aplicativo DistribuiFlow para a sua loja.',
+      'Em Configurações › Integrações › iFood, cole o ID da loja.',
+      'No cardápio do iFood, preencha o código PDV de cada item com o SKU do produto (ou use o EAN).',
+      'Se um item não for reconhecido, o pedido aparece em Integrações › iFood com o motivo: corrija o código e clique em Reprocessar.',
+    ],
+    link: { href: '/configuracoes?tab=integracoes', label: 'Abrir Integrações' },
   },
   {
     slug: 'notas', category: 'Notas fiscais', title: 'Emitir NFC-e e NF-e',

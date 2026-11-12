@@ -8,6 +8,8 @@ import { D, money } from '../../common/money';
 import { ZBody, zNonNegDecimal, zPositiveDecimal } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CHANNEL_LABELS, OrdersService } from './orders.service';
+import { WhatsappService } from '../integrations/whatsapp';
+import { IfoodService } from '../integrations/ifood';
 
 const CHANNELS = ['WHATSAPP', 'PHONE', 'COUNTER', 'ONLINE_LINK', 'IFOOD', 'ZE_DELIVERY', 'RAPPI', 'AIQFOME', 'OTHER'] as const;
 const address = z.object({
@@ -67,7 +69,13 @@ const publicOrderSchema = z.object({
 @ApiTags('Central de pedidos')
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(private readonly orders: OrdersService, private readonly whatsapp: WhatsappService, private readonly ifood: IfoodService) {}
+
+  /** Depois de mudar o status: avisa o iFood (pedidos de lá) e o cliente pelo WhatsApp (se ligado). Nunca falha a ação. */
+  private async after(ctx: RequestContext, id: string, status: string) {
+    if (status === 'CONFIRMED' || status === 'OUT_FOR_DELIVERY' || status === 'CANCELLED') await this.ifood.onLocalStatus(ctx.tenantId, id, status);
+    await this.whatsapp.autoNotify(ctx, id);
+  }
 
   @Get()
   @Perms('orders.view')
@@ -110,8 +118,10 @@ export class OrdersController {
   @HttpCode(200)
   @Perms('orders.manage')
   @ZBody(statusSchema)
-  status(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof statusSchema>) {
-    return this.orders.advance(ctx, id, body.status, body.note);
+  async status(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof statusSchema>) {
+    await this.orders.advance(ctx, id, body.status, body.note);
+    await this.after(ctx, id, body.status);
+    return this.orders.get(ctx.tenantId, id);
   }
 
   /** Editar itens, taxa, desconto, pagamento ou observações de pedido ainda não despachado. */
@@ -126,16 +136,20 @@ export class OrdersController {
   @HttpCode(200)
   @Perms('orders.manage')
   @ZBody(cancelSchema)
-  cancel(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof cancelSchema>) {
-    return this.orders.cancel(ctx, id, body.reason);
+  async cancel(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof cancelSchema>) {
+    await this.orders.cancel(ctx, id, body.reason);
+    await this.after(ctx, id, 'CANCELLED');
+    return this.orders.get(ctx.tenantId, id);
   }
 
   @Post(':id/deliver')
   @HttpCode(200)
   @Perms('orders.manage')
   @ZBody(deliverSchema)
-  deliver(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof deliverSchema>) {
-    return this.orders.deliver(ctx, id, body);
+  async deliver(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof deliverSchema>) {
+    await this.orders.deliver(ctx, id, body);
+    await this.after(ctx, id, 'DELIVERED');
+    return this.orders.get(ctx.tenantId, id);
   }
 }
 

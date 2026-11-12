@@ -13,8 +13,9 @@ Resumo do que está **pronto**, do que roda em **modo de teste** e do que **falt
 | Pix e boleto (Asaas, conta de cada empresa) | ✅ Pronta (testada com API simulada) | Cada empresa conecta a própria chave Asaas e cadastra o webhook |
 | Pix sandbox da plataforma | 🟡 Fallback de testes | Usado só quando a empresa não conectou o Asaas |
 | Emissão fiscal NF-e/NFC-e (Focus NFe) | ✅ Pronta (testada com API simulada) | Conta Focus, CNPJ, certificado A1, CSC, parametrização do contador e homologação |
-| iFood (pedidos automáticos) | ⚪ Não implementado | Credenciais do portal de desenvolvedores + homologação |
-| WhatsApp oficial (API Meta) | ⚪ Não implementado | Conta business verificada |
+| Maquininha integrada (Mercado Pago Point) | ✅ Pronta (testada com API simulada) | Cada empresa: maquininha Point Smart + Access Token da aplicação no Mercado Pago |
+| WhatsApp oficial (Cloud API da Meta) | ✅ Pronta (testada com API simulada) | Cada empresa: app da Meta, número no WhatsApp Business Platform, token permanente e modelo aprovado |
+| iFood (pedidos automáticos) | ✅ Pronta (testada com API simulada) | Plataforma: CNPJ, aplicativo centralizado no iFood Developer e homologação. Depois, cada loja autoriza o app |
 | Armazenamento S3 / Redis-BullMQ | ⚪ Reservado | Implementar quando houver upload de arquivos / filas |
 
 ---
@@ -41,7 +42,21 @@ Resumo do que está **pronto**, do que roda em **modo de teste** e do que **falt
 - Configure SPF, DKIM e DMARC no domínio do `MAIL_FROM` para não cair em spam.
 
 ## WhatsApp (sem API)
-Botões abrem `https://wa.me/55<telefone>?text=<mensagem>` no WhatsApp do operador, com o resumo do pedido, o aviso de saída para entrega ou o aviso do cliente para a loja. **Nada é enviado automaticamente.** Envio automático exige a API oficial da Meta (não implementada).
+Botões abrem `https://wa.me/55<telefone>?text=<mensagem>` no WhatsApp do operador, com o resumo do pedido, o aviso de saída para entrega ou o aviso do cliente para a loja. **Nada é enviado automaticamente.** Continua sendo o caminho de quem não conectou o WhatsApp oficial.
+
+## WhatsApp oficial (Cloud API da Meta) — número de cada empresa
+- Configurações › Integrações › WhatsApp oficial: ID do número, token permanente de usuário do sistema e chave secreta do app (cifrados com AES-256-GCM). A conexão é validada em `GET /{phone_number_id}`.
+- Webhook por empresa: `GET/POST /api/webhooks/whatsapp/:webhookId`. O GET devolve o `hub.challenge` quando o token de verificação confere; o POST exige `X-Hub-Signature-256` (HMAC-SHA256 do corpo com a chave secreta do app) e só aceita eventos do `phone_number_id` conectado. Mensagens deduplicadas pelo `wamid`; status (enviada/entregue/lida/falhou) só avançam.
+- Central de pedidos › WhatsApp: conversas (cliente reconhecido pelo celular), resposta em texto livre só até 24 h após a última mensagem do cliente (regra da Meta) e botão Lançar pedido.
+- Aviso de status do pedido: texto livre dentro da janela; fora dela, modelo aprovado com 3 variáveis no corpo ({{1}} nome, {{2}} número do pedido, {{3}} situação). Com o aviso automático ligado, vai a cada mudança de status; falha no envio nunca bloqueia o pedido.
+- Envio: `POST https://graph.facebook.com/v27.0/{phone_number_id}/messages`. Conversas são cobradas pela Meta na conta da empresa.
+
+## Maquininha integrada (Mercado Pago Point) — conta de cada empresa
+- Configurações › Integrações › Maquininha: Access Token (produção ou `TEST-`), escolha do terminal (o sistema o coloca em modo PDV via `PATCH /terminals/v1/setup`).
+- PDV: `POST /api/payments/card/charges` cria uma order `type: point` (`POST /v1/orders`, `X-Idempotency-Key` = id interno) e o valor aparece na maquininha. A tela consulta `GET /v1/orders/{id}` a cada 2 s; a venda só aceita o pagamento com status `processed` (vira CONFIRMED, origem PROVIDER) e ele não pode ser usado em duas vendas. Taxa e prazo de repasse vêm da forma de pagamento.
+- Webhook opcional `POST /api/webhooks/mercadopago/:webhookId`: se a chave secreta foi cadastrada, confere `x-signature` (HMAC-SHA256 de `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`). O webhook nunca é a fonte da verdade: o sistema sempre reconsulta a order. **Formato da assinatura conferido no SDK/documentação de memória — validar com o primeiro webhook real** (sem a chave cadastrada, nada é rejeitado e o PDV continua confirmando pela consulta).
+- Credenciais de teste: botões Simular aprovação/recusa (`POST /v1/orders/{id}/events`).
+- Estorno de venda paga na maquininha: registrado no financeiro; a devolução ao cartão é feita no app/terminal do Mercado Pago.
 
 ## Asaas (Pix e boleto) — conta de cada empresa
 - Cada distribuidora conecta a **própria** conta em *Configurações › Integrações*: escolhe o ambiente (sandbox `$aact_hmlg_…` ou produção `$aact_prod_…`) e cola a chave de API. A chave é validada (`GET /v3/customers?limit=1`), cifrada com AES-256-GCM (`MFA_ENCRYPTION_KEY`) e nunca volta para a tela nem para a auditoria.
@@ -96,6 +111,11 @@ Botões abrem `https://wa.me/55<telefone>?text=<mensagem>` no WhatsApp do operad
 - Recomendação para produção: adicionar CAPTCHA (ex.: Cloudflare Turnstile) se houver abuso.
 
 ## iFood e outros apps de delivery
-- Hoje: lançamento manual na Central de pedidos com o canal e o número do pedido no app (evita duplicidade). "Pago no aplicativo" gera conta a receber do intermediário (repasse).
-- iFood: possui API oficial para parceiros (receber, confirmar, despachar pedidos). Depende de cadastro no portal de desenvolvedores e homologação. O modelo (`orders.channel`, `externalRef` único por canal) já está preparado.
+- Lançamento manual continua disponível para qualquer app (canal + número do pedido evita duplicidade). "Pago no aplicativo" gera conta a receber do intermediário (repasse).
+- **iFood automático (Merchant API, aplicativo centralizado):** o painel da plataforma guarda clientId/clientSecret (cifrado); cada empresa informa o ID da loja em Configurações › Integrações e autoriza o app no Portal do Parceiro.
+  - Polling a cada 30 s em `GET /events/v1.0/events:polling` com `x-polling-merchants` (lotes de 100). Eventos são gravados em `ifood_events` (chave = id do evento, duplicados ignorados) **antes** do ACK (`POST /events/v1.0/events/acknowledgment`, todos os eventos devolvidos).
+  - PLC: busca `GET /order/v1.0/orders/{id}`, casa os itens pelo código PDV (= SKU) ou EAN, cria o pedido com os preços do iFood (taxa de entrega + taxas adicionais; cupons como desconto; pago online → "Pago no aplicativo") e confirma no iFood (`/confirm`, prazo de 8 min) quando a confirmação automática está ligada. Item sem vínculo → evento com erro, visível na tela, com botão Reprocessar.
+  - CAN cancela o pedido local (sem devolver o cancelamento ao iFood); CFM confirma o local se ainda estiver novo.
+  - Na central: Confirmar → `/confirm`; Saiu para entrega → `/readyToPickup` + `/dispatch` (entrega própria); Cancelar → `/requestCancellation` com o primeiro motivo de `/cancellationReasons`. Falhas viram anotação no histórico do pedido.
+  - Variável `IFOOD_SCHEDULER=off` desliga o polling. Pendências de homologação: o iFood exige CNPJ, aplicativo de teste homologado (eventos e pedidos) e, para Food, vídeos do fluxo. A documentação do iFood mostra dois caminhos de polling (`/events/v1.0/events:polling` e `/order/v1.0/orders:polling`); usamos o do módulo de eventos, citado nos critérios de homologação — confirmar no teste com a loja de testes.
 - Zé Delivery, Rappi, Aiqfome: verificar com cada plataforma a existência de API ou integrador antes de prometer a integração.

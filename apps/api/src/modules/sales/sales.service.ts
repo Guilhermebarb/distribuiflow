@@ -24,6 +24,8 @@ export interface CheckoutInput {
     amount: string;
     cashReceived?: string;
     pixChargeId?: string;
+    /** Cobrança já aprovada na maquininha integrada (Mercado Pago Point). */
+    cardChargeId?: string;
     cardBrand?: string;
     cardInstallments?: number;
     authorizationCode?: string;
@@ -177,6 +179,7 @@ export class SalesService {
     let confirmedTotal = ZERO;
     const paymentRows: Prisma.PaymentTransactionUncheckedCreateInput[] = [];
     const pixChargeIds: string[] = [];
+    const cardCharges: { id: string; fee: Prisma.Decimal; settlementDays: number }[] = [];
     const methods = await tx.paymentMethod.findMany({ where: { tenantId, active: true } });
     const methodOf = (code: string) => {
       const m = methods.find((x) => x.code === code);
@@ -201,6 +204,13 @@ export class SalesService {
       } else if (p.method === 'PIX') {
         if (!settings.pixManualAllowed) throw new BusinessError('PIX_MANUAL_DISABLED', 'Pix manual desabilitado: utilize cobrança integrada');
         paymentRows.push({ tenantId, methodCode: 'PIX', amount, netAmount: amount, status: 'CONFIRMED', confirmationSource: 'MANUAL', confirmedAt: new Date(), createdById: ctx.userId });
+      } else if ((p.method === 'DEBIT_CARD' || p.method === 'CREDIT_CARD') && p.cardChargeId) {
+        const charge = await tx.paymentTransaction.findFirst({ where: { id: p.cardChargeId, tenantId, methodCode: p.method } });
+        if (!charge) throw new NotFound('Cobrança na maquininha');
+        if (charge.status !== 'CONFIRMED') throw new BusinessError('CARD_NOT_CONFIRMED', 'Pagamento ainda não aprovado na maquininha');
+        if (charge.saleId || cardCharges.some((c) => c.id === charge.id)) throw new BusinessError('CARD_ALREADY_USED', 'Pagamento da maquininha já vinculado a outra venda');
+        if (!charge.amount.equals(amount)) throw new BusinessError('CARD_AMOUNT', 'Valor difere do aprovado na maquininha');
+        cardCharges.push({ id: charge.id, fee: money(amount.times(method.feePercent).dividedBy(100)), settlementDays: method.settlementDays });
       } else if (p.method === 'DEBIT_CARD' || p.method === 'CREDIT_CARD') {
         const fee = money(amount.times(method.feePercent).dividedBy(100));
         paymentRows.push({
@@ -270,6 +280,20 @@ export class SalesService {
       if (pt.methodCode === 'CASH') await this.cash.recordSaleCash(tx, ctx, session.id, pt.amount, sale.id, pt.id);
       const accountId = method.financialAccountId ?? (await this.finance.accountByType(tx, tenantId, 'BANK')).id;
       await this.finance.accountMove(tx, ctx, accountId, pt.netAmount, 'SALE_RECEIPT', { paymentTransactionId: pt.id, description: `Venda #${number} — ${method.name}` });
+    }
+    for (const c of cardCharges) {
+      // Aprovado na maquininha: vincula à venda e lança o recebimento (líquido da taxa) na conta da forma de pagamento.
+      const pt0 = await tx.paymentTransaction.findUniqueOrThrow({ where: { id: c.id } });
+      const upd = await tx.paymentTransaction.updateMany({
+        where: { id: c.id, saleId: null, status: 'CONFIRMED' },
+        data: { saleId: sale.id, feeAmount: c.fee, netAmount: pt0.amount.minus(c.fee), expectedSettlementDate: new Date(Date.now() + c.settlementDays * 86400_000) },
+      });
+      if (!upd.count) throw new BusinessError('CARD_ALREADY_USED', 'Pagamento da maquininha já vinculado a outra venda');
+      const pt = await tx.paymentTransaction.findUniqueOrThrow({ where: { id: c.id } });
+      await tx.paymentAllocation.create({ data: { tenantId, paymentTransactionId: pt.id, saleId: sale.id, amount: pt.amount } });
+      const method = methodOf(pt.methodCode);
+      const accountId = method.financialAccountId ?? (await this.finance.accountByType(tx, tenantId, 'BANK')).id;
+      await this.finance.accountMove(tx, ctx, accountId, pt.netAmount, 'SALE_RECEIPT', { paymentTransactionId: pt.id, description: `Venda #${number} — ${method.name} (maquininha)` });
     }
     for (const id of pixChargeIds) {
       // Liquidação já lançada no webhook; aqui apenas vincula a cobrança à venda.

@@ -20,6 +20,7 @@ const checkoutSchema = z.object({
         amount: zPositiveDecimal,
         cashReceived: zPositiveDecimal.optional(),
         pixChargeId: z.string().optional(),
+        cardChargeId: z.string().optional(),
         cardBrand: z.string().max(30).optional(),
         cardInstallments: z.number().int().min(1).max(24).optional(),
         authorizationCode: z.string().max(40).optional(),

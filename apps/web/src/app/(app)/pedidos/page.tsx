@@ -10,6 +10,7 @@ import { Badge, Button, Card, ConfirmDialog, DataTable, ErrorBox, Field, Input, 
 import { api, ApiError, newKey } from '@/lib/api';
 import { brl, cn, date, maskPhone, num, parseDecimal } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { WhatsappInbox } from '@/components/channels';
 import { addressText, APP_CHANNELS, beep, CHANNELS, channelOf, minutesAgo, ORDER_PAYMENT_LABELS, ORDER_STATUS, orderSummaryText, waLink } from '@/lib/orders';
 
 const COLUMNS: { key: string; title: string; statuses: string[] }[] = [
@@ -33,12 +34,12 @@ function unitPrice(p: any, code: string) {
   return u.salePrice ? Number(u.salePrice) : Number(p.salePrice) * Number(u.factor);
 }
 
-function NewOrder({ onClose, onCreated }: { onClose: () => void; onCreated: (o: any) => void }) {
+function NewOrder({ onClose, onCreated, initial }: { onClose: () => void; onCreated: (o: any) => void; initial?: { phone: string; name: string } }) {
   const toast = useToast();
   const [channel, setChannel] = useState('WHATSAPP');
   const [externalRef, setExternalRef] = useState('');
-  const [phone, setPhone] = useState('');
-  const [name, setName] = useState('');
+  const [phone, setPhone] = useState(initial?.phone ?? '');
+  const [name, setName] = useState(initial?.name ?? '');
   const [customer, setCustomer] = useState<any>(null);
   const [lastOrder, setLastOrder] = useState<any>(null);
   const [deliveryType, setDeliveryType] = useState<'DELIVERY' | 'PICKUP'>('DELIVERY');
@@ -244,7 +245,7 @@ function EditOrder({ order, onClose, onSaved }: { order: any; onClose: () => voi
   );
 }
 
-function OrderDetail({ id, onClose }: { id: string; onClose: () => void }) {
+function OrderDetail({ id, onClose, waConnected }: { id: string; onClose: () => void; waConnected?: boolean }) {
   const can = usePerm();
   const { data: o, refetch } = useQuery({ queryKey: ['order', id], queryFn: () => api(`/orders/${id}`) });
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api('/settings') });
@@ -256,6 +257,7 @@ function OrderDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const inv = ['orders', 'orders-summary', '/stock/balances'];
   const advance = useAction((status: string) => api(`/orders/${id}/status`, { body: { status } }), { success: 'Pedido atualizado', invalidate: inv, onSuccess: () => refetch() });
   const cancel = useAction((reason: string) => api(`/orders/${id}/cancel`, { body: { reason } }), { success: 'Pedido cancelado e reserva liberada', invalidate: inv, onSuccess: () => { setCancelOpen(false); refetch(); } });
+  const notify = useAction(() => api(`/whatsapp/orders/${id}/notify`, { body: {} }), { success: 'Aviso enviado pelo WhatsApp' });
   const deliver = useAction(() => {
     const m = payMethod || o.paymentMethod;
     const payments = m === 'PAID_IN_APP' || m === 'ON_ACCOUNT' ? [] : [{ method: m, amount: Number(o.total).toFixed(2), ...(m === 'CASH' && cashReceived ? { cashReceived: parseDecimal(cashReceived) } : {}) }];
@@ -296,7 +298,10 @@ function OrderDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <p>Pagamento: <b>{ORDER_PAYMENT_LABELS[o.paymentMethod]}</b>{o.changeFor ? ` · troco para ${brl(o.changeFor)}` : ''}</p>
           {o.notes && <p className="rounded bg-amber-50 p-2 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">{o.notes}</p>}
           {o.cancelReason && <p className="text-danger">Cancelado: {o.cancelReason}</p>}
-          {o.customerPhone && active && (
+          {o.customerPhone && waConnected && can('orders.manage') && (
+            <div className="pt-2"><Button size="sm" variant="secondary" loading={notify.isPending} onClick={() => notify.mutate(undefined)}><MessageCircle className="h-4 w-4 text-green-600" /> Enviar situação pelo WhatsApp oficial</Button></div>
+          )}
+          {o.customerPhone && active && !waConnected && (
             <div className="flex flex-wrap gap-2 pt-2">
               <a href={waLink(o.customerPhone, msgConfirm)} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary"><MessageCircle className="h-4 w-4 text-green-600" /> Confirmar pelo WhatsApp</Button></a>
               <a href={waLink(o.customerPhone, msgRoute)} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary"><MessageCircle className="h-4 w-4 text-green-600" /> Avisar saída</Button></a>
@@ -367,7 +372,10 @@ export default function OrdersPage() {
   const [channel, setChannel] = useState('');
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [inbox, setInbox] = useState(false);
+  const [fromChat, setFromChat] = useState<{ phone: string; name: string } | undefined>();
   const [sound, setSound] = useState(true);
+  const wa = useQuery({ queryKey: ['wa-unread'], queryFn: () => api('/whatsapp/unread'), refetchInterval: 15_000 });
   const known = useRef<Set<string> | null>(null);
   useEffect(() => { try { setSound(localStorage.getItem('df:orders-sound') !== '0'); } catch {} }, []);
   const { data, isLoading } = useQuery({ queryKey: ['orders', 'board'], queryFn: () => api('/orders', { query: { board: 'true' } }), refetchInterval: 10_000 });
@@ -394,7 +402,8 @@ export default function OrdersPage() {
         actions={<>
           <Select className="w-44" value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Todos os canais</option>{CHANNELS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select>
           <Button variant="secondary" onClick={() => { const v = !sound; setSound(v); try { localStorage.setItem('df:orders-sound', v ? '1' : '0'); } catch {} if (v) beep(); }} title="Som de novo pedido">{sound ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}</Button>
-          {can('orders.manage') && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Novo pedido</Button>}
+          {wa.data?.connected && <Button variant="secondary" onClick={() => setInbox(true)}><MessageCircle className="h-4 w-4 text-green-600" /> WhatsApp{wa.data.unread > 0 && <span className="rounded-full bg-green-600 px-1.5 text-[10px] font-semibold text-white">{wa.data.unread}</span>}</Button>}
+          {can('orders.manage') && <Button onClick={() => { setFromChat(undefined); setCreating(true); }}><Plus className="h-4 w-4" /> Novo pedido</Button>}
         </>} />
       {isLoading ? <Spinner /> : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
@@ -416,8 +425,9 @@ export default function OrdersPage() {
           })}
         </div>
       )}
-      {creating && <NewOrder onClose={() => setCreating(false)} onCreated={(o) => { setCreating(false); setOpenId(o.id); }} />}
-      {openId && <OrderDetail id={openId} onClose={() => setOpenId(null)} />}
+      {creating && <NewOrder initial={fromChat} onClose={() => setCreating(false)} onCreated={(o) => { setCreating(false); setOpenId(o.id); }} />}
+      {openId && <OrderDetail id={openId} waConnected={!!wa.data?.connected} onClose={() => setOpenId(null)} />}
+      <WhatsappInbox open={inbox} canManage={can('orders.manage')} onClose={() => { setInbox(false); wa.refetch(); }} onNewOrder={(c) => { setInbox(false); setFromChat(c); setCreating(true); }} />
     </div>
   );
 }

@@ -9,11 +9,12 @@ import { useMe, usePerm } from '@/components/providers';
 import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Modal, Select, Spinner, StatusBadge, useToast } from '@/components/ui';
 import { api, newKey } from '@/lib/api';
 import { CameraScanner } from '@/components/camera-scanner';
+import { CardTerminalCharge } from '@/components/channels';
 import { brl, cn, date, METHOD_LABELS, num, parseDecimal } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
 
 type CartLine = { key: string; product: any; unitCode: string; quantity: string; discount: string };
-type Payment = { method: 'CASH' | 'PIX' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'BANK_TRANSFER'; amount: string; cashReceived?: string; pixChargeId?: string; cardBrand?: string; cardInstallments?: number; authorizationCode?: string };
+type Payment = { method: 'CASH' | 'PIX' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'BANK_TRANSFER'; amount: string; cashReceived?: string; pixChargeId?: string; cardChargeId?: string; cardBrand?: string; cardInstallments?: number; authorizationCode?: string };
 
 const DEFAULT_KEYS: Record<string, string> = { search: 'F2', customer: 'F4', discount: 'F6', payments: 'F8', history: 'F9', finish: 'F10' };
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -80,6 +81,9 @@ function PaymentsDialog({ open, onClose, total, payments, setPayments, customer,
   const [nsu, setNsu] = useState('');
   const [inst, setInst] = useState('1');
   const [pixMode, setPixMode] = useState<'manual' | 'integrated'>('integrated');
+  const terminal = useQuery({ queryKey: ['card-terminal'], queryFn: () => api('/payments/card/terminal'), enabled: open, staleTime: 60_000 });
+  const [cardMode, setCardMode] = useState<'terminal' | 'manual'>('terminal');
+  const useTerminal = method.includes('CARD') && !!terminal.data?.ready && cardMode === 'terminal';
   useEffect(() => { if (open) { setAmount(remaining > 0 ? remaining.toFixed(2) : ''); setReceived(''); } }, [open, remaining]);
   const value = Number(parseDecimal(amount) || 0);
   const change = method === 'CASH' && received ? r2(Number(parseDecimal(received)) - value) : 0;
@@ -100,7 +104,7 @@ function PaymentsDialog({ open, onClose, total, payments, setPayments, customer,
         <div className="mb-4 space-y-1">
           {payments.map((p, i) => (
             <div key={i} className="flex items-center justify-between rounded-lg border border-base px-3 py-2 text-sm">
-              <span>{METHOD_LABELS[p.method]} {p.pixChargeId ? <Badge tone="green">integrado</Badge> : p.method === 'PIX' ? <Badge tone="yellow">registro manual</Badge> : null} {p.cardBrand && <span className="text-muted">· {p.cardBrand}</span>} {p.cashReceived && <span className="text-muted">· recebido {brl(p.cashReceived)} · troco {brl(Number(p.cashReceived) - Number(p.amount))}</span>}</span>
+              <span>{METHOD_LABELS[p.method]} {p.pixChargeId || p.cardChargeId ? <Badge tone="green">integrado</Badge> : p.method === 'PIX' ? <Badge tone="yellow">registro manual</Badge> : null} {p.cardBrand && <span className="text-muted">· {p.cardBrand}</span>} {p.cashReceived && <span className="text-muted">· recebido {brl(p.cashReceived)} · troco {brl(Number(p.cashReceived) - Number(p.amount))}</span>}</span>
               <span className="flex items-center gap-2 font-medium">{brl(p.amount)}<button onClick={() => setPayments(payments.filter((_, j) => j !== i))} aria-label="Remover"><X className="h-4 w-4" /></button></span>
             </div>
           ))}
@@ -118,7 +122,9 @@ function PaymentsDialog({ open, onClose, total, payments, setPayments, customer,
           <div className="grid gap-2 md:grid-cols-3">
             <Field label="Valor"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
             {method === 'CASH' && <Field label="Valor recebido" hint={change > 0 ? `Troco: ${brl(change)}` : undefined}><Input inputMode="decimal" value={received} onChange={(e) => setReceived(e.target.value)} /></Field>}
-            {method.includes('CARD') && <>
+            {method.includes('CARD') && terminal.data?.ready && <Field label="Modalidade"><Select value={cardMode} onChange={(e) => setCardMode(e.target.value as any)}><option value="terminal">Maquininha integrada (aprovação automática)</option><option value="manual">Registro manual (outra maquininha)</option></Select></Field>}
+            {useTerminal && method === 'CREDIT_CARD' && <Field label="Parcelas"><Input value={inst} onChange={(e) => setInst(e.target.value)} /></Field>}
+            {method.includes('CARD') && !useTerminal && <>
               <Field label="Bandeira"><Input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="VISA, MASTER…" /></Field>
               <Field label="NSU / autorização"><Input value={nsu} onChange={(e) => setNsu(e.target.value)} /></Field>
               {method === 'CREDIT_CARD' && <Field label="Parcelas"><Input value={inst} onChange={(e) => setInst(e.target.value)} /></Field>}
@@ -127,9 +133,11 @@ function PaymentsDialog({ open, onClose, total, payments, setPayments, customer,
           </div>
           {method === 'PIX' && pixMode === 'integrated'
             ? value > 0 && <PixCharge key={value} amount={value} customerId={customer?.id} onConfirmed={(id) => add({ pixChargeId: id })} />
+            : useTerminal
+            ? value > 0 && <CardTerminalCharge key={`${method}-${value}-${inst}`} amount={value} method={method as any} installments={method === 'CREDIT_CARD' ? Math.max(1, Math.min(12, Number(inst) || 1)) : 1} onConfirmed={(c) => add({ cardChargeId: c.id, cardBrand: c.cardBrand ?? undefined, cardInstallments: c.installments ?? 1 })} />
             : <Button size="sm" disabled={value <= 0 || (method === 'CASH' && !!received && change < 0)} onClick={() => add()}><Plus className="h-4 w-4" /> Adicionar pagamento</Button>}
           {method === 'PIX' && pixMode === 'manual' && <p className="text-xs text-warning">O Pix manual fica marcado como registrado pelo operador, sem confirmação do provedor.</p>}
-          {method.includes('CARD') && <p className="text-xs text-muted">Sem integração TEF: informe os dados do comprovante da maquininha. Dados completos de cartão nunca são armazenados.</p>}
+          {method.includes('CARD') && !useTerminal && <p className="text-xs text-muted">{terminal.data?.ready ? 'Registro manual' : 'Sem maquininha integrada'}: informe os dados do comprovante. Dados completos de cartão nunca são armazenados.{!terminal.data?.ready && ' Integre a Point do Mercado Pago em Configurações › Integrações.'}</p>}
         </div>
       )}
       {remaining > 0 && (

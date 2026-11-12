@@ -1639,3 +1639,50 @@ model StoredFile {
   @@index([tenantId])
   @@map("stored_files")
 }
+
+/// Conversas do WhatsApp oficial (Cloud API da Meta) de cada empresa: entrada pelo webhook, saída pelo sistema.
+model WhatsappMessage {
+  id          String    @id @default(cuid())
+  tenantId    String
+  direction   String // IN | OUT
+  /// Telefone do contato com DDI, só dígitos (wa_id)
+  waId        String
+  contactName String?
+  customerId  String?
+  orderId     String?
+  type        String    @default("text")
+  body        String?
+  /// Identificador da mensagem no WhatsApp (wamid)
+  wamid       String?
+  status      String // RECEIVED | SENT | DELIVERED | READ | FAILED
+  error       String?
+  readAt      DateTime?
+  sentById    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([tenantId, wamid])
+  @@index([tenantId, waId, createdAt])
+  @@map("whatsapp_messages")
+}
+
+/// Eventos de pedidos do iFood lidos por polling: guardados antes da confirmação de leitura (ACK) e processados em seguida.
+model IfoodEvent {
+  /// id do evento no iFood
+  id           String    @id
+  tenantId     String
+  merchantId   String
+  ifoodOrderId String
+  code         String
+  status       String    @default("PENDING") // PENDING | DONE | ERROR | IGNORED
+  error        String?
+  attempts     Int       @default(0)
+  localOrderId String?
+  eventAt      DateTime
+  receivedAt   DateTime  @default(now())
+  processedAt  DateTime?
+
+  @@index([tenantId, status])
+  @@index([status, eventAt])
+  @@map("ifood_events")
+}

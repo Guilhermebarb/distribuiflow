@@ -7,6 +7,7 @@ import { SubscriptionCard } from '@/components/billing';
 import { AutomationsCard } from '@/components/automations';
 import { FiscalSettingsCard } from '@/components/fiscal';
 import { AsaasCard } from '@/components/integrations';
+import { IfoodCard, MercadoPagoCard, WhatsappCard } from '@/components/channels';
 import { MfaManager } from '@/components/mfa';
 import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Pagination, Select, Spinner, Textarea, PageHeader } from '@/components/ui';
@@ -178,7 +179,7 @@ function SettingsInner() {
         {tab === 'fiscal' && <Fiscal />}
         {tab === 'assinatura' && <SubscriptionCard />}
         {tab === 'automacoes' && <AutomationsCard />}
-        {tab === 'integracoes' && <div className="space-y-4"><AsaasCard /></div>}
+        {tab === 'integracoes' && <div className="space-y-4"><AsaasCard /><MercadoPagoCard /><WhatsappCard /><IfoodCard /></div>}
         {tab === 'seguranca' && <Security />}
         {tab === 'auditoria' && <Audit />}
       </>}
