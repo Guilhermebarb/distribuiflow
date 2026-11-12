@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../auth/mail.service';
@@ -52,17 +52,18 @@ export class MonitorService implements OnModuleInit, OnModuleDestroy {
   async recordError(e: { method: string; path: string; message: string; errorId: string; tenantId?: string | null }) {
     try {
       const { normalizedPath, fingerprint } = fingerprintOf(e.method, e.path, e.message);
-      const now = new Date();
-      const existing = await this.prisma.errorEvent.findUnique({ where: { fingerprint } });
-      if (existing) {
-        await this.prisma.errorEvent.update({
-          where: { id: existing.id },
-          // Voltou depois de marcado como resolvido: conta como novo (avisa de novo).
-          data: { count: { increment: 1 }, lastSeenAt: now, lastErrorId: e.errorId, lastTenantId: e.tenantId ?? null, ...(existing.resolvedAt ? { resolvedAt: null, notifiedAt: null } : {}) },
-        });
-      } else {
-        await this.prisma.errorEvent.create({ data: { fingerprint, method: e.method, path: normalizedPath, message: e.message.slice(0, 500), lastErrorId: e.errorId, lastTenantId: e.tenantId ?? null } });
-      }
+      // Uma única operação atômica: erros iguais simultâneos somam certo (sem corrida "ler e depois gravar").
+      // Se o erro voltou depois de marcado como resolvido, conta como novo (avisa de novo).
+      await this.prisma.$executeRaw`
+        INSERT INTO "error_events" ("id", "fingerprint", "method", "path", "message", "lastErrorId", "lastTenantId")
+        VALUES (${randomUUID()}, ${fingerprint}, ${e.method}, ${normalizedPath}, ${e.message.slice(0, 500)}, ${e.errorId}, ${e.tenantId ?? null})
+        ON CONFLICT ("fingerprint") DO UPDATE SET
+          "count" = "error_events"."count" + 1,
+          "lastSeenAt" = CURRENT_TIMESTAMP,
+          "lastErrorId" = EXCLUDED."lastErrorId",
+          "lastTenantId" = EXCLUDED."lastTenantId",
+          "notifiedAt" = CASE WHEN "error_events"."resolvedAt" IS NOT NULL THEN NULL ELSE "error_events"."notifiedAt" END,
+          "resolvedAt" = NULL`;
     } catch (err: any) {
       this.log.warn(`Não foi possível registrar o erro: ${err?.message}`);
     }

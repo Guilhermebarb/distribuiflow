@@ -57,7 +57,12 @@ describe('Saúde do sistema', () => {
     expect(e1.status).toBe(500);
     expect(e1.body).toMatchObject({ code: 'INTERNAL' });
     expect(JSON.stringify(e1.body)).not.toContain('10.0.0.5'); // detalhe interno não vaza para o usuário
-    await new Promise((ok) => setTimeout(ok, 300)); // gravação é assíncrona
+    // Gravação é assíncrona: espera as duas ocorrências chegarem ao banco.
+    for (let i = 0; i < 40; i++) {
+      const row = await prisma.errorEvent.findFirst({ where: { path: '/api/reports/sales-by-day' } });
+      if (row?.count === 2) break;
+      await new Promise((ok) => setTimeout(ok, 100));
+    }
 
     host();
     const h = (await admin.get('/platform/health')).body;
@@ -81,6 +86,13 @@ describe('Saúde do sistema', () => {
     expect((await admin.get('/platform/health')).body.errors.some((x: any) => x.id === err.id)).toBe(false);
     await app.get(MonitorService).recordError({ method: 'GET', path: '/api/reports/sales-by-day', message: 'conexão perdida com 10.0.0.9', errorId: 'x' });
     expect((await admin.post('/platform/health/check')).body.newErrors).toBe(1);
+  });
+
+  it('erros iguais ao mesmo tempo somam certo (sem corrida)', async () => {
+    const svc = app.get(MonitorService);
+    await Promise.all(Array.from({ length: 10 }, (_, i) => svc.recordError({ method: 'POST', path: '/api/simultaneo', message: `falha ${i}`, errorId: `e${i}` })));
+    const row = await prisma.errorEvent.findFirstOrThrow({ where: { path: '/api/simultaneo' } });
+    expect(row.count).toBe(10);
   });
 
   it('problema no servidor e vigia parado geram alerta (no máximo a cada 6 h); ações automáticas são informadas', async () => {
