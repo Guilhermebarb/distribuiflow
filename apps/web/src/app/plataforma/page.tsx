@@ -1,0 +1,93 @@
+'use client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { LogOut } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { Logo } from '@/components/logo';
+import { useMe } from '@/components/providers';
+import { Button, Card, ConfirmDialog, DataTable, Field, Input, Modal, Select, Spinner, Stat, StatusBadge } from '@/components/ui';
+import { api } from '@/lib/api';
+import { brl, date, maskCpfCnpj, parseDecimal } from '@/lib/format';
+import { useAction } from '@/lib/hooks';
+
+export default function PlatformPage() {
+  const { data: me, isLoading } = useMe();
+  const router = useRouter();
+  const qc = useQueryClient();
+  const metrics = useQuery({ queryKey: ['p-metrics'], queryFn: () => api('/platform/metrics'), enabled: !!me?.user.isPlatformAdmin });
+  const tenants = useQuery({ queryKey: ['p-tenants'], queryFn: () => api('/platform/tenants'), enabled: !!me?.user.isPlatformAdmin });
+  const plans = useQuery({ queryKey: ['p-plans'], queryFn: () => api('/platform/plans'), enabled: !!me?.user.isPlatformAdmin });
+  const [action, setAction] = useState<{ tenant: any; status: string } | null>(null);
+  const [planFor, setPlanFor] = useState<any>(null);
+  const [planCode, setPlanCode] = useState('');
+  const [editPlan, setEditPlan] = useState<any>(null);
+  const inv = ['p-metrics', 'p-tenants', 'p-plans'];
+  const setStatus = useAction((reason: string) => api(`/platform/tenants/${action!.tenant.id}/status`, { method: 'PATCH', body: { status: action!.status, reason } }), { success: 'Status atualizado', invalidate: inv, onSuccess: () => setAction(null) });
+  const changePlan = useAction((reason: string) => api(`/platform/tenants/${planFor.id}/plan`, { method: 'PATCH', body: { planCode, reason } }), { success: 'Plano alterado', invalidate: inv, onSuccess: () => setPlanFor(null) });
+  const savePlan = useAction(() => api(`/platform/plans/${editPlan.code}`, { method: 'PUT', body: { name: editPlan.name, priceMonthly: parseDecimal(String(editPlan.priceMonthly)), maxUsers: editPlan.maxUsers ? Number(editPlan.maxUsers) : null, maxUnits: editPlan.maxUnits ? Number(editPlan.maxUnits) : null, active: !!editPlan.active, features: String(editPlan.featuresText).split(',').map((s: string) => s.trim()).filter(Boolean) } }), { success: 'Plano salvo', invalidate: inv, onSuccess: () => setEditPlan(null) });
+
+  if (isLoading) return <Spinner />;
+  if (!me?.user.isPlatformAdmin) return <div className="p-10 text-center"><p>Acesso exclusivo da administração da plataforma.</p><Link href="/login" className="text-brand">Voltar</Link></div>;
+
+  return (
+    <div className="min-h-screen">
+      <header className="flex h-14 items-center justify-between border-b border-base bg-surface px-5">
+        <span className="flex items-center gap-3"><Logo /> <span className="rounded bg-brand-dark px-2 py-0.5 text-xs font-medium text-white">Plataforma</span></span>
+        <div className="flex items-center gap-2">
+          {me.activeTenant && <Link href="/boas-vindas"><Button size="sm" variant="secondary">Ambiente da empresa</Button></Link>}
+          <Button size="sm" variant="ghost" onClick={async () => { await api('/auth/logout', { body: {} }); qc.clear(); router.push('/login'); }}><LogOut className="h-4 w-4" /> Sair</Button>
+        </div>
+      </header>
+      <main className="space-y-4 p-5">
+        <p className="text-sm text-muted">Painel separado do ambiente das distribuidoras. Exibe somente dados cadastrais e comerciais — dados operacionais das empresas não são acessíveis aqui. Todas as ações são auditadas.</p>
+        {metrics.data && (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <Stat label="MRR (pagantes)" value={brl(metrics.data.mrr)} tone="success" />
+            <Stat label="MRR potencial" value={brl(metrics.data.potentialMrr)} hint="inclui avaliações" />
+            <Stat label="Empresas ativas" value={metrics.data.tenantsActive} hint={`${metrics.data.tenantsTotal} no total`} />
+            <Stat label="Em avaliação" value={metrics.data.tenantsTrial} />
+            <Stat label="Suspensas" value={metrics.data.tenantsSuspended} tone={metrics.data.tenantsSuspended ? 'warning' : undefined} />
+            <Stat label="Faturas vencidas" value={metrics.data.overdueInvoices} hint={brl(metrics.data.overdueAmount)} tone={metrics.data.overdueInvoices ? 'danger' : undefined} />
+          </div>
+        )}
+        <Card title="Empresas">
+          {tenants.isLoading ? <Spinner /> : <DataTable rows={tenants.data ?? []} columns={[
+            { key: 'name', label: 'Empresa', render: (t: any) => <div><p>{t.company?.legalName ?? t.name}{t.isDemo && <span className="ml-1 text-xs text-warning">[DEMO]</span>}</p><p className="text-xs text-muted">{t.company?.document ? maskCpfCnpj(t.company.document) : ''} {t.company?.city ? `· ${t.company.city}/${t.company.state ?? ''}` : ''}</p></div> },
+            { key: 'plan', label: 'Plano', render: (t: any) => t.subscription?.plan.name }, { key: 'price', label: 'Mensalidade', align: 'right', render: (t: any) => brl(t.subscription?.priceMonthly) },
+            { key: 'sub', label: 'Assinatura', render: (t: any) => <StatusBadge status={t.subscription?.status} /> }, { key: 'status', label: 'Acesso', render: (t: any) => <StatusBadge status={t.status} /> },
+            { key: 'users', label: 'Usuários', align: 'right', render: (t: any) => t._count.memberships }, { key: 'createdAt', label: 'Desde', render: (t: any) => date(t.createdAt) },
+            { key: 'a', label: '', align: 'right', render: (t: any) => (
+              <div className="flex justify-end gap-1">
+                <Button size="sm" variant="ghost" onClick={() => { setPlanFor(t); setPlanCode(t.subscription?.plan.code); }}>Plano</Button>
+                {t.status === 'ACTIVE' ? <Button size="sm" variant="ghost" onClick={() => setAction({ tenant: t, status: 'SUSPENDED' })}>Suspender</Button> : <Button size="sm" variant="ghost" onClick={() => setAction({ tenant: t, status: 'ACTIVE' })}>Reativar</Button>}
+              </div>
+            ) },
+          ]} />}
+        </Card>
+        <Card title="Planos comerciais (valores editáveis)">
+          <DataTable rows={plans.data ?? []} columns={[
+            { key: 'name', label: 'Plano' }, { key: 'priceMonthly', label: 'Preço/mês', align: 'right', render: (p: any) => brl(p.priceMonthly) },
+            { key: 'maxUsers', label: 'Usuários', align: 'right', render: (p: any) => p.maxUsers ?? 'ilimitado' }, { key: 'features', label: 'Recursos', render: (p: any) => <span className="text-xs">{p.features.map((f: any) => f.featureKey).join(', ')}</span> },
+            { key: 'active', label: '', render: (p: any) => <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} /> },
+            { key: 'a', label: '', align: 'right', render: (p: any) => <Button size="sm" variant="ghost" onClick={() => setEditPlan({ ...p, featuresText: p.features.map((f: any) => f.featureKey).join(', ') })}>Editar</Button> },
+          ]} />
+        </Card>
+      </main>
+      <ConfirmDialog open={!!action} requireReason danger={action?.status === 'SUSPENDED'} title={action?.status === 'SUSPENDED' ? 'Suspender empresa' : 'Reativar empresa'} confirmLabel="Confirmar" loading={setStatus.isPending} onClose={() => setAction(null)} onConfirm={(r) => setStatus.mutate(r)}
+        message={action?.status === 'SUSPENDED' ? 'A suspensão preserva todos os registros; a empresa mantém acesso de consulta e exportação conforme a política contratual.' : 'O acesso completo será restabelecido.'} />
+      <ConfirmDialog open={!!planFor} requireReason title="Alterar plano" confirmLabel="Alterar" loading={changePlan.isPending} onClose={() => setPlanFor(null)} onConfirm={(r) => changePlan.mutate(r)}
+        message={<Field label="Novo plano"><Select value={planCode} onChange={(e) => setPlanCode(e.target.value)}>{plans.data?.filter((p: any) => p.active).map((p: any) => <option key={p.code} value={p.code}>{p.name} — {brl(p.priceMonthly)}</option>)}</Select></Field>} />
+      <Modal open={!!editPlan} onClose={() => setEditPlan(null)} title={`Plano ${editPlan?.code}`} footer={<Button loading={savePlan.isPending} onClick={() => savePlan.mutate(undefined)}>Salvar</Button>}>
+        {editPlan && <div className="space-y-3">
+          <Field label="Nome"><Input value={editPlan.name} onChange={(e) => setEditPlan({ ...editPlan, name: e.target.value })} /></Field>
+          <Field label="Preço mensal (R$)"><Input value={editPlan.priceMonthly} onChange={(e) => setEditPlan({ ...editPlan, priceMonthly: e.target.value })} /></Field>
+          <div className="grid grid-cols-2 gap-2"><Field label="Máx. usuários"><Input value={editPlan.maxUsers ?? ''} onChange={(e) => setEditPlan({ ...editPlan, maxUsers: e.target.value })} /></Field><Field label="Máx. unidades"><Input value={editPlan.maxUnits ?? ''} onChange={(e) => setEditPlan({ ...editPlan, maxUnits: e.target.value })} /></Field></div>
+          <Field label="Recursos (separados por vírgula)" hint="stock, purchases, sales, cash, finance_basic, price_lists, advanced_permissions, extra_reports, integrations, automations"><Input value={editPlan.featuresText} onChange={(e) => setEditPlan({ ...editPlan, featuresText: e.target.value })} /></Field>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!editPlan.active} onChange={(e) => setEditPlan({ ...editPlan, active: e.target.checked })} /> Ativo para novas contratações</label>
+          <p className="text-xs text-muted">Alterar o preço não muda assinaturas existentes (o valor contratado é mantido).</p>
+        </div>}
+      </Modal>
+    </div>
+  );
+}

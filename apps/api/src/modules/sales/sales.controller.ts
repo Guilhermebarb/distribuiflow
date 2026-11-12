@@ -1,0 +1,150 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
+import { z } from 'zod';
+import { Ctx, Perms, RequestContext } from '../../common/context';
+import { ZBody, ZQuery, zNonNegDecimal, zPage, zPositiveDecimal } from '../../common/zod';
+import { PrismaService } from '../../prisma/prisma.service';
+import { SalesService } from './sales.service';
+
+const checkoutSchema = z.object({
+  idempotencyKey: z.string().min(8).max(80),
+  customerId: z.string().optional(),
+  items: z.array(z.object({ productId: z.string(), unitCode: z.string(), quantity: zPositiveDecimal, discount: zNonNegDecimal.optional() })).min(1).max(500),
+  saleDiscount: zNonNegDecimal.optional(),
+  discountReason: z.string().max(200).optional(),
+  payments: z
+    .array(
+      z.object({
+        method: z.enum(['CASH', 'PIX', 'DEBIT_CARD', 'CREDIT_CARD', 'BANK_TRANSFER']),
+        amount: zPositiveDecimal,
+        cashReceived: zPositiveDecimal.optional(),
+        pixChargeId: z.string().optional(),
+        cardBrand: z.string().max(30).optional(),
+        cardInstallments: z.number().int().min(1).max(24).optional(),
+        authorizationCode: z.string().max(40).optional(),
+      }),
+    )
+    .max(10),
+  onAccount: z.object({ installments: z.number().int().min(1).max(24), firstDueDays: z.number().int().min(0).max(365), intervalDays: z.number().int().min(1).max(365) }).optional(),
+  notes: z.string().max(500).optional(),
+});
+const quoteSchema = z.object({
+  customerId: z.string().optional(),
+  items: z.array(z.object({ productId: z.string(), unitCode: z.string(), quantity: zPositiveDecimal })).max(500),
+});
+const cancelSchema = z.object({ reason: z.string().min(5, 'Informe o motivo').max(300) });
+const returnSchema = z.object({
+  idempotencyKey: z.string().max(80).optional(),
+  reason: z.string().min(3).max(300),
+  refundMethod: z.enum(['CASH', 'REDUCE_RECEIVABLE', 'ORIGINAL_METHOD']),
+  items: z.array(z.object({ saleItemId: z.string(), baseQuantity: zPositiveDecimal })).min(1),
+});
+const listQuery = zPage.extend({
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  status: z.string().optional(),
+  paymentStatus: z.string().optional(),
+  customerId: z.string().optional(),
+  operatorId: z.string().optional(),
+  number: z.coerce.number().int().optional(),
+});
+
+@ApiTags('Vendas / PDV')
+@Controller('sales')
+export class SalesController {
+  constructor(private readonly sales: SalesService, private readonly prisma: PrismaService) {}
+
+  @Post('checkout')
+  @Perms('sales.create')
+  @ZBody(checkoutSchema)
+  checkout(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof checkoutSchema>) {
+    return this.sales.checkout(ctx, body);
+  }
+
+  @Post('quote')
+  @HttpCode(200)
+  @Perms('sales.create')
+  @ZBody(quoteSchema)
+  quote(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof quoteSchema>) {
+    return this.sales.quote(ctx, body);
+  }
+
+  @Get()
+  @Perms('sales.view')
+  @ZQuery(listQuery)
+  async list(@Ctx() ctx: RequestContext, @Query() q: z.infer<typeof listQuery>) {
+    const where: Prisma.SaleWhereInput = {
+      tenantId: ctx.tenantId,
+      // Operador de caixa sem visão geral só enxerga as próprias vendas.
+      ...(ctx.permissions.has('cash.view_all') || ctx.permissions.has('reports.view') ? {} : { operatorId: ctx.userId }),
+      ...(q.from || q.to ? { completedAt: { gte: q.from, lte: q.to } } : {}),
+      ...(q.status ? { status: q.status as any } : {}),
+      ...(q.paymentStatus ? { paymentStatus: q.paymentStatus as any } : {}),
+      ...(q.customerId ? { customerId: q.customerId } : {}),
+      ...(q.operatorId ? { operatorId: q.operatorId } : {}),
+      ...(q.number ? { number: q.number } : {}),
+      ...(q.q ? { customer: { name: { contains: q.q, mode: 'insensitive' } } } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.sale.findMany({
+        where, orderBy: { completedAt: 'desc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize,
+        select: { id: true, number: true, completedAt: true, total: true, paidTotal: true, creditTotal: true, returnedTotal: true, status: true, paymentStatus: true, fulfillmentStatus: true, fiscalStatus: true, operatorId: true, customer: { select: { name: true } }, payments: { select: { methodCode: true, amount: true, status: true } } },
+      }),
+      this.prisma.sale.count({ where }),
+    ]);
+    return { items, total, page: q.page, pageSize: q.pageSize };
+  }
+
+  @Get(':id')
+  @Perms('sales.view')
+  get(@Ctx() ctx: RequestContext, @Param('id') id: string) {
+    return this.sales.get(ctx, id);
+  }
+
+  /** Comprovante NÃO FISCAL (texto para impressão térmica / reimpressão). */
+  @Get(':id/receipt')
+  @Perms('sales.view')
+  async receipt(@Ctx() ctx: RequestContext, @Param('id') id: string) {
+    const s = await this.sales.get(ctx, id);
+    const company = await this.prisma.company.findUnique({ where: { tenantId: ctx.tenantId } });
+    const settings = await this.prisma.companySettings.findUnique({ where: { tenantId: ctx.tenantId } });
+    const brl = (v: any) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const lines = [
+      company?.tradeName || company?.legalName || '',
+      company?.document ? `CNPJ ${company.document}` : '',
+      '----------------------------------------',
+      '*** COMPROVANTE NÃO FISCAL ***',
+      '*** NÃO É DOCUMENTO FISCAL ***',
+      `Venda #${s.number}  ${s.completedAt.toLocaleString('pt-BR', { timeZone: company?.timezone ?? 'America/Sao_Paulo' })}`,
+      s.customer ? `Cliente: ${s.customer.name}` : 'Consumidor não identificado',
+      `Operador: ${s.operatorName ?? ''}`,
+      '----------------------------------------',
+      ...s.items.map((i) => `${i.description}\n  ${i.quantity} ${i.unitCode} x ${brl(i.unitPrice)}${i.discount.gt(0) ? ` -${brl(i.discount)}` : ''} = ${brl(i.total)}`),
+      '----------------------------------------',
+      `Subtotal: ${brl(s.subtotal)}`,
+      s.discountTotal.gt(0) ? `Descontos: -${brl(s.discountTotal)}` : '',
+      `TOTAL: ${brl(s.total)}`,
+      ...s.payments.filter((p) => p.status === 'CONFIRMED' || p.status === 'REFUNDED').map((p) => `${p.methodCode}: ${brl(p.amount)}${p.changeGiven?.gt(0) ? ` (troco ${brl(p.changeGiven)})` : ''}${p.status === 'REFUNDED' ? ' [ESTORNADO]' : ''}`),
+      s.creditTotal.gt(0) ? `A prazo: ${brl(s.creditTotal)}` : '',
+      ...s.receivables.map((r) => `  Venc. ${r.dueDate.toLocaleDateString('pt-BR')}: ${brl(r.amount)}`),
+      s.status === 'CANCELLED' ? '*** VENDA CANCELADA ***' : '',
+      settings?.receiptFooter ?? '',
+    ].filter(Boolean);
+    return { text: lines.join('\n'), nonFiscal: true };
+  }
+
+  @Post(':id/cancel')
+  @Perms('sales.cancel')
+  @ZBody(cancelSchema)
+  cancel(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof cancelSchema>) {
+    return this.sales.cancel(ctx, id, body.reason);
+  }
+
+  @Post(':id/returns')
+  @Perms('sales.return')
+  @ZBody(returnSchema)
+  returnItems(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof returnSchema>) {
+    return this.sales.return(ctx, id, body);
+  }
+}

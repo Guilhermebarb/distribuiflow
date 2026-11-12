@@ -1,0 +1,24 @@
+{
+  "name": "distribuiflow",
+  "private": true,
+  "version": "0.1.0",
+  "description": "DistribuiFlow — ERP SaaS para distribuidoras",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:shared": "npm run build -w @distribuiflow/shared",
+    "db:start": "node scripts/dev-db.mjs",
+    "db:migrate": "npm run prisma:migrate -w @distribuiflow/api",
+    "db:seed": "npm run seed -w @distribuiflow/api",
+    "dev:api": "npm run start:dev -w @distribuiflow/api",
+    "dev:web": "npm run dev -w @distribuiflow/web",
+    "test": "npm run build:shared && npm run test -w @distribuiflow/shared && npm run test -w @distribuiflow/api",
+    "build": "npm run build:shared && npm run build -w @distribuiflow/api && npm run build -w @distribuiflow/web",
+    "typecheck": "npm run build:shared && npm run typecheck -w @distribuiflow/api && npm run typecheck -w @distribuiflow/web"
+  }
+}

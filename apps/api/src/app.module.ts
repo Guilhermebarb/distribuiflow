@@ -1,0 +1,79 @@
+import { Controller, Get, Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { CommonModule } from './common/audit.service';
+import { Public } from './common/context';
+import { AllExceptionsFilter } from './common/exception.filter';
+import { PrismaModule, PrismaService } from './prisma/prisma.service';
+import { AuthController } from './modules/auth/auth.controller';
+import { AuthGuard } from './modules/auth/auth.guard';
+import { AuthService } from './modules/auth/auth.service';
+import { MailService } from './modules/auth/mail.service';
+import { CashController } from './modules/cash/cash.controller';
+import { CashService } from './modules/cash/cash.service';
+import { CustomersController, SuppliersController } from './modules/catalog/partners.controller';
+import { PricingService } from './modules/catalog/pricing.service';
+import { CategoriesController, PriceListsController, ProductsController } from './modules/catalog/products.controller';
+import { FinanceController } from './modules/finance/finance.controller';
+import { FinanceService } from './modules/finance/finance.service';
+import { FiscalController } from './modules/fiscal/fiscal.controller';
+import { PaymentsController, WebhooksController } from './modules/payments/payments.controller';
+import { PaymentsService, PIX_PROVIDER } from './modules/payments/payments.service';
+import { pixProviderFactory } from './modules/payments/pix.provider';
+import { LookupController } from './modules/integrations/lookup.controller';
+import { LookupService } from './modules/integrations/lookup.service';
+import { ReconciliationController } from './modules/integrations/reconciliation.controller';
+import { ReconciliationService } from './modules/integrations/reconciliation.service';
+import { OrdersController, PublicStoreController } from './modules/orders/orders.controller';
+import { OrdersService } from './modules/orders/orders.service';
+import { PlatformController } from './modules/platform/platform.controller';
+import { PurchasesController } from './modules/purchases/purchases.controller';
+import { DashboardController, ReportsController } from './modules/reports/reports.controller';
+import { ReportsService } from './modules/reports/reports.service';
+import { SalesController } from './modules/sales/sales.controller';
+import { SalesService } from './modules/sales/sales.service';
+import { StockController } from './modules/stock/stock.controller';
+import { StockService } from './modules/stock/stock.service';
+import { PlanService } from './modules/tenancy/plan.service';
+import { ProvisioningService } from './modules/tenancy/provisioning.service';
+import { SettingsController } from './modules/tenancy/settings.controller';
+import { RolesController, UsersController } from './modules/tenancy/users.controller';
+
+@Controller('health')
+class HealthController {
+  constructor(private readonly prisma: PrismaService) {}
+  @Public()
+  @Get()
+  async health() {
+    await this.prisma.$queryRaw`SELECT 1`;
+    return { status: 'ok', time: new Date().toISOString() };
+  }
+}
+
+@Module({
+  imports: [
+    PrismaModule,
+    CommonModule,
+    ThrottlerModule.forRoot({
+      throttlers: [{ name: 'default', ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MIN ?? 300) }],
+      // Desligável apenas para a suíte automatizada (NUNCA em produção).
+      skipIf: () => process.env.THROTTLE_DISABLED === 'true' && process.env.NODE_ENV === 'test',
+    }),
+  ],
+  controllers: [
+    HealthController, AuthController, UsersController, RolesController, SettingsController,
+    ProductsController, CategoriesController, PriceListsController, CustomersController, SuppliersController,
+    StockController, PurchasesController, CashController, SalesController, PaymentsController, WebhooksController,
+    FinanceController, ReportsController, DashboardController, FiscalController, PlatformController,
+    LookupController, ReconciliationController, OrdersController, PublicStoreController,
+  ],
+  providers: [
+    AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
+    CashService, SalesService, PaymentsService, ReportsService, LookupService, ReconciliationService, OrdersService,
+    { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+  ],
+})
+export class AppModule {}

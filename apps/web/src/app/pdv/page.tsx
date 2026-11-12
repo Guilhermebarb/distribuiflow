@@ -1,0 +1,443 @@
+'use client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Banknote, CreditCard, Minus, Plus, Printer, QrCode, ScanBarcode, Trash2, User, X } from 'lucide-react';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Logo } from '@/components/logo';
+import { OpenCash } from '@/components/open-cash';
+import { useMe, usePerm } from '@/components/providers';
+import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Modal, Select, Spinner, StatusBadge, useToast } from '@/components/ui';
+import { api, newKey } from '@/lib/api';
+import { brl, cn, date, METHOD_LABELS, num, parseDecimal } from '@/lib/format';
+import { useDebounced } from '@/lib/hooks';
+
+type CartLine = { key: string; product: any; unitCode: string; quantity: string; discount: string };
+type Payment = { method: 'CASH' | 'PIX' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'BANK_TRANSFER'; amount: string; cashReceived?: string; pixChargeId?: string; cardBrand?: string; cardInstallments?: number; authorizationCode?: string };
+
+const DEFAULT_KEYS: Record<string, string> = { search: 'F2', customer: 'F4', discount: 'F6', payments: 'F8', history: 'F9', finish: 'F10' };
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+function CustomerDialog({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (c: any) => void }) {
+  const [q, setQ] = useState('');
+  const dq = useDebounced(q);
+  const { data, isLoading } = useQuery({ queryKey: ['pdv-cust', dq], queryFn: () => api('/customers', { query: { q: dq, pageSize: 10, status: 'ACTIVE' } }), enabled: open });
+  return (
+    <Modal open={open} onClose={onClose} title="Identificar cliente (F4)">
+      <Input autoFocus placeholder="Nome ou CPF/CNPJ" value={q} onChange={(e) => setQ(e.target.value)} />
+      {isLoading ? <Spinner /> : (
+        <div className="mt-2 max-h-80 overflow-y-auto">
+          {data?.items?.map((c: any) => (
+            <button key={c.id} onClick={() => onPick(c)} className="flex w-full justify-between rounded px-2 py-2 text-left text-sm hover:bg-surface-2">
+              <span>{c.name}<span className="ml-2 text-xs text-muted">{c.document}</span></span><span className="text-xs text-muted">limite {brl(c.creditLimit)}</span>
+            </button>
+          ))}
+          {!data?.items?.length && <p className="p-3 text-sm text-muted">Nenhum cliente ativo encontrado.</p>}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function PixCharge({ amount, onConfirmed }: { amount: number; onConfirmed: (id: string) => void }) {
+  const toast = useToast();
+  const [charge, setCharge] = useState<any>();
+  const [loading, setLoading] = useState(false);
+  const status = useQuery({ queryKey: ['pix', charge?.id], queryFn: () => api(`/payments/pix/charges/${charge.id}`), enabled: !!charge && charge.status === 'PENDING', refetchInterval: 2000 });
+  const current = status.data?.status ?? charge?.status;
+  useEffect(() => { if (current === 'CONFIRMED' && charge) onConfirmed(charge.id); }, [current]); // eslint-disable-line
+  async function create() {
+    setLoading(true);
+    try { setCharge(await api('/payments/pix/charges', { body: { amount: amount.toFixed(2) } })); } catch (e) { toast.error(e); } finally { setLoading(false); }
+  }
+  async function simulate() {
+    try { await api(`/payments/pix/charges/${charge.id}/simulate-payment`, { body: {} }); status.refetch(); } catch (e) { toast.error(e); }
+  }
+  if (!charge) return <Button variant="secondary" size="sm" loading={loading} onClick={create}><QrCode className="h-4 w-4" /> Gerar cobrança Pix integrada de {brl(amount)}</Button>;
+  return (
+    <div className="space-y-2 rounded-lg border border-base p-3 text-sm">
+      <div className="flex items-center justify-between"><span>Cobrança {brl(charge.amount)}</span><StatusBadge status={current} /></div>
+      <code className="block break-all rounded bg-surface-2 p-2 text-xs">{charge.payload}</code>
+      {charge.sandbox && <p className="text-xs text-warning">Ambiente SANDBOX — nenhum valor real é cobrado.</p>}
+      {current === 'PENDING' && <p className="text-xs text-muted">Aguardando confirmação do provedor (webhook)… O pagamento só é aceito após a liquidação.</p>}
+      {current === 'PENDING' && charge.sandbox && <Button size="sm" variant="ghost" onClick={simulate}>Simular pagamento (sandbox)</Button>}
+    </div>
+  );
+}
+
+function PaymentsDialog({ open, onClose, total, payments, setPayments, customer, onAccount, setOnAccount }: {
+  open: boolean; onClose: () => void; total: number; payments: Payment[]; setPayments: (p: Payment[]) => void; customer: any;
+  onAccount: { installments: number; firstDueDays: number; intervalDays: number } | null; setOnAccount: (v: any) => void;
+}) {
+  const paid = payments.reduce((a, p) => a + Number(parseDecimal(p.amount) || 0), 0);
+  const remaining = r2(total - paid);
+  const [method, setMethod] = useState<Payment['method']>('CASH');
+  const [amount, setAmount] = useState('');
+  const [received, setReceived] = useState('');
+  const [brand, setBrand] = useState('');
+  const [nsu, setNsu] = useState('');
+  const [inst, setInst] = useState('1');
+  const [pixMode, setPixMode] = useState<'manual' | 'integrated'>('integrated');
+  useEffect(() => { if (open) { setAmount(remaining > 0 ? remaining.toFixed(2) : ''); setReceived(''); } }, [open, remaining]);
+  const value = Number(parseDecimal(amount) || 0);
+  const change = method === 'CASH' && received ? r2(Number(parseDecimal(received)) - value) : 0;
+
+  function add(extra: Partial<Payment> = {}) {
+    if (value <= 0) return;
+    setPayments([...payments, { method, amount: value.toFixed(2), ...(method === 'CASH' && received ? { cashReceived: Number(parseDecimal(received)).toFixed(2) } : {}), ...(method.includes('CARD') ? { cardBrand: brand || undefined, authorizationCode: nsu || undefined, cardInstallments: Number(inst) || 1 } : {}), ...extra }]);
+    setBrand(''); setNsu(''); setReceived('');
+  }
+  return (
+    <Modal open={open} onClose={onClose} title="Pagamentos (F8)" size="lg" footer={<Button onClick={onClose}>Concluir</Button>}>
+      <div className="mb-4 grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-lg bg-surface-2 p-2"><p className="text-xs text-muted">Total</p><p className="text-lg font-semibold">{brl(total)}</p></div>
+        <div className="rounded-lg bg-surface-2 p-2"><p className="text-xs text-muted">Pago</p><p className="text-lg font-semibold text-success">{brl(paid)}</p></div>
+        <div className="rounded-lg bg-surface-2 p-2"><p className="text-xs text-muted">Restante</p><p className={cn('text-lg font-semibold', remaining > 0 && 'text-danger')}>{brl(remaining)}</p></div>
+      </div>
+      {!!payments.length && (
+        <div className="mb-4 space-y-1">
+          {payments.map((p, i) => (
+            <div key={i} className="flex items-center justify-between rounded-lg border border-base px-3 py-2 text-sm">
+              <span>{METHOD_LABELS[p.method]} {p.pixChargeId ? <Badge tone="green">integrado</Badge> : p.method === 'PIX' ? <Badge tone="yellow">registro manual</Badge> : null} {p.cardBrand && <span className="text-muted">· {p.cardBrand}</span>} {p.cashReceived && <span className="text-muted">· recebido {brl(p.cashReceived)} · troco {brl(Number(p.cashReceived) - Number(p.amount))}</span>}</span>
+              <span className="flex items-center gap-2 font-medium">{brl(p.amount)}<button onClick={() => setPayments(payments.filter((_, j) => j !== i))} aria-label="Remover"><X className="h-4 w-4" /></button></span>
+            </div>
+          ))}
+        </div>
+      )}
+      {remaining > 0 && (
+        <div className="space-y-3 rounded-lg border border-base p-3">
+          <div className="flex flex-wrap gap-1">
+            {(['CASH', 'PIX', 'DEBIT_CARD', 'CREDIT_CARD', 'BANK_TRANSFER'] as const).map((m) => (
+              <Button key={m} size="sm" variant={method === m ? 'primary' : 'secondary'} onClick={() => setMethod(m)}>
+                {m === 'CASH' ? <Banknote className="h-4 w-4" /> : m === 'PIX' ? <QrCode className="h-4 w-4" /> : <CreditCard className="h-4 w-4" />} {METHOD_LABELS[m]}
+              </Button>
+            ))}
+          </div>
+          <div className="grid gap-2 md:grid-cols-3">
+            <Field label="Valor"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+            {method === 'CASH' && <Field label="Valor recebido" hint={change > 0 ? `Troco: ${brl(change)}` : undefined}><Input inputMode="decimal" value={received} onChange={(e) => setReceived(e.target.value)} /></Field>}
+            {method.includes('CARD') && <>
+              <Field label="Bandeira"><Input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="VISA, MASTER…" /></Field>
+              <Field label="NSU / autorização"><Input value={nsu} onChange={(e) => setNsu(e.target.value)} /></Field>
+              {method === 'CREDIT_CARD' && <Field label="Parcelas"><Input value={inst} onChange={(e) => setInst(e.target.value)} /></Field>}
+            </>}
+            {method === 'PIX' && <Field label="Modalidade"><Select value={pixMode} onChange={(e) => setPixMode(e.target.value as any)}><option value="integrated">Cobrança integrada (confirmação automática)</option><option value="manual">Registro manual (sem conciliação)</option></Select></Field>}
+          </div>
+          {method === 'PIX' && pixMode === 'integrated'
+            ? value > 0 && <PixCharge key={value} amount={value} onConfirmed={(id) => add({ pixChargeId: id })} />
+            : <Button size="sm" disabled={value <= 0 || (method === 'CASH' && !!received && change < 0)} onClick={() => add()}><Plus className="h-4 w-4" /> Adicionar pagamento</Button>}
+          {method === 'PIX' && pixMode === 'manual' && <p className="text-xs text-warning">O Pix manual fica marcado como registrado pelo operador, sem confirmação do provedor.</p>}
+          {method.includes('CARD') && <p className="text-xs text-muted">Sem integração TEF: informe os dados do comprovante da maquininha. Dados completos de cartão nunca são armazenados.</p>}
+        </div>
+      )}
+      {remaining > 0 && (
+        <div className="mt-3 rounded-lg border border-dashed border-base p-3 text-sm">
+          <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={!!onAccount} disabled={!customer} onChange={(e) => setOnAccount(e.target.checked ? { installments: 1, firstDueDays: customer?.paymentTermsDays ?? 30, intervalDays: 30 } : null)} /> Lançar restante ({brl(remaining)}) a prazo — crediário</label>
+          {!customer && <p className="mt-1 text-xs text-muted">Identifique o cliente (F4) para vender a prazo.</p>}
+          {onAccount && (
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              <Field label="Parcelas"><Input value={onAccount.installments} onChange={(e) => setOnAccount({ ...onAccount, installments: Number(e.target.value) || 1 })} /></Field>
+              <Field label="1º vencimento (dias)"><Input value={onAccount.firstDueDays} onChange={(e) => setOnAccount({ ...onAccount, firstDueDays: Number(e.target.value) || 0 })} /></Field>
+              <Field label="Intervalo (dias)"><Input value={onAccount.intervalDays} onChange={(e) => setOnAccount({ ...onAccount, intervalDays: Number(e.target.value) || 30 })} /></Field>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function HistoryDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { data, isLoading } = useQuery({ queryKey: ['/sales', 'pdv'], queryFn: () => api('/sales', { query: { pageSize: 15 } }), enabled: open });
+  const [receipt, setReceipt] = useState<string>();
+  return (
+    <Modal open={open} onClose={() => { setReceipt(undefined); onClose(); }} title="Consultar vendas (F9)" size="lg">
+      {receipt ? (
+        <div><pre className="whitespace-pre-wrap rounded bg-surface-2 p-3 font-mono text-xs">{receipt}</pre><div className="mt-2 flex gap-2"><Button size="sm" onClick={() => printReceipt(receipt)}><Printer className="h-4 w-4" /> Reimprimir</Button><Button size="sm" variant="ghost" onClick={() => setReceipt(undefined)}>Voltar</Button></div></div>
+      ) : isLoading ? <Spinner /> : (
+        <DataTable rows={data?.items ?? []} onRowClick={async (s) => setReceipt((await api(`/sales/${s.id}/receipt`)).text)} columns={[
+          { key: 'number', label: 'Nº', render: (s: any) => `#${s.number}` }, { key: 'completedAt', label: 'Hora', render: (s: any) => date(s.completedAt, true) },
+          { key: 'customer', label: 'Cliente', render: (s: any) => s.customer?.name ?? '—' }, { key: 'total', label: 'Total', align: 'right', render: (s: any) => brl(s.total) },
+          { key: 'status', label: '', render: (s: any) => <StatusBadge status={s.status === 'CANCELLED' ? 'CANCELLED' : s.paymentStatus} /> },
+        ]} />
+      )}
+      <p className="mt-2 text-xs text-muted">Cancelamentos e devoluções: menu Vendas.</p>
+    </Modal>
+  );
+}
+
+function printReceipt(text: string) {
+  const w = window.open('', '_blank', 'width=380,height=600');
+  if (!w) return;
+  w.document.write(`<pre style="font:12px monospace;white-space:pre-wrap">${text.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]!)}</pre>`);
+  w.document.close();
+  w.print();
+}
+
+function PdvTerminal() {
+  const can = usePerm();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const cash = useQuery({ queryKey: ['cash-current'], queryFn: () => api('/cash/current') });
+  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api('/settings') });
+  const keys = { ...DEFAULT_KEYS, ...(settings.data?.settings?.pdvShortcuts ?? {}) };
+
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [customer, setCustomer] = useState<any>(null);
+  const [saleDiscount, setSaleDiscount] = useState('');
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [onAccount, setOnAccount] = useState<any>(null);
+  const [dialog, setDialog] = useState<null | 'customer' | 'discount' | 'payments' | 'history'>(null);
+  const [code, setCode] = useState('');
+  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [finishing, setFinishing] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [done, setDone] = useState<{ sale: any; receipt: string } | null>(null);
+  const [idemKey, setIdemKey] = useState(newKey);
+
+  const dcode = useDebounced(code, 250);
+  useEffect(() => {
+    if (dcode.length < 2 || /^\d{8,}$/.test(dcode)) return setSuggestions([]);
+    api('/products', { query: { q: dcode, pageSize: 8 } }).then((r) => setSuggestions(r.items)).catch(() => {});
+  }, [dcode]);
+
+  const quote = useQuery({
+    queryKey: ['quote', customer?.id, cart.map((l) => `${l.product.id}:${l.unitCode}:${l.quantity}`).join('|')],
+    queryFn: () => api('/sales/quote', { body: { customerId: customer?.id, items: cart.filter((l) => Number(parseDecimal(l.quantity)) > 0).map((l) => ({ productId: l.product.id, unitCode: l.unitCode, quantity: parseDecimal(l.quantity) })) } }),
+    enabled: cart.length > 0,
+    placeholderData: (p) => p,
+  });
+  const lineGross = (i: number) => Number(quote.data?.lines?.[i]?.gross ?? 0);
+  const subtotal = cart.reduce((a, _, i) => a + lineGross(i), 0);
+  const itemDiscounts = cart.reduce((a, l) => a + Number(parseDecimal(l.discount) || 0), 0);
+  const total = r2(subtotal - itemDiscounts - Number(parseDecimal(saleDiscount) || 0));
+  const paid = payments.reduce((a, p) => a + Number(p.amount), 0);
+  const remaining = r2(total - paid);
+  const discountPct = subtotal > 0 ? ((itemDiscounts + Number(parseDecimal(saleDiscount) || 0)) / subtotal) * 100 : 0;
+  const discountBlocked = quote.data && !quote.data.canOverrideDiscount && discountPct > Number(quote.data.maxDiscountPercent);
+  const ready = cart.length > 0 && !quote.isFetching && total >= 0 && (remaining <= 0.0001 || (!!onAccount && !!customer)) && remaining >= -0.0001 && !discountBlocked;
+
+  const addProduct = useCallback((product: any, unitCode?: string) => {
+    const unit = unitCode ?? product.units.find((u: any) => u.code === product.baseUnit && u.forSale)?.code ?? product.units.find((u: any) => u.forSale)?.code;
+    setCart((c) => {
+      const idx = c.findIndex((l) => l.product.id === product.id && l.unitCode === unit);
+      if (idx >= 0) return c.map((l, i) => (i === idx ? { ...l, quantity: String(Number(parseDecimal(l.quantity)) + 1) } : l));
+      return [...c, { key: newKey(), product, unitCode: unit, quantity: '1', discount: '' }];
+    });
+    setCode(''); setSuggestions([]); setPayments([]);
+    searchRef.current?.focus();
+  }, []);
+
+  async function onScan(e: React.FormEvent) {
+    e.preventDefault();
+    const c = code.trim();
+    if (!c) return;
+    // Quantidade rápida: "3*7891234" adiciona 3 unidades.
+    const m = c.match(/^(\d+(?:[.,]\d+)?)\*(.+)$/);
+    const qty = m ? parseDecimal(m[1]) : '1';
+    const lookupCode = m ? m[2] : c;
+    try {
+      const r = await api('/products/lookup', { query: { code: lookupCode } });
+      addProduct(r.product, r.unitCode);
+      if (qty !== '1') setCart((cart) => cart.map((l) => (l.product.id === r.product.id && l.unitCode === r.unitCode ? { ...l, quantity: String(Number(parseDecimal(l.quantity)) - 1 + Number(qty)) } : l)));
+    } catch {
+      if (suggestions.length === 1) addProduct(suggestions[0]);
+      else if (!suggestions.length) toast.error(new Error(`Produto não encontrado: ${lookupCode}`));
+    }
+  }
+
+  const reset = () => { setCart([]); setCustomer(null); setSaleDiscount(''); setPayments([]); setOnAccount(null); setError(undefined); setIdemKey(newKey()); searchRef.current?.focus(); };
+
+  const finish = useCallback(async () => {
+    if (!ready || finishing) return;
+    setFinishing(true);
+    setError(undefined);
+    try {
+      const sale = await api('/sales/checkout', {
+        body: {
+          idempotencyKey: idemKey, customerId: customer?.id,
+          items: cart.map((l) => ({ productId: l.product.id, unitCode: l.unitCode, quantity: parseDecimal(l.quantity), ...(l.discount ? { discount: parseDecimal(l.discount) } : {}) })),
+          saleDiscount: saleDiscount ? parseDecimal(saleDiscount) : undefined,
+          payments, onAccount: remaining > 0 ? onAccount : undefined,
+        },
+      });
+      const receipt = await api(`/sales/${sale.id}/receipt`);
+      setDone({ sale, receipt: receipt.text });
+      qc.invalidateQueries({ queryKey: ['cash-current'] });
+      qc.invalidateQueries({ queryKey: ['/sales'] });
+      reset();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setFinishing(false);
+    }
+  }, [ready, finishing, idemKey, customer, cart, saleDiscount, payments, remaining, onAccount, qc]); // eslint-disable-line
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const map: Record<string, () => void> = {
+        [keys.search]: () => { setDialog(null); searchRef.current?.focus(); },
+        [keys.customer]: () => setDialog('customer'),
+        [keys.discount]: () => setDialog('discount'),
+        [keys.payments]: () => cart.length && setDialog('payments'),
+        [keys.history]: () => setDialog('history'),
+        [keys.finish]: () => finish(),
+      };
+      const fn = map[e.key];
+      if (fn) { e.preventDefault(); fn(); }
+      if (e.key === 'Escape' && done) setDone(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [keys.search, keys.customer, keys.discount, keys.payments, keys.history, keys.finish, cart.length, finish, done]);
+
+  if (cash.isLoading) return <Spinner />;
+  if (!cash.data?.session) {
+    return (
+      <div className="mx-auto mt-10 max-w-md">
+        <div className="mb-4 text-center">
+          <Banknote className="mx-auto h-10 w-10 text-muted" />
+          <h1 className="mt-2 text-lg font-semibold">Caixa fechado</h1>
+          <p className="text-sm text-muted">Abra sua sessão de caixa para começar a vender.</p>
+        </div>
+        {can('cash.operate') ? <OpenCash onOpened={() => cash.refetch()} /> : <Card><p className="text-sm text-muted">Seu perfil não tem permissão para abrir caixa.</p></Card>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-4 lg:h-full lg:grid-cols-[1fr_360px]">
+      <div className="flex min-h-0 flex-col gap-3">
+        <Card className="p-3">
+          <form onSubmit={onScan} className="relative flex gap-2">
+            <ScanBarcode className="absolute left-3 top-3 h-5 w-5 text-muted" />
+            <Input ref={searchRef} autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder={`(${keys.search}) Código de barras, SKU ou nome — use 3*código para quantidade`} className="h-11 pl-10 text-base" />
+            <Button type="submit" className="h-11">Adicionar</Button>
+            {!!suggestions.length && (
+              <div className="absolute top-12 z-20 w-full rounded-lg border border-base bg-surface shadow-lg">
+                {suggestions.map((p) => (
+                  <button type="button" key={p.id} onClick={() => addProduct(p)} className="flex w-full justify-between px-3 py-2 text-left text-sm hover:bg-surface-2">
+                    <span>{p.description} <span className="text-xs text-muted">{p.sku}</span></span><span className="text-xs text-muted">estoque {num(p.stock)} · {brl(p.salePrice)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </form>
+        </Card>
+        <Card className="max-h-[50vh] min-h-[240px] overflow-y-auto p-0 lg:max-h-none lg:flex-1">
+          {!cart.length ? (
+            <div className="flex h-full min-h-60 flex-col items-center justify-center text-muted"><ScanBarcode className="h-12 w-12" /><p className="mt-2 text-sm">Leia um código de barras ou pesquise um produto para começar.</p></div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-surface"><tr className="border-b border-base text-left text-xs uppercase text-muted"><th className="p-2">Produto</th><th className="p-2">Embalagem</th><th className="p-2 text-center">Qtd</th><th className="p-2 text-right">Preço</th><th className="p-2 text-right">Desconto</th><th className="p-2 text-right">Subtotal</th><th /></tr></thead>
+              <tbody>
+                {cart.map((l, i) => {
+                  const q = quote.data?.lines?.[i];
+                  const setLine = (patch: Partial<CartLine>) => { setCart(cart.map((x, j) => (j === i ? { ...x, ...patch } : x))); setPayments([]); };
+                  return (
+                    <tr key={l.key} className="border-b border-base">
+                      <td className="p-2"><p className="font-medium">{l.product.description}</p><p className="text-xs text-muted">{l.product.sku} · estoque {num(l.product.stock)} {l.product.baseUnit}{q && Number(q.baseQuantity) > Number(l.product.stock) && <span className="ml-1 text-danger">insuficiente</span>}</p></td>
+                      <td className="p-2"><Select className="h-8 w-28" value={l.unitCode} onChange={(e) => setLine({ unitCode: e.target.value })}>{l.product.units.filter((u: any) => u.forSale).map((u: any) => <option key={u.code} value={u.code}>{u.code}{Number(u.factor) !== 1 ? ` (${num(u.factor)})` : ''}</option>)}</Select></td>
+                      <td className="p-2"><div className="flex items-center justify-center gap-1">
+                        <button className="rounded p-1 hover:bg-surface-2" onClick={() => setLine({ quantity: String(Math.max(1, Number(parseDecimal(l.quantity)) - 1)) })} aria-label="Diminuir"><Minus className="h-3 w-3" /></button>
+                        <Input className="h-8 w-16 text-center" inputMode="decimal" value={l.quantity} onChange={(e) => setLine({ quantity: e.target.value })} />
+                        <button className="rounded p-1 hover:bg-surface-2" onClick={() => setLine({ quantity: String(Number(parseDecimal(l.quantity)) + 1) })} aria-label="Aumentar"><Plus className="h-3 w-3" /></button>
+                      </div></td>
+                      <td className="p-2 text-right tabular-nums">{q ? brl(q.unitPrice) : '…'}{q && q.priceSource !== 'DEFAULT' && <p className="text-[10px] text-brand">{({ PRICE_LIST: 'tabela', WHOLESALE: 'atacado', UNIT: 'embalagem' } as any)[q.priceSource]}</p>}</td>
+                      <td className="p-2 text-right"><Input className="ml-auto h-8 w-20 text-right" inputMode="decimal" placeholder="0,00" value={l.discount} onChange={(e) => setLine({ discount: e.target.value })} /></td>
+                      <td className="p-2 text-right font-medium tabular-nums">{brl(lineGross(i) - Number(parseDecimal(l.discount) || 0))}</td>
+                      <td className="p-2"><button onClick={() => { setCart(cart.filter((_, j) => j !== i)); setPayments([]); }} aria-label="Remover item" className="rounded p-1 text-danger hover:bg-surface-2"><Trash2 className="h-4 w-4" /></button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </Card>
+        <p className="text-xs text-muted">Atalhos: {keys.search} buscar · {keys.customer} cliente · {keys.discount} desconto · {keys.payments} pagamentos · {keys.history} consultar venda · {keys.finish} finalizar · ESC fechar. Configure em Configurações › PDV.</p>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <Card className="p-3">
+          <div className="flex items-center justify-between text-sm">
+            <span className="flex items-center gap-2"><User className="h-4 w-4" /> {customer ? <b>{customer.name}</b> : <span className="text-muted">Consumidor não identificado</span>}</span>
+            <div className="flex gap-1">{customer && <Button size="sm" variant="ghost" onClick={() => { setCustomer(null); setOnAccount(null); }}>Remover</Button>}<Button size="sm" variant="secondary" onClick={() => setDialog('customer')}>{keys.customer}</Button></div>
+          </div>
+        </Card>
+        <Card className="space-y-2 p-4">
+          <div className="flex justify-between text-sm"><span>Subtotal</span><span className="tabular-nums">{brl(subtotal)}</span></div>
+          <div className="flex justify-between text-sm"><span>Descontos</span><span className="tabular-nums text-danger">- {brl(itemDiscounts + Number(parseDecimal(saleDiscount) || 0))}</span></div>
+          {discountBlocked && <p className="text-xs text-danger">Desconto de {discountPct.toFixed(2)}% acima do limite ({quote.data.maxDiscountPercent}%) — requer autorização de um gerente.</p>}
+          <div className="flex items-end justify-between border-t border-base pt-2"><span className="font-semibold">TOTAL</span><span className="text-3xl font-bold tabular-nums">{brl(total)}</span></div>
+          {payments.map((p, i) => <div key={i} className="flex justify-between text-xs text-muted"><span>{METHOD_LABELS[p.method]}</span><span>{brl(p.amount)}</span></div>)}
+          {onAccount && remaining > 0 && <div className="flex justify-between text-xs text-muted"><span>A prazo ({onAccount.installments}x)</span><span>{brl(remaining)}</span></div>}
+          {remaining > 0 && !onAccount && <div className="flex justify-between text-sm font-medium text-danger"><span>Falta pagar</span><span>{brl(remaining)}</span></div>}
+        </Card>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={() => setDialog('discount')} disabled={!cart.length}>Desconto ({keys.discount})</Button>
+          <Button variant="secondary" onClick={() => setDialog('payments')} disabled={!cart.length}>Pagamentos ({keys.payments})</Button>
+          <Button variant="secondary" onClick={() => setDialog('history')}>Consultar ({keys.history})</Button>
+          <Button variant="ghost" onClick={reset} disabled={!cart.length}>Limpar venda</Button>
+        </div>
+        <ErrorBox error={error} />
+        <Button size="lg" variant="success" className="h-14 text-lg" disabled={!ready || !can('sales.create')} loading={finishing} onClick={finish}>FINALIZAR VENDA ({keys.finish})</Button>
+        <p className="text-center text-xs text-muted">Caixa: {cash.data.session.register.name} · aberto {date(cash.data.session.openedAt, true)}</p>
+      </div>
+
+      <CustomerDialog open={dialog === 'customer'} onClose={() => setDialog(null)} onPick={(c) => { setCustomer(c); setDialog(null); setPayments([]); }} />
+      <Modal open={dialog === 'discount'} onClose={() => setDialog(null)} title="Desconto geral (F6)" footer={<Button onClick={() => setDialog(null)}>Aplicar</Button>}>
+        <Field label="Desconto sobre o total (R$)" hint={quote.data ? `Limite sem autorização: ${quote.data.maxDiscountPercent}% do subtotal` : undefined}><Input autoFocus inputMode="decimal" value={saleDiscount} onChange={(e) => { setSaleDiscount(e.target.value); setPayments([]); }} /></Field>
+        <div className="mt-2 flex gap-2">{[2, 5, 10].map((p) => <Button key={p} size="sm" variant="secondary" onClick={() => { setSaleDiscount(((subtotal - itemDiscounts) * p / 100).toFixed(2)); setPayments([]); }}>{p}%</Button>)}</div>
+      </Modal>
+      <PaymentsDialog open={dialog === 'payments'} onClose={() => setDialog(null)} total={total} payments={payments} setPayments={setPayments} customer={customer} onAccount={onAccount} setOnAccount={setOnAccount} />
+      <HistoryDialog open={dialog === 'history'} onClose={() => setDialog(null)} />
+      <Modal open={!!done} onClose={() => setDone(null)} title={`Venda #${done?.sale.number} concluída`} footer={<><Button variant="secondary" onClick={() => done && printReceipt(done.receipt)}><Printer className="h-4 w-4" /> Imprimir comprovante</Button><Button onClick={() => setDone(null)}>Nova venda (ESC)</Button></>}>
+        <p className="mb-2 text-sm">Total {brl(done?.sale.total)} · <StatusBadge status={done?.sale.paymentStatus} /></p>
+        {done?.sale.payments?.find((p: any) => Number(p.changeGiven) > 0) && <p className="mb-2 text-2xl font-bold text-success">Troco: {brl(done.sale.payments.find((p: any) => Number(p.changeGiven) > 0).changeGiven)}</p>}
+        <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded bg-surface-2 p-3 font-mono text-xs">{done?.receipt}</pre>
+      </Modal>
+    </div>
+  );
+}
+
+function Clock() {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return <span className="tabular-nums">{now?.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>;
+}
+
+/** Frente de caixa em tela cheia: sem menu administrativo, focada em operação rápida. */
+export default function PdvPage() {
+  const { data: me, isLoading } = useMe();
+  const can = usePerm();
+  const cash = useQuery({ queryKey: ['cash-current'], queryFn: () => api('/cash/current'), enabled: !!me?.activeTenant });
+  if (isLoading || !me) return <Spinner label="Carregando frente de caixa…" />;
+  const t = me.activeTenant;
+  if (!t) return <Spinner label="Redirecionando…" />;
+  const session = cash.data?.session;
+  return (
+    <div className="flex h-screen flex-col bg-[var(--bg)]">
+      <header className="no-print flex h-14 shrink-0 items-center gap-4 border-b border-base bg-brand-dark px-4 text-white">
+        <Logo className="[&_span_span]:text-blue-200" />
+        <span className="hidden rounded bg-white/15 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide sm:inline">Frente de caixa</span>
+        <div className="hidden min-w-0 text-sm leading-tight md:block">
+          <p className="truncate font-medium">{t.company?.tradeName || t.company?.legalName || t.name}</p>
+          <p className="truncate text-xs text-blue-200">{session ? `${session.register.name} · aberto ${date(session.openedAt, true)}` : 'Caixa fechado'}</p>
+        </div>
+        <div className="ml-auto flex items-center gap-3 text-sm">
+          <span className="hidden text-blue-100 lg:inline"><Clock /></span>
+          <span className="hidden sm:inline">Operador: <b>{me.user.name}</b></span>
+          {session && can('cash.operate') && <Link href="/caixa" className="rounded-lg bg-white/15 px-3 py-1.5 hover:bg-white/25">Sangria / fechar caixa</Link>}
+          <Link href={can('dashboard.view') ? '/dashboard' : '/vendas'} className="rounded-lg bg-white/15 px-3 py-1.5 hover:bg-white/25">Sair do PDV</Link>
+        </div>
+      </header>
+      <main className="min-h-0 flex-1 overflow-y-auto p-3 lg:p-4">
+        {can('sales.create') ? <PdvTerminal /> : <Card className="mx-auto mt-10 max-w-md"><p className="text-sm">Seu perfil não tem permissão para registrar vendas.</p></Card>}
+      </main>
+    </div>
+  );
+}

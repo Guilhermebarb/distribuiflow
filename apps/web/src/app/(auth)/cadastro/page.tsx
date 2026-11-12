@@ -1,0 +1,92 @@
+'use client';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { CnpjInput } from '@/components/lookup-fields';
+import { Button, ErrorBox, Field, Input, Select } from '@/components/ui';
+import { api } from '@/lib/api';
+
+const SEGMENTS = ['Bebidas', 'Alimentos', 'Produtos de limpeza', 'Embalagens e descartáveis', 'Materiais elétricos', 'Materiais hidráulicos', 'Cosméticos', 'Higiene', 'Atacado diversos', 'Outros'];
+
+const schema = z
+  .object({
+    legalName: z.string().min(2, 'Informe a razão social'),
+    tradeName: z.string().optional(),
+    document: z.string().optional(),
+    segment: z.string().optional(),
+    name: z.string().min(2, 'Informe seu nome'),
+    email: z.string().email('E-mail inválido'),
+    password: z.string().min(8, 'Mínimo de 8 caracteres').regex(/[A-Za-z]/, 'Inclua letras').regex(/\d/, 'Inclua números'),
+    confirm: z.string(),
+    terms: z.boolean().refine((v) => v, 'É necessário aceitar os termos'),
+  })
+  .refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'As senhas não conferem' });
+
+export default function RegisterPage() {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const [error, setError] = useState<unknown>();
+  const { register, handleSubmit, formState, setValue, watch, getValues } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { terms: false } });
+  const e = formState.errors;
+
+  const onSubmit = handleSubmit(async (v) => {
+    setError(undefined);
+    try {
+      await api('/auth/register', {
+        body: {
+          company: { legalName: v.legalName, tradeName: v.tradeName || undefined, document: v.document?.replace(/\D/g, '') || undefined, segment: v.segment || undefined },
+          owner: { name: v.name, email: v.email, password: v.password },
+        },
+      });
+      await qc.invalidateQueries();
+      router.push('/boas-vindas');
+    } catch (err) {
+      setError(err);
+    }
+  });
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      <div>
+        <h1 className="text-2xl font-semibold">Cadastrar empresa</h1>
+        <p className="text-sm text-muted">14 dias de avaliação no plano Essencial. Sem cartão.</p>
+      </div>
+      <ErrorBox error={error} />
+      <fieldset className="space-y-3">
+        <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Empresa</legend>
+        <Field label="Razão social" error={e.legalName?.message}><Input {...register('legalName')} /></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Nome fantasia"><Input {...register('tradeName')} /></Field>
+          <Field label="CNPJ" hint="Preenche a razão social automaticamente">
+            <CnpjInput allowCpf={false} value={watch('document') ?? ''} onChange={(v) => setValue('document', v)} onData={(d, ow) => {
+              if (ow || !getValues('legalName')) setValue('legalName', d.legalName, { shouldValidate: true });
+              if (d.tradeName && (ow || !getValues('tradeName'))) setValue('tradeName', d.tradeName);
+            }} />
+          </Field>
+        </div>
+        <Field label="Segmento">
+          <Select {...register('segment')}><option value="">Selecione…</option>{SEGMENTS.map((s) => <option key={s}>{s}</option>)}</Select>
+        </Field>
+      </fieldset>
+      <fieldset className="space-y-3">
+        <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Proprietário</legend>
+        <Field label="Seu nome" error={e.name?.message}><Input {...register('name')} /></Field>
+        <Field label="E-mail" error={e.email?.message}><Input type="email" autoComplete="email" {...register('email')} /></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Senha" error={e.password?.message}><Input type="password" autoComplete="new-password" {...register('password')} /></Field>
+          <Field label="Confirmar senha" error={e.confirm?.message}><Input type="password" autoComplete="new-password" {...register('confirm')} /></Field>
+        </div>
+      </fieldset>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" {...register('terms')} />
+        <span>Li e aceito os termos de uso e a política de privacidade (LGPD).{e.terms && <span className="block text-xs text-danger">{e.terms.message}</span>}</span>
+      </label>
+      <Button type="submit" className="w-full" loading={formState.isSubmitting}>Criar conta</Button>
+      <p className="text-center text-sm">Já tem conta? <Link href="/login" className="text-brand hover:underline">Entrar</Link></p>
+    </form>
+  );
+}

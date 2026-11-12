@@ -1,0 +1,133 @@
+import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { z } from 'zod';
+import { AuditService } from '../../common/audit.service';
+import { Ctx, PlatformAdmin, RequestContext } from '../../common/context';
+import { BusinessError, NotFound } from '../../common/errors';
+import { D, money, sum } from '../../common/money';
+import { ZBody, zNonNegDecimal, zPositiveDecimal } from '../../common/zod';
+import { PrismaService } from '../../prisma/prisma.service';
+
+const statusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'CANCELLED']), reason: z.string().min(5).max(300) });
+const planChange = z.object({ planCode: z.string(), reason: z.string().min(3).max(300) });
+const planSchema = z.object({ name: z.string().min(2).max(60), priceMonthly: zNonNegDecimal, maxUsers: z.number().int().min(1).nullable(), maxUnits: z.number().int().min(1).nullable(), active: z.boolean(), features: z.array(z.string().max(40)) });
+const invoiceSchema = z.object({ amount: zPositiveDecimal.optional(), dueDate: z.coerce.date(), reference: z.string().max(60).optional() });
+
+/**
+ * Painel da administração da plataforma. Exibe somente dados cadastrais e comerciais das
+ * empresas — NUNCA dados operacionais (vendas, clientes, estoque). Toda ação é auditada.
+ */
+@ApiTags('Plataforma (SaaS)')
+@PlatformAdmin()
+@Controller('platform')
+export class PlatformController {
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  @Get('metrics')
+  async metrics() {
+    const subs = await this.prisma.subscription.findMany({ include: { tenant: true, plan: true } });
+    const active = subs.filter((s) => s.tenant.status === 'ACTIVE' && ['ACTIVE', 'TRIALING', 'PAST_DUE'].includes(s.status));
+    const paying = active.filter((s) => s.status === 'ACTIVE');
+    const byPlan: Record<string, number> = {};
+    for (const s of active) byPlan[s.plan.name] = (byPlan[s.plan.name] ?? 0) + 1;
+    const overdue = await this.prisma.subscriptionInvoice.findMany({ where: { status: 'OPEN', dueDate: { lt: new Date() } } });
+    return {
+      tenantsTotal: subs.length,
+      tenantsActive: active.length,
+      tenantsTrial: active.filter((s) => s.status === 'TRIALING').length,
+      tenantsSuspended: subs.filter((s) => s.tenant.status === 'SUSPENDED').length,
+      mrr: money(sum(paying.map((s) => s.priceMonthly))).toString(),
+      potentialMrr: money(sum(active.map((s) => s.priceMonthly))).toString(),
+      byPlan,
+      overdueInvoices: overdue.length,
+      overdueAmount: money(sum(overdue.map((i) => i.amount))).toString(),
+    };
+  }
+
+  @Get('tenants')
+  async tenants() {
+    const tenants = await this.prisma.tenant.findMany({
+      include: { company: { select: { legalName: true, document: true, city: true, state: true, segment: true } }, subscription: { include: { plan: { select: { code: true, name: true } } } }, _count: { select: { memberships: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    return tenants;
+  }
+
+  @Get('tenants/:id/invoices')
+  async invoices(@Param('id') id: string) {
+    return this.prisma.subscriptionInvoice.findMany({ where: { tenantId: id }, orderBy: { dueDate: 'desc' } });
+  }
+
+  @Patch('tenants/:id/status')
+  @ZBody(statusSchema)
+  async status(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof statusSchema>) {
+    const t = await this.prisma.tenant.findUnique({ where: { id } });
+    if (!t) throw new NotFound('Empresa');
+    // Suspensão preserva todos os registros; empresa suspensa mantém acesso de leitura/exportação.
+    await this.prisma.$transaction([
+      this.prisma.tenant.update({ where: { id }, data: { status: body.status } }),
+      this.prisma.subscription.update({ where: { tenantId: id }, data: { status: body.status === 'ACTIVE' ? 'ACTIVE' : body.status === 'SUSPENDED' ? 'SUSPENDED' : 'CANCELLED' } }),
+    ]);
+    await this.audit.log({ tenantId: id, userId: ctx.userId, ip: ctx.ip }, `platform.tenant_${body.status.toLowerCase()}`, 'tenant', id, body);
+    return { ok: true };
+  }
+
+  @Patch('tenants/:id/plan')
+  @ZBody(planChange)
+  async plan(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof planChange>) {
+    const plan = await this.prisma.plan.findUnique({ where: { code: body.planCode } });
+    if (!plan || !plan.active) throw new NotFound('Plano');
+    const active = await this.prisma.membership.count({ where: { tenantId: id, active: true } });
+    if (plan.maxUsers != null && active > plan.maxUsers) throw new BusinessError('PLAN_DOWNGRADE', `A empresa possui ${active} usuários ativos; o plano permite ${plan.maxUsers}`);
+    await this.prisma.subscription.update({ where: { tenantId: id }, data: { planId: plan.id, priceMonthly: plan.priceMonthly } });
+    await this.audit.log({ tenantId: id, userId: ctx.userId, ip: ctx.ip }, 'platform.plan_change', 'subscription', id, body);
+    return { ok: true };
+  }
+
+  @Post('tenants/:id/invoices')
+  @ZBody(invoiceSchema)
+  async createInvoice(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof invoiceSchema>) {
+    const sub = await this.prisma.subscription.findUnique({ where: { tenantId: id } });
+    if (!sub) throw new NotFound('Assinatura');
+    const inv = await this.prisma.subscriptionInvoice.create({ data: { subscriptionId: sub.id, tenantId: id, amount: body.amount ?? sub.priceMonthly, dueDate: body.dueDate, reference: body.reference } });
+    await this.audit.log({ tenantId: id, userId: ctx.userId }, 'platform.invoice_create', 'subscription_invoice', inv.id, body);
+    return inv;
+  }
+
+  @Post('invoices/:id/mark-paid')
+  async markPaid(@Ctx() ctx: RequestContext, @Param('id') id: string) {
+    const inv = await this.prisma.subscriptionInvoice.findUnique({ where: { id } });
+    if (!inv) throw new NotFound('Fatura');
+    if (inv.status !== 'OPEN') throw new BusinessError('INVALID_STATE', 'Fatura não está em aberto');
+    await this.prisma.subscriptionInvoice.update({ where: { id }, data: { status: 'PAID', paidAt: new Date() } });
+    await this.prisma.subscription.update({ where: { tenantId: inv.tenantId }, data: { status: 'ACTIVE' } });
+    await this.audit.log({ tenantId: inv.tenantId, userId: ctx.userId }, 'platform.invoice_paid', 'subscription_invoice', id);
+    return { ok: true };
+  }
+
+  @Get('plans')
+  plans() {
+    return this.prisma.plan.findMany({ include: { features: true }, orderBy: { priceMonthly: 'asc' } });
+  }
+
+  @Put('plans/:code')
+  @ZBody(planSchema)
+  async updatePlan(@Ctx() ctx: RequestContext, @Param('code') code: string, @Body() body: z.infer<typeof planSchema>) {
+    const plan = await this.prisma.plan.upsert({
+      where: { code },
+      update: { name: body.name, priceMonthly: D(body.priceMonthly), maxUsers: body.maxUsers, maxUnits: body.maxUnits, active: body.active },
+      create: { code, name: body.name, priceMonthly: D(body.priceMonthly), maxUsers: body.maxUsers, maxUnits: body.maxUnits, active: body.active },
+    });
+    await this.prisma.$transaction([
+      this.prisma.planFeature.deleteMany({ where: { planId: plan.id } }),
+      this.prisma.planFeature.createMany({ data: body.features.map((featureKey) => ({ planId: plan.id, featureKey })) }),
+    ]);
+    await this.audit.log({ tenantId: '', userId: ctx.userId }, 'platform.plan_update', 'plan', plan.id, body);
+    return plan;
+  }
+
+  @Get('audit')
+  audits() {
+    return this.prisma.auditLog.findMany({ where: { action: { startsWith: 'platform.' } }, orderBy: { createdAt: 'desc' }, take: 200 });
+  }
+}

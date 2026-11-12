@@ -1,0 +1,240 @@
+'use client';
+import { useQuery } from '@tanstack/react-query';
+import { Download, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { usePerm } from '@/components/providers';
+import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, ErrorBox, Field, Input, Modal, PageHeader, Pagination, Select, Spinner, Textarea, useToast } from '@/components/ui';
+import { api, download } from '@/lib/api';
+import { brl, date, num, parseDecimal, pct } from '@/lib/format';
+import { useAction, useList } from '@/lib/hooks';
+
+type Unit = { code: string; name: string; factor: string; salePrice?: string; barcode?: string; forSale: boolean; forPurchase: boolean };
+const emptyForm = {
+  sku: '', description: '', categoryId: '', brand: '', mainSupplierId: '', baseUnit: 'UN', costPrice: '0', salePrice: '0', wholesalePrice: '', wholesaleMinQty: '',
+  minStock: '0', maxStock: '', location: '', ncm: '', cest: '', barcode: '', priceChangeReason: '',
+};
+
+function ProductForm({ product, onClose }: { product?: any; onClose: () => void }) {
+  const can = usePerm();
+  const editing = !!product;
+  const [f, setF] = useState<typeof emptyForm>(() =>
+    product
+      ? { ...emptyForm, ...Object.fromEntries(Object.entries(product).map(([k, v]) => [k, v ?? ''])) as any, barcode: product.barcodes?.find((b: any) => !b.productUnitId)?.code ?? '', priceChangeReason: '' }
+      : emptyForm,
+  );
+  const [units, setUnits] = useState<Unit[]>([]);
+  const cats = useQuery({ queryKey: ['categories'], queryFn: () => api('/categories') });
+  const sups = useQuery({ queryKey: ['suppliers-all'], queryFn: () => api('/suppliers', { query: { pageSize: 200 } }), enabled: can('suppliers.view') });
+  const set = (k: keyof typeof emptyForm) => (e: any) => setF({ ...f, [k]: e.target.value });
+  const dec = (v: string) => (v === '' ? undefined : parseDecimal(v));
+
+  const save = useAction(
+    async () => {
+      const body: any = {
+        sku: f.sku, description: f.description, categoryId: f.categoryId || null, brand: f.brand || null, mainSupplierId: f.mainSupplierId || null,
+        baseUnit: f.baseUnit, costPrice: parseDecimal(String(f.costPrice)), salePrice: parseDecimal(String(f.salePrice)), wholesalePrice: dec(String(f.wholesalePrice)) ?? null,
+        wholesaleMinQty: dec(String(f.wholesaleMinQty)) ?? null, minStock: parseDecimal(String(f.minStock)) || '0', maxStock: dec(String(f.maxStock)) ?? null,
+        location: f.location || null, ncm: f.ncm || null, cest: f.cest || null,
+      };
+      if (editing) return api(`/products/${product.id}`, { method: 'PATCH', body: { ...body, priceChangeReason: f.priceChangeReason || undefined } });
+      return api('/products', {
+        body: { ...body, barcodes: f.barcode ? [f.barcode] : [], units: units.filter((u) => u.code).map((u) => ({ ...u, factor: parseDecimal(u.factor), salePrice: u.salePrice ? parseDecimal(u.salePrice) : null, barcode: u.barcode || undefined })) },
+      });
+    },
+    { success: editing ? 'Produto atualizado' : 'Produto cadastrado', invalidate: ['/products'], onSuccess: onClose },
+  );
+  const margin = Number(parseDecimal(String(f.salePrice))) > 0 ? ((Number(parseDecimal(String(f.salePrice))) - Number(parseDecimal(String(f.costPrice)))) / Number(parseDecimal(String(f.salePrice)))) * 100 : 0;
+
+  return (
+    <Modal open onClose={onClose} title={editing ? `Editar ${product.sku}` : 'Novo produto'} size="xl"
+      footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button loading={save.isPending} onClick={() => save.mutate(undefined)}>Salvar</Button></>}>
+      <div className="grid gap-3 md:grid-cols-4">
+        <Field label="SKU *"><Input value={f.sku} onChange={set('sku')} /></Field>
+        <Field label="Descrição *" className="md:col-span-3"><Input value={f.description} onChange={set('description')} /></Field>
+        <Field label="Categoria"><Select value={f.categoryId} onChange={set('categoryId')}><option value="">—</option>{cats.data?.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+        <Field label="Marca"><Input value={f.brand} onChange={set('brand')} /></Field>
+        <Field label="Fornecedor principal"><Select value={f.mainSupplierId} onChange={set('mainSupplierId')}><option value="">—</option>{sups.data?.items?.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+        <Field label="Unidade base *" hint="Unidade do estoque (UN, KG, L…)"><Input value={f.baseUnit} onChange={set('baseUnit')} disabled={editing} /></Field>
+        <Field label="Custo unitário (R$)"><Input inputMode="decimal" value={f.costPrice} onChange={set('costPrice')} disabled={editing && !can('products.price')} /></Field>
+        <Field label="Preço de venda (R$)" hint={`Margem: ${pct(margin.toFixed(2))}`}><Input inputMode="decimal" value={f.salePrice} onChange={set('salePrice')} disabled={editing && !can('products.price')} /></Field>
+        <Field label="Preço de atacado (R$)"><Input inputMode="decimal" value={f.wholesalePrice} onChange={set('wholesalePrice')} disabled={editing && !can('products.price')} /></Field>
+        <Field label="Atacado a partir de (un. base)"><Input inputMode="decimal" value={f.wholesaleMinQty} onChange={set('wholesaleMinQty')} /></Field>
+        <Field label="Estoque mínimo"><Input inputMode="decimal" value={f.minStock} onChange={set('minStock')} /></Field>
+        <Field label="Estoque máximo"><Input inputMode="decimal" value={f.maxStock} onChange={set('maxStock')} /></Field>
+        <Field label="Localização no depósito"><Input value={f.location} onChange={set('location')} /></Field>
+        <Field label="NCM" hint="8 dígitos (confirme com o contador)"><Input inputMode="numeric" value={f.ncm} onChange={set('ncm')} /></Field>
+        <Field label="CEST"><Input value={f.cest} onChange={set('cest')} /></Field>
+        {!editing && <Field label="Código de barras (unidade base)"><Input value={f.barcode} onChange={set('barcode')} /></Field>}
+        {editing && <Field label="Motivo da alteração de preço" className="md:col-span-2"><Input value={f.priceChangeReason} onChange={set('priceChangeReason')} /></Field>}
+      </div>
+
+      {!editing && (
+        <div className="mt-5">
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Embalagens de compra e venda</h3>
+            <Button size="sm" variant="secondary" onClick={() => setUnits([...units, { code: 'CX', name: 'Caixa', factor: '12', forSale: true, forPurchase: true }])}><Plus className="h-4 w-4" /> Embalagem</Button>
+          </div>
+          <p className="mb-2 text-xs text-muted">Fator = quantas unidades base cabem na embalagem. Ex.: 1 CX = 24 {f.baseUnit}. A unidade base é criada automaticamente.</p>
+          {units.map((u, i) => (
+            <div key={i} className="mb-2 grid grid-cols-2 items-end gap-2 md:grid-cols-7">
+              <Field label="Código"><Input value={u.code} onChange={(e) => setUnits(units.map((x, j) => (j === i ? { ...x, code: e.target.value.toUpperCase() } : x)))} /></Field>
+              <Field label="Nome"><Input value={u.name} onChange={(e) => setUnits(units.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></Field>
+              <Field label={`Fator (${f.baseUnit})`}><Input inputMode="decimal" value={u.factor} onChange={(e) => setUnits(units.map((x, j) => (j === i ? { ...x, factor: e.target.value } : x)))} /></Field>
+              <Field label="Preço da embalagem"><Input inputMode="decimal" placeholder="automático" value={u.salePrice ?? ''} onChange={(e) => setUnits(units.map((x, j) => (j === i ? { ...x, salePrice: e.target.value } : x)))} /></Field>
+              <Field label="Código de barras"><Input value={u.barcode ?? ''} onChange={(e) => setUnits(units.map((x, j) => (j === i ? { ...x, barcode: e.target.value } : x)))} /></Field>
+              <label className="flex items-center gap-2 pb-2 text-xs"><input type="checkbox" checked={u.forSale} onChange={(e) => setUnits(units.map((x, j) => (j === i ? { ...x, forSale: e.target.checked } : x)))} /> Venda <input type="checkbox" checked={u.forPurchase} onChange={(e) => setUnits(units.map((x, j) => (j === i ? { ...x, forPurchase: e.target.checked } : x)))} /> Compra</label>
+              <Button variant="ghost" size="sm" onClick={() => setUnits(units.filter((_, j) => j !== i))} aria-label="Remover"><Trash2 className="h-4 w-4" /></Button>
+            </div>
+          ))}
+        </div>
+      )}
+      {editing && (
+        <div className="mt-5 grid gap-4 md:grid-cols-2">
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Embalagens</h3>
+            <DataTable rows={product.units} columns={[{ key: 'code', label: 'Código' }, { key: 'name', label: 'Nome' }, { key: 'factor', label: 'Fator', align: 'right', render: (u: any) => num(u.factor) }, { key: 'salePrice', label: 'Preço', align: 'right', render: (u: any) => (u.salePrice ? brl(u.salePrice) : 'automático') }]} />
+          </div>
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Histórico de custo e preço</h3>
+            <DataTable rows={product.priceHistory ?? []} empty={<p className="text-sm text-muted">Sem alterações.</p>} columns={[
+              { key: 'createdAt', label: 'Data', render: (h: any) => date(h.createdAt, true) },
+              { key: 'field', label: 'Campo', render: (h: any) => ({ COST: 'Custo', SALE: 'Venda', WHOLESALE: 'Atacado' } as any)[h.field] },
+              { key: 'oldValue', label: 'De', align: 'right', render: (h: any) => brl(h.oldValue) },
+              { key: 'newValue', label: 'Para', align: 'right', render: (h: any) => brl(h.newValue) },
+              { key: 'reason', label: 'Motivo' },
+            ]} />
+          </div>
+        </div>
+      )}
+      <ErrorBox error={save.error} />
+    </Modal>
+  );
+}
+
+function ImportDialog({ onClose }: { onClose: () => void }) {
+  const [csv, setCsv] = useState('');
+  const [result, setResult] = useState<any>();
+  const imp = useAction((body: any) => api('/products/import', { body }), { success: 'Importação processada', invalidate: ['/products'], onSuccess: setResult });
+  return (
+    <Modal open onClose={onClose} title="Importar produtos (CSV)" size="lg" footer={<><Button variant="secondary" onClick={onClose}>Fechar</Button><Button loading={imp.isPending} disabled={!csv} onClick={() => imp.mutate({ csv })}>Importar</Button></>}>
+      <p className="mb-2 text-sm text-muted">Colunas (separador ; ou ,): <code>sku;descricao;categoria;unidade;custo;preco;estoque_minimo;codigo_barras;ncm</code>. SKUs existentes são atualizados (preços só com permissão). Importação de Excel (.xlsx): ainda não disponível — salve a planilha como CSV.</p>
+      <input type="file" accept=".csv,text/csv" className="mb-2 text-sm" onChange={async (e) => { const file = e.target.files?.[0]; if (file) setCsv(await file.text()); }} />
+      <Textarea rows={6} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder="ou cole o conteúdo aqui" />
+      {result && (
+        <div className="mt-3 text-sm">
+          <p>{result.results.filter((r: any) => r.status === 'created').length} criados · {result.results.filter((r: any) => r.status === 'updated').length} atualizados · {result.results.filter((r: any) => r.status === 'error').length} com erro</p>
+          <ul className="mt-2 max-h-40 overflow-y-auto text-xs text-danger">{result.results.filter((r: any) => r.status === 'error').map((r: any) => <li key={r.line}>Linha {r.line} ({r.sku}): {r.message}</li>)}</ul>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function BulkDialog({ ids, onClose }: { ids: string[]; onClose: () => void }) {
+  const cats = useQuery({ queryKey: ['categories'], queryFn: () => api('/categories') });
+  const [categoryId, setCategoryId] = useState('__keep');
+  const [active, setActive] = useState('__keep');
+  const [percent, setPercent] = useState('');
+  const [reason, setReason] = useState('');
+  const run = useAction(() => api('/products/bulk-update', { body: { ids, reason, ...(categoryId !== '__keep' ? { categoryId: categoryId || null } : {}), ...(active !== '__keep' ? { active: active === 'true' } : {}), ...(percent ? { salePriceAdjustPercent: parseDecimal(percent) } : {}) } }), { success: 'Produtos atualizados', invalidate: ['/products'], onSuccess: onClose });
+  return (
+    <Modal open onClose={onClose} title={`Edição em lote (${ids.length} produtos)`} footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button loading={run.isPending} disabled={reason.length < 3} onClick={() => run.mutate(undefined)}>Aplicar</Button></>}>
+      <div className="grid gap-3">
+        <Field label="Categoria"><Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}><option value="__keep">Manter</option><option value="">Sem categoria</option>{cats.data?.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+        <Field label="Status"><Select value={active} onChange={(e) => setActive(e.target.value)}><option value="__keep">Manter</option><option value="true">Ativar</option><option value="false">Desativar</option></Select></Field>
+        <Field label="Reajuste do preço de venda (%)" hint="Ex.: 5 para +5%, -3 para -3%. Fica no histórico."><Input value={percent} onChange={(e) => setPercent(e.target.value)} /></Field>
+        <Field label="Motivo *"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      </div>
+    </Modal>
+  );
+}
+
+function CategoriesDialog({ onClose }: { onClose: () => void }) {
+  const cats = useQuery({ queryKey: ['categories'], queryFn: () => api('/categories') });
+  const [name, setName] = useState('');
+  const add = useAction(() => api('/categories', { body: { name } }), { success: 'Categoria criada', invalidate: ['categories'], onSuccess: () => setName('') });
+  const del = useAction((id: string) => api(`/categories/${id}`, { method: 'DELETE' }), { success: 'Categoria removida', invalidate: ['categories'] });
+  return (
+    <Modal open onClose={onClose} title="Categorias personalizadas">
+      <div className="mb-3 flex gap-2"><Input placeholder="Nova categoria" value={name} onChange={(e) => setName(e.target.value)} /><Button disabled={name.length < 2} loading={add.isPending} onClick={() => add.mutate(undefined)}>Adicionar</Button></div>
+      <DataTable rows={cats.data ?? []} columns={[{ key: 'name', label: 'Nome' }, { key: 'n', label: 'Produtos', align: 'right', render: (c: any) => c._count.products }, { key: 'a', label: '', align: 'right', render: (c: any) => <Button size="sm" variant="ghost" disabled={c._count.products > 0} onClick={() => del.mutate(c.id)} aria-label="Excluir"><Trash2 className="h-4 w-4" /></Button> }]} />
+    </Modal>
+  );
+}
+
+function ProductsInner() {
+  const can = usePerm();
+  const toast = useToast();
+  const params = useSearchParams();
+  const [categoryId, setCategoryId] = useState('');
+  const [active, setActive] = useState('true');
+  const list = useList('/products', { categoryId, active });
+  const cats = useQuery({ queryKey: ['categories'], queryFn: () => api('/categories') });
+  const [editing, setEditing] = useState<any>(null);
+  const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [catsOpen, setCatsOpen] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulk, setBulk] = useState(false);
+  const [toDelete, setToDelete] = useState<any>(null);
+  const del = useAction((id: string) => api(`/products/${id}`, { method: 'DELETE' }), { success: 'Produto excluído', invalidate: ['/products'], onSuccess: () => setToDelete(null) });
+
+  async function openEdit(id: string) {
+    try { setEditing(await api(`/products/${id}`)); } catch (e) { toast.error(e); }
+  }
+  useEffect(() => { const id = params.get('id'); if (id) openEdit(id); }, [params]); // eslint-disable-line
+
+  return (
+    <div>
+      <PageHeader title="Produtos" description="Cadastro, embalagens, preços e informações fiscais."
+        actions={<>
+          <Button variant="secondary" onClick={() => download('/products/export', undefined, 'produtos.csv').catch(toast.error)}><Download className="h-4 w-4" /> Exportar CSV</Button>
+          {can('products.manage') && <Button variant="secondary" onClick={() => setCatsOpen(true)}>Categorias</Button>}
+          {can('products.manage') && <Button variant="secondary" onClick={() => setImporting(true)}><Upload className="h-4 w-4" /> Importar</Button>}
+          {can('products.manage') && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Novo produto</Button>}
+        </>} />
+      <Card>
+        <div className="mb-3 flex flex-wrap gap-2">
+          <Input className="max-w-sm" placeholder="Buscar por nome, SKU, marca ou código de barras" value={list.q} onChange={(e) => list.setQ(e.target.value)} />
+          <Select className="max-w-48" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}><option value="">Todas categorias</option>{cats.data?.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+          <Select className="max-w-36" value={active} onChange={(e) => setActive(e.target.value)}><option value="true">Ativos</option><option value="false">Inativos</option><option value="all">Todos</option></Select>
+          {!!selected.length && can('products.manage') && <Button variant="secondary" onClick={() => setBulk(true)}>Editar {selected.length} selecionado(s)</Button>}
+        </div>
+        <ErrorBox error={list.error} />
+        {list.isLoading ? <Spinner /> : (
+          <DataTable rows={list.data?.items ?? []} onRowClick={(r) => openEdit(r.id)}
+            empty={<Empty title="Nenhum produto cadastrado" description="Cadastre manualmente ou importe um CSV." action={can('products.manage') && <Button onClick={() => setCreating(true)}>Cadastrar produto</Button>} />}
+            columns={[
+              { key: 'sel', label: '', render: (r: any) => <input type="checkbox" checked={selected.includes(r.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => setSelected(e.target.checked ? [...selected, r.id] : selected.filter((x) => x !== r.id))} aria-label="Selecionar" /> },
+              { key: 'sku', label: 'SKU' },
+              { key: 'description', label: 'Descrição', render: (r: any) => <div><p>{r.description}</p><p className="text-xs text-muted">{r.units.map((u: any) => `${u.code}${Number(u.factor) !== 1 ? `×${num(u.factor)}` : ''}`).join(' · ')}</p></div> },
+              { key: 'category', label: 'Categoria', render: (r: any) => r.category?.name ?? '—' },
+              { key: 'costPrice', label: 'Custo', align: 'right', render: (r: any) => brl(r.costPrice) },
+              { key: 'salePrice', label: 'Venda', align: 'right', render: (r: any) => brl(r.salePrice) },
+              { key: 'marginPercent', label: 'Margem', align: 'right', render: (r: any) => pct(r.marginPercent) },
+              { key: 'stock', label: 'Estoque', align: 'right', render: (r: any) => <span className={Number(r.stock) < Number(r.minStock) ? 'font-medium text-danger' : ''}>{num(r.stock)} {r.baseUnit}</span> },
+              { key: 'active', label: 'Status', render: (r: any) => (r.active ? <Badge tone="green">Ativo</Badge> : <Badge>Inativo</Badge>) },
+              { key: 'act', label: '', align: 'right', render: (r: any) => can('products.manage') && (
+                <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                  <Button size="sm" variant="ghost" onClick={() => openEdit(r.id)} aria-label="Editar"><Pencil className="h-4 w-4" /></Button>
+                  <Button size="sm" variant="ghost" onClick={() => setToDelete(r)} aria-label="Excluir"><Trash2 className="h-4 w-4" /></Button>
+                </div>
+              ) },
+            ]} />
+        )}
+        {list.data && <Pagination page={list.page} pageSize={list.pageSize} total={list.data.total} onPage={list.setPage} />}
+      </Card>
+      {(creating || editing) && <ProductForm product={editing ?? undefined} onClose={() => { setCreating(false); setEditing(null); }} />}
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
+      {catsOpen && <CategoriesDialog onClose={() => setCatsOpen(false)} />}
+      {bulk && <BulkDialog ids={selected} onClose={() => { setBulk(false); setSelected([]); }} />}
+      <ConfirmDialog open={!!toDelete} danger title="Excluir produto" confirmLabel="Excluir" loading={del.isPending} onClose={() => setToDelete(null)} onConfirm={() => del.mutate(toDelete.id)}
+        message={<>Excluir <b>{toDelete?.description}</b>? Produtos com movimentações não podem ser excluídos — nesse caso, desative-os.</>} />
+    </div>
+  );
+}
+
+export default function ProductsPage() {
+  return <Suspense><ProductsInner /></Suspense>;
+}
