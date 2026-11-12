@@ -1,7 +1,7 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  BarChart3, Bell, Inbox, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt,
+  BarChart3, Bell, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt,
   Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
@@ -14,7 +14,7 @@ import { Logo } from './logo';
 import { useMe, usePerm } from './providers';
 import { Modal, Spinner } from './ui';
 
-type NavItem = { href: string; label: string; icon: any; perm?: string };
+type NavItem = { href: string; label: string; icon: any; perm?: string; platformAdmin?: boolean };
 const NAV: { group: string; items: NavItem[] }[] = [
   { group: 'Visão geral', items: [{ href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, perm: 'dashboard.view' }] },
   {
@@ -45,10 +45,13 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: '/configuracoes', label: 'Configurações', icon: Settings },
     ],
   },
+  // Sempre a última opção; só aparece para administradores da plataforma (a API também exige).
+  { group: 'Plataforma', items: [{ href: '/plataforma', label: 'Painel da plataforma', icon: ShieldCheck, platformAdmin: true }] },
 ];
 
 function Sidebar({ collapsed, onToggle, mobileOpen, onClose }: { collapsed: boolean; onToggle: () => void; mobileOpen: boolean; onClose: () => void }) {
   const can = usePerm();
+  const { data: me } = useMe();
   const path = usePathname();
   const orders = useQuery({ queryKey: ['orders-summary'], queryFn: () => api('/orders/summary'), enabled: can('orders.view'), refetchInterval: 15_000 });
   const newOrders = orders.data?.counts?.NEW ?? 0;
@@ -68,7 +71,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onClose }: { collapsed: bool
         </div>
         <nav className="flex-1 overflow-y-auto p-2">
           {NAV.map((g) => {
-            const items = g.items.filter((i) => !i.perm || can(i.perm));
+            const items = g.items.filter((i) => (i.platformAdmin ? !!me?.user.isPlatformAdmin : !i.perm || can(i.perm)));
             if (!items.length) return null;
             return (
               <div key={g.group} className="mb-3">
