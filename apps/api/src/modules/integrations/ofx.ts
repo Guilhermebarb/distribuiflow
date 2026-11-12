@@ -33,7 +33,7 @@ function decodeEntities(s: string) {
 }
 
 /** Converte data OFX (AAAAMMDD[HHMMSS[.XXX]][[-3:BRT]]) em Date. Sem fuso, assume -03:00 (Brasília). */
-export function parseOfxDate(v: string | null): Date | null {
+export function parseOfxDate(v: string | null, opts: { endOfDay?: boolean } = {}): Date | null {
   if (!v) return null;
   const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:(\d{2})(\d{2})(\d{2})?)?(?:\.\d+)?(?:\[([+-]?\d+(?:\.\d+)?)(?::[^\]]*)?\])?/);
   if (!m) return null;
@@ -43,8 +43,9 @@ export function parseOfxDate(v: string | null): Date | null {
   const sign = offsetHours < 0 ? '-' : '+';
   const abs = Math.abs(offsetHours);
   const off = `${sign}${String(Math.floor(abs)).padStart(2, '0')}:${String(Math.round((abs % 1) * 60)).padStart(2, '0')}`;
-  // Sem horário: meio-dia evita que o dia "mude" na conversão de fuso.
-  const time = hasTime ? `${hh}:${mi}:${ss ?? '00'}` : '12:00:00';
+  // Sem horário: meio-dia evita que o dia "mude" na conversão de fuso. Para saldo/fim de período,
+  // "do dia X" significa o fim do dia X (senão movimentos da tarde ficam fora da conferência).
+  const time = hasTime ? `${hh}:${mi}:${ss ?? '00'}` : opts.endOfDay ? '23:59:59' : '12:00:00';
   const date = new Date(`${y}-${mo}-${d}T${time}${off}`);
   return Number.isNaN(date.getTime()) ? null : date;
 }
@@ -88,9 +89,9 @@ export function parseOfx(content: string): OfxStatement {
     accountId: tag(stmt, 'ACCTID'),
     currency: tag(stmt, 'CURDEF'),
     periodStart: parseOfxDate(tag(tranList, 'DTSTART')),
-    periodEnd: parseOfxDate(tag(tranList, 'DTEND')),
+    periodEnd: parseOfxDate(tag(tranList, 'DTEND'), { endOfDay: true }),
     ledgerBalance: parseAmount(tag(ledger, 'BALAMT')),
-    ledgerBalanceAt: parseOfxDate(tag(ledger, 'DTASOF')),
+    ledgerBalanceAt: parseOfxDate(tag(ledger, 'DTASOF'), { endOfDay: true }),
     transactions,
   };
 }

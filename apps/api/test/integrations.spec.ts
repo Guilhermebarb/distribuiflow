@@ -49,6 +49,8 @@ describe('Integrações', () => {
       const s = parseOfx(xml);
       expect(s.transactions[0]).toMatchObject({ fitId: 'X9', amount: '-10.00', description: 'Boleto & cia' });
       expect(parseOfxDate('20261103')!.toISOString()).toBe('2026-11-03T15:00:00.000Z');
+      // Saldo "do dia" sem hora vale no fim do dia (Brasília), não ao meio-dia
+      expect(parseOfxDate('20261103', { endOfDay: true })!.toISOString()).toBe('2026-11-04T02:59:59.000Z');
     });
 
     it('rejeita arquivo que não é OFX', () => {
