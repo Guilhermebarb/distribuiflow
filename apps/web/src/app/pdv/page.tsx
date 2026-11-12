@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banknote, CreditCard, Minus, Plus, Printer, QrCode, ScanBarcode, Trash2, User, X } from 'lucide-react';
+import { Banknote, Camera, CreditCard, Minus, Plus, Printer, QrCode, ScanBarcode, Trash2, User, X } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Logo } from '@/components/logo';
@@ -8,6 +8,7 @@ import { OpenCash } from '@/components/open-cash';
 import { useMe, usePerm } from '@/components/providers';
 import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Modal, Select, Spinner, StatusBadge, useToast } from '@/components/ui';
 import { api, newKey } from '@/lib/api';
+import { CameraScanner } from '@/components/camera-scanner';
 import { brl, cn, date, METHOD_LABELS, num, parseDecimal } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
 
@@ -196,6 +197,8 @@ function PdvTerminal() {
   const [error, setError] = useState<unknown>();
   const [done, setDone] = useState<{ sale: any; receipt: string } | null>(null);
   const [idemKey, setIdemKey] = useState(newKey);
+  const [camera, setCamera] = useState(false);
+  const [cartCount, setCartCount] = useState(0);
 
   const dcode = useDebounced(code, 250);
   useEffect(() => {
@@ -229,6 +232,17 @@ function PdvTerminal() {
     setCode(''); setSuggestions([]); setPayments([]);
     searchRef.current?.focus();
   }, []);
+
+  /** Leitura pela câmera: mesma busca do leitor USB (código de barras, depois SKU); aceita "3*código". */
+  const onCameraCode = useCallback(async (raw: string) => {
+    const m = raw.match(/^(\d+(?:[.,]\d+)?)\*(.+)$/);
+    const qty = m ? Number(parseDecimal(m[1])) : 1;
+    const lookupCode = m ? m[2] : raw;
+    const r = await api('/products/lookup', { query: { code: lookupCode } }).catch(() => { throw new Error(`Produto não encontrado: ${lookupCode}`); });
+    for (let i = 0; i < qty; i++) addProduct(r.product, r.unitCode);
+    setCartCount((n) => n + qty);
+    return `+${qty} ${r.unitCode} · ${r.product.description}`;
+  }, [addProduct]);
 
   async function onScan(e: React.FormEvent) {
     e.preventDefault();
@@ -314,6 +328,7 @@ function PdvTerminal() {
           <form onSubmit={onScan} className="relative flex gap-2">
             <ScanBarcode className="absolute left-3 top-3 h-5 w-5 text-muted" />
             <Input ref={searchRef} autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder={`(${keys.search}) Código de barras, SKU ou nome — use 3*código para quantidade`} className="h-11 pl-10 text-base" />
+            <Button type="button" variant="secondary" className="h-11" onClick={() => { setCartCount(0); setCamera(true); }} title="Ler código de barras ou QR code com a câmera" aria-label="Ler com a câmera"><Camera className="h-5 w-5" /></Button>
             <Button type="submit" className="h-11">Adicionar</Button>
             {!!suggestions.length && (
               <div className="absolute top-12 z-20 w-full rounded-lg border border-base bg-surface shadow-lg">
@@ -393,6 +408,7 @@ function PdvTerminal() {
       </Modal>
       <PaymentsDialog open={dialog === 'payments'} onClose={() => setDialog(null)} total={total} payments={payments} setPayments={setPayments} customer={customer} onAccount={onAccount} setOnAccount={setOnAccount} />
       <HistoryDialog open={dialog === 'history'} onClose={() => setDialog(null)} />
+      <CameraScanner open={camera} onClose={() => { setCamera(false); searchRef.current?.focus(); }} onCode={onCameraCode} lastResult={cartCount ? `${cartCount} item(ns) lido(s) nesta leitura` : undefined} />
       <Modal open={!!done} onClose={() => setDone(null)} title={`Venda #${done?.sale.number} concluída`} footer={<><Button variant="secondary" onClick={() => done && printReceipt(done.receipt)}><Printer className="h-4 w-4" /> Imprimir comprovante</Button><Button onClick={() => setDone(null)}>Nova venda (ESC)</Button></>}>
         <p className="mb-2 text-sm">Total {brl(done?.sale.total)} · <StatusBadge status={done?.sale.paymentStatus} /></p>
         {done?.sale.payments?.find((p: any) => Number(p.changeGiven) > 0) && <p className="mb-2 text-2xl font-bold text-success">Troco: {brl(done.sale.payments.find((p: any) => Number(p.changeGiven) > 0).changeGiven)}</p>}
