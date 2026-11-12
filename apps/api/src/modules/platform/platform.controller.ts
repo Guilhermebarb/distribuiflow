@@ -190,6 +190,12 @@ export class PlatformController {
     return this.focusCompanies.savePlatformToken(ctx, body.token);
   }
 
+  @Post('settings/focus/simulate')
+  @HttpCode(200)
+  simulateFocus(@Ctx() ctx: RequestContext) {
+    return this.focusCompanies.simulatePlatform(ctx);
+  }
+
   @Delete('settings/focus')
   removeFocus(@Ctx() ctx: RequestContext) {
     return this.focusCompanies.removePlatformToken(ctx);

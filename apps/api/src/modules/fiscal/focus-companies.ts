@@ -47,6 +47,19 @@ export interface CompanyInput {
 
 const digits = (v?: string | null) => (v ?? '').replace(/\D/g, '');
 
+/** CNPJ com dígitos verificadores válidos e base aleatória — usado só na simulação (não é de ninguém conhecido). */
+export function fictitiousCnpj() {
+  const n = [9, 9, ...Array.from({ length: 6 }, () => Math.floor(Math.random() * 10)), 0, 0, 0, 1];
+  const dv = (len: number) => {
+    const w = len === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const r = w.reduce((a, wi, i) => a + n[i] * wi, 0) % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  n.push(dv(12));
+  n.push(dv(13));
+  return n.join('');
+}
+
 /** Monta o corpo da API de Empresas a partir do cadastro da empresa + o que a distribuidora informou. */
 export function buildCompanyBody(company: any, input: CompanyInput, creating: boolean) {
   const problems: string[] = [];
@@ -94,11 +107,7 @@ export function buildCompanyBody(company: any, input: CompanyInput, creating: bo
 /** Erros da API de Empresas em português claro (sem ecoar o certificado nem a senha). */
 function companyError(status: number, data: any): never {
   if (status === 422 || status === 400) {
-    const label: Record<string, string> = { arquivo_certificado_base64: 'Certificado', senha_certificado: 'Certificado', cnpj: 'CNPJ', inscricao_estadual: 'Inscrição estadual', cep: 'CEP', municipio: 'Município' };
-    const msgs = (data?.erros ?? []).map((e: any) => {
-      const m = String(e.mensagem ?? '').replace(/^Arquivo certificado base64\s*/i, '').trim();
-      return m && label[e.campo] ? `${label[e.campo]}: ${m}` : m;
-    }).filter(Boolean);
+    const msgs = (data?.erros ?? []).map((e: any) => String(e.mensagem ?? '').replace(/^Arquivo certificado base64\s*/i, 'Certificado: ')).filter(Boolean);
     throw new BusinessError('FOCUS_COMPANY_INVALID', `A Focus NFe recusou o cadastro: ${msgs.join('; ') || data?.mensagem || 'dados inválidos'}.`);
   }
   if (status === 404) throw new BusinessError('FOCUS_COMPANY_NOT_FOUND', 'A empresa não foi encontrada na conta Focus da plataforma.');
@@ -142,6 +151,60 @@ export class FocusCompaniesService {
     const token = await this.platformToken();
     if (!token) throw new BusinessError('FOCUS_PLATFORM_NOT_CONFIGURED', 'O cadastro automático na Focus ainda não está disponível. Fale com o suporte ou conecte o token da sua própria conta Focus.');
     return new FocusClient('PRODUCTION', token);
+  }
+
+  /**
+   * Envia o cadastro em modo SIMULAÇÃO (`dry_run=1`): a Focus valida sem gravar.
+   * Por segurança, confere depois se a empresa foi gravada mesmo assim e avisa.
+   */
+  private async dryRun(client: FocusClient, method: 'POST' | 'PUT', path: string, body: Record<string, unknown>) {
+    let res: { status: number; data: any };
+    try {
+      res = await client.request(method, `${path}?dry_run=1`, body);
+    } catch (e) {
+      if (e instanceof BusinessError && e.code === 'FOCUS_UNAUTHORIZED') {
+        return { ok: false, status: 401, reached: true, messages: ['A Focus recusou o token de revenda da plataforma.'], persisted: null };
+      }
+      if (e instanceof BusinessError) throw e;
+      return { ok: false, status: 0, reached: false, messages: ['Sem resposta da Focus NFe (rede ou serviço indisponível).'], persisted: null };
+    }
+    const d = res.data ?? {};
+    const messages: string[] = (d.erros ?? []).map((x: any) => [x.campo, String(x.mensagem ?? '').replace(/^Arquivo certificado base64\s*/i, 'Certificado: ')].filter(Boolean).join(' — '));
+    if (!messages.length && d.mensagem) messages.push(String(d.mensagem));
+    let persisted: { id: unknown } | null = null;
+    if (method === 'POST' && res.status < 300 && d.id) {
+      const got = await client.request('GET', `/empresas/${d.id}`).catch(() => null);
+      if (got && got.status < 300) persisted = { id: d.id };
+    }
+    return {
+      ok: res.status < 300, status: res.status, reached: true, messages, persisted,
+      summary: res.status < 300 ? { nome: d.nome ?? null, cnpj: d.cnpj ?? null, municipio: d.municipio ?? null, uf: d.uf ?? null, certificadoValidoAte: d.certificado_valido_ate ?? null, certificadoCnpj: d.certificado_cnpj ?? null } : null,
+    };
+  }
+
+  /** Painel da plataforma: simulação com uma empresa fictícia, para provar token, endereço e formato. */
+  async simulatePlatform(ctx: Pick<RequestContext, 'tenantId' | 'userId' | 'ip'>) {
+    const client = await this.client();
+    const body = {
+      nome: 'EMPRESA FICTICIA SIMULACAO DISTRIBUIFLOW LTDA', nome_fantasia: 'Simulação DistribuiFlow', cnpj: fictitiousCnpj(),
+      inscricao_estadual: 1234567890, regime_tributario: 1, logradouro: 'Rua de Teste', numero: '1', bairro: 'Centro',
+      municipio: 'Belo Horizonte', uf: 'MG', cep: 30110000, habilita_nfe: true, habilita_nfce: true, enviar_email_destinatario: false,
+    };
+    const r = await this.dryRun(client, 'POST', '/empresas', body);
+    await this.audit.log(ctx, 'platform.focus_simulation', 'platform_setting', FOCUS_PLATFORM_KEY, { status: r.status, persisted: !!r.persisted });
+    return r;
+  }
+
+  /** Distribuidora: valida o cadastro real (dados + certificado) sem gravar na Focus nem aqui. */
+  async simulate(ctx: RequestContext, input: CompanyInput) {
+    const company = await this.prisma.company.findUnique({ where: { tenantId: ctx.tenantId } });
+    const existing = await this.prisma.tenantIntegration.findUnique({ where: { tenantId_provider: { tenantId: ctx.tenantId, provider: FOCUS } } });
+    const prev = (existing?.config ?? null) as ManagedConfig | null;
+    const companyId = prev?.managed ? prev.companyId : null;
+    const body = buildCompanyBody(company, input, false);
+    const r = await this.dryRun(await this.client(), companyId ? 'PUT' : 'POST', companyId ? `/empresas/${companyId}` : '/empresas', body);
+    await this.audit.log(ctx, 'fiscal.focus_simulation', 'tenant_integration', FOCUS, { status: r.status, certificateSent: !!input.certificateBase64, persisted: !!r.persisted });
+    return r;
   }
 
   /** Cria (ou atualiza) a empresa na Focus e conecta a emissão da distribuidora com o token devolvido. */

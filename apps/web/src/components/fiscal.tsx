@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { date } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { SimulationResult } from './integrations';
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Field, Input, Select, Spinner } from './ui';
 
 const STATUS: Record<string, [string, 'green' | 'yellow' | 'red' | 'gray']> = {
@@ -166,6 +167,12 @@ function FocusAutoCard({ data, onDone }: { data: any; onDone: () => void }) {
     onSuccess: (r: any) => { setFile(null); setForm((x) => ({ ...x, certificatePassword: '' })); setOpen(false); onDone(); },
     success: 'Empresa cadastrada na Focus NFe',
   });
+  const [sim, setSim] = useState<any>(null);
+  const simulate = useAction(async () => {
+    const certificateBase64 = file ? await readBase64(file) : undefined;
+    const clean = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== ''));
+    return api('/fiscal/focus/company/simulate', { body: { ...clean, regimeTributario: Number(form.regimeTributario), certificateBase64, ...(file ? {} : { certificatePassword: undefined }) } });
+  }, { onSuccess: (r: any) => setSim(r) });
   const switchEnv = useAction((environment: string) => api('/fiscal/focus/environment', { method: 'PATCH', body: { environment } }), { success: 'Ambiente alterado', onSuccess: onDone });
   const validUntil = f.certificadoValidoAte ? new Date(f.certificadoValidoAte) : null;
   const expiring = validUntil && validUntil.getTime() - Date.now() < 30 * 86400_000;
@@ -220,7 +227,12 @@ function FocusAutoCard({ data, onDone }: { data: any; onDone: () => void }) {
             <Field label="Emitir em"><Select value={form.environment} onChange={set('environment')}><option value="SANDBOX">Homologação (testes)</option><option value="PRODUCTION">Produção (notas reais)</option></Select></Field>
           </div>
           <p className="text-xs text-muted">O certificado e a senha vão direto para a Focus NFe pela conexão segura e não ficam gravados no DistribuiFlow. Comece em homologação e só passe para produção depois de testar com o contador.</p>
-          <Button loading={send.isPending} disabled={!f.managed && (!file || !form.certificatePassword)} onClick={() => send.mutate(undefined)}>{f.managed ? 'Atualizar cadastro' : 'Cadastrar empresa e conectar'}</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" loading={simulate.isPending} disabled={!!file && !form.certificatePassword} onClick={() => { setSim(null); simulate.mutate(undefined); }}>Simular (não grava nada)</Button>
+            <Button loading={send.isPending} disabled={!f.managed && (!file || !form.certificatePassword)} onClick={() => send.mutate(undefined)}>{f.managed ? 'Atualizar cadastro' : 'Cadastrar empresa e conectar'}</Button>
+          </div>
+          <ErrorBox error={simulate.error} />
+          {sim && <SimulationResult r={sim} />}
           <ErrorBox error={send.error} />
         </div>
       )}

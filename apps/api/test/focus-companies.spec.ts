@@ -15,6 +15,7 @@ function fakeFocus() {
   const empresas = new Map<number, any>();
   let next = 100;
   let tokensOnCreate = true;
+  let ignoreDryRun = false;
   FocusClient.fetchImpl = (async (url: any, init: any) => {
     const u = new URL(String(url));
     const token = Buffer.from(String(init.headers.Authorization).replace('Basic ', ''), 'base64').toString().replace(/:$/, '');
@@ -26,6 +27,12 @@ function fakeFocus() {
       if (token !== REVENDA) return new Response('HTTP Basic: Access denied', { status: 401 });
       const id = Number(u.pathname.split('/')[3]);
       if (init.method === 'GET' && !id) return json(200, [...empresas.values()]);
+      if (init.method === 'POST' && u.searchParams.get('dry_run') === '1') {
+        if (!body.cnpj || body.cnpj.length !== 14) return json(422, { codigo: 'erro_validacao', erros: [{ codigo: 'erro_validacao', campo: 'cnpj', mensagem: 'CNPJ inválido' }] });
+        if (body.arquivo_certificado_base64 && body.senha_certificado !== SENHA) return json(422, { codigo: 'erro_validacao', erros: [{ codigo: 'erro_validacao', campo: 'arquivo_certificado_base64', mensagem: 'Arquivo certificado base64 Certificado não pertence ao CNPJ informado' }] });
+        if (ignoreDryRun) { const e = { id: next++, ...body }; empresas.set(e.id, e); return json(200, e); }
+        return json(200, { id: 9999, ...body, arquivo_certificado_base64: undefined, senha_certificado: undefined });
+      }
       if (init.method === 'POST') {
         if (body.senha_certificado !== SENHA) return json(422, { codigo: 'erro_validacao', mensagem: 'Erro de validação', erros: [{ codigo: 'erro_validacao', campo: 'arquivo_certificado_base64', mensagem: 'Arquivo certificado base64 Houve um erro ao instalar o certificado, verifique se a senha está correto' }] });
         const e = { id: next++, ...body, arquivo_certificado_base64: undefined, senha_certificado: undefined, certificado_valido_ate: '2027-10-01T10:00:00-03:00', certificado_cnpj: body.cnpj, token_homologacao: `th-${next}`, token_producao: `tp-${next}` };
@@ -44,7 +51,7 @@ function fakeFocus() {
     }
     return json(404, {});
   }) as any;
-  return { calls, empresas, setTokensOnCreate: (v: boolean) => { tokensOnCreate = v; } };
+  return { calls, empresas, setTokensOnCreate: (v: boolean) => { tokensOnCreate = v; }, setIgnoreDryRun: (v: boolean) => { ignoreDryRun = v; } };
 }
 
 describe('Focus NFe — cadastro automático da empresa', () => {
@@ -129,6 +136,31 @@ describe('Focus NFe — cadastro automático da empresa', () => {
     expect((await r.api.patch('/fiscal/focus/environment', { environment: 'PRODUCTION' })).body.focus.environment).toBe('PRODUCTION');
     expect((await r.api.delete('/fiscal/focus')).body.focus).toMatchObject({ managed: true, connected: false });
     expect((await r.api.patch('/fiscal/focus/environment', { environment: 'SANDBOX' })).body.focus).toMatchObject({ connected: true, environment: 'SANDBOX' });
+  });
+
+  it('simulação (dry_run): não grava nada, mostra o que a Focus apontou e avisa se a Focus gravou mesmo assim', async () => {
+    const prisma = app.get(PrismaService);
+    const before = fake.empresas.size;
+    const p = await admin.post('/platform/settings/focus/simulate');
+    expect(p.body).toMatchObject({ ok: true, reached: true, status: 200, persisted: null });
+    expect(p.body.summary.cnpj).toMatch(/^\d{14}$/);
+    expect(fake.calls.some((c) => c.method === 'POST' && c.path === '/v2/empresas' && c.body.cnpj === p.body.summary.cnpj)).toBe(true);
+    expect(fake.empresas.size).toBe(before);
+
+    const r = await company();
+    const sim = await r.api.post('/fiscal/focus/company/simulate', input({ certificatePassword: 'errada' }));
+    expect(sim.body).toMatchObject({ ok: false, reached: true, status: 422 });
+    expect(sim.body.messages[0]).toContain('Certificado: Certificado não pertence ao CNPJ');
+    expect(await prisma.tenantIntegration.count({ where: { tenantId: r.tenantId } })).toBe(0);
+    const ok = await r.api.post('/fiscal/focus/company/simulate', input());
+    expect(ok.body.ok).toBe(true);
+    expect(JSON.stringify(ok.body) + JSON.stringify((await r.api.get('/reports/audit')).body)).not.toContain(SENHA);
+    expect(await prisma.tenantIntegration.count({ where: { tenantId: r.tenantId } })).toBe(0);
+
+    fake.setIgnoreDryRun(true);
+    const leaked = await admin.post('/platform/settings/focus/simulate');
+    fake.setIgnoreDryRun(false);
+    expect(leaked.body.persisted).toEqual({ id: expect.any(Number) });
   });
 
   it('busca os tokens quando o cadastro não os devolve; exige dados completos da empresa', async () => {

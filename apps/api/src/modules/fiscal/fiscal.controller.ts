@@ -158,6 +158,15 @@ export class FiscalController {
     return { ...r, settings: await this.settings(ctx) };
   }
 
+  /** Simulação: a Focus valida o cadastro (dados e certificado) sem gravar nada. */
+  @Post('focus/company/simulate')
+  @Perms('fiscal.manage')
+  @HttpCode(200)
+  @ZBody(companySchema)
+  simulateCompany(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof companySchema>) {
+    return this.companies.simulate(ctx, body as any);
+  }
+
   @Patch('focus/environment')
   @Perms('fiscal.manage')
   @ZBody(envSchema)

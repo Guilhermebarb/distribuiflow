@@ -129,6 +129,8 @@ export function FocusPlatformCard() {
   const [token, setToken] = useState('');
   const save = useAction(() => api('/platform/settings/focus', { method: 'PUT', body: { token } }), { success: 'Token da Focus salvo', onSuccess: () => { setToken(''); refetch(); } });
   const remove = useAction(() => api('/platform/settings/focus', { method: 'DELETE' }), { success: 'Token removido', onSuccess: () => refetch() });
+  const [sim, setSim] = useState<any>(null);
+  const simulate = useAction(() => api('/platform/settings/focus/simulate', { body: {} }), { onSuccess: (r: any) => setSim(r) });
   if (!data) return null;
   return (
     <Card title="Focus NFe — conta da plataforma" actions={data.configured ? <Badge tone="green">Cadastro automático ativo</Badge> : <Badge tone="yellow">Não configurado</Badge>}>
@@ -142,7 +144,31 @@ export function FocusPlatformCard() {
         {data.configured && <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate(undefined)}>Remover</Button>}
       </div>
       <ErrorBox error={save.error} />
+      {data.configured && (
+        <div className="mt-4 border-t border-base pt-3">
+          <p className="mb-2 text-sm text-muted">Simulação: envia à Focus o cadastro de uma empresa <b>fictícia</b>, sem certificado, no modo de teste da Focus (<code>dry_run</code>), que valida sem gravar. Serve para conferir token, endereço e formato dos dados.</p>
+          <Button variant="secondary" loading={simulate.isPending} onClick={() => { setSim(null); simulate.mutate(undefined); }}>Testar com a Focus (simulação)</Button>
+          <ErrorBox error={simulate.error} />
+          {sim && <SimulationResult r={sim} />}
+        </div>
+      )}
       {data.updatedAt && <p className="mt-2 text-xs text-muted">Atualizado em {date(data.updatedAt, true)}. O token fica cifrado e não é exibido.</p>}
     </Card>
+  );
+}
+
+/** Resultado de uma simulação de cadastro na Focus (dry_run). */
+export function SimulationResult({ r }: { r: any }) {
+  const tone = !r.reached ? 'border-danger/40 bg-danger/5' : r.ok ? 'border-success/40 bg-success/5' : 'border-warning/40 bg-warning/5';
+  return (
+    <div className={`mt-3 space-y-1 rounded-lg border p-3 text-sm ${tone}`}>
+      <p className="font-medium">
+        {!r.reached ? 'Não foi possível falar com a Focus.' : r.status === 401 ? 'A Focus recusou o token.' : r.ok ? 'A Focus aceitou os dados (simulação, nada foi gravado).' : `A Focus respondeu e apontou problemas (HTTP ${r.status}).`}
+      </p>
+      {r.reached && r.status !== 401 && <p className="text-xs text-muted">Comunicação OK: token aceito e endereço da API correto.</p>}
+      {r.messages?.length > 0 && <ul className="list-disc pl-5">{r.messages.map((m: string, i: number) => <li key={i}>{m}</li>)}</ul>}
+      {r.summary && <p className="text-xs text-muted">{[r.summary.nome, r.summary.cnpj, r.summary.municipio && `${r.summary.municipio}/${r.summary.uf}`, r.summary.certificadoValidoAte && `certificado até ${date(r.summary.certificadoValidoAte)}`].filter(Boolean).join(' · ')}</p>}
+      {r.persisted && <p className="font-medium text-danger">Atenção: a Focus gravou a empresa de teste (código {String(r.persisted.id)}). Exclua-a em “Minhas Empresas” no painel da Focus.</p>}
+    </div>
   );
 }
