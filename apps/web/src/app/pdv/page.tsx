@@ -278,7 +278,7 @@ function PdvTerminal() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const map: Record<string, () => void> = {
-        [keys.search]: () => { setDialog(null); searchRef.current?.focus(); },
+        [keys.search]: () => { setDialog(null); searchRef.current?.focus(); searchRef.current?.select(); },
         [keys.customer]: () => setDialog('customer'),
         [keys.discount]: () => setDialog('discount'),
         [keys.payments]: () => cart.length && setDialog('payments'),
