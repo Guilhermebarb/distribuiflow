@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { Ctx, Perms, RequestContext } from '../../common/context';
+import { Ctx, Feature, Perms, RequestContext } from '../../common/context';
 import { ZBody } from '../../common/zod';
 import { ReconciliationService } from './reconciliation.service';
 
@@ -16,6 +16,7 @@ export class ReconciliationController {
   constructor(private readonly rec: ReconciliationService) {}
 
   @Post('import')
+  @Feature('integrations')
   @Perms('finance.manage')
   @ZBody(importSchema)
   import(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof importSchema>) {
@@ -41,6 +42,7 @@ export class ReconciliationController {
   }
 
   @Post('lines/:id/match')
+  @Feature('integrations')
   @HttpCode(200)
   @Perms('finance.manage')
   @ZBody(matchSchema)
@@ -49,6 +51,7 @@ export class ReconciliationController {
   }
 
   @Post('lines/:id/unmatch')
+  @Feature('integrations')
   @HttpCode(200)
   @Perms('finance.manage')
   unmatch(@Ctx() ctx: RequestContext, @Param('id') id: string) {
@@ -56,6 +59,7 @@ export class ReconciliationController {
   }
 
   @Post('lines/:id/ignore')
+  @Feature('integrations')
   @HttpCode(200)
   @Perms('finance.manage')
   @ZBody(ignoreSchema)
@@ -64,6 +68,7 @@ export class ReconciliationController {
   }
 
   @Post('lines/:id/register')
+  @Feature('integrations')
   @HttpCode(200)
   @Perms('finance.manage')
   @ZBody(registerSchema)

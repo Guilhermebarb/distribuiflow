@@ -7,6 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { FinanceService } from '../finance/finance.service';
 import { PixProvider } from './pix.provider';
 import { AsaasService, NormalizedEvent, normalizeAsaasEvent } from './asaas.service';
+import { PlanService } from '../tenancy/plan.service';
 
 export const PIX_PROVIDER = Symbol('PIX_PROVIDER');
 
@@ -29,13 +30,17 @@ export class PaymentsService {
     private readonly audit: AuditService,
     @Inject(PIX_PROVIDER) readonly pix: PixProvider,
     readonly asaas: AsaasService,
+    private readonly plans: PlanService,
   ) {}
 
   /** Usa a conta Asaas da empresa quando conectada; senão, o provedor configurado na plataforma (sandbox). */
   async createPixCharge(ctx: Ctx, amount: string, customerId?: string | null) {
     const value = money(amount);
     if (value.lte(0)) throw new BusinessError('INVALID_AMOUNT', 'Valor deve ser maior que zero');
-    if (await this.asaas.clientFor(ctx.tenantId)) return this.asaas.createPix(ctx, value.toFixed(2), customerId);
+    if (await this.asaas.clientFor(ctx.tenantId)) {
+      await this.plans.assertFeature(ctx.tenantId, 'integrations');
+      return this.asaas.createPix(ctx, value.toFixed(2), customerId);
+    }
     const charge = await this.pix.createCharge(value.toFixed(2), ctx.tenantId);
     const tx = await this.prisma.paymentTransaction.create({
       data: {

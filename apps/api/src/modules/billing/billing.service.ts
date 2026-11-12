@@ -121,6 +121,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const sub = await this.prisma.subscription.findUnique({ where: { tenantId }, include: { plan: true, tenant: { include: { company: true } } } });
     if (!sub) throw new NotFound('Assinatura');
     if (sub.tenant.isDemo || sub.billingExempt) throw new BusinessError('BILLING_EXEMPT', 'Esta empresa não é cobrada.');
+    if (!sub.plan) throw new BusinessError('NO_PLAN', 'Escolha um plano antes de ativar a assinatura.');
+    const plan = sub.plan;
     if (sub.providerSubscriptionId) { await this.syncInvoices(tenantId); return this.summary(tenantId); }
     const client = await this.requireClient();
     const c = sub.tenant.company;
@@ -137,10 +139,10 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const trialEnd = sub.currentPeriodEnd.toISOString().slice(0, 10);
     const created = await client.request<{ id: string }>('POST', '/subscriptions', {
       customer, billingType: 'UNDEFINED', value: Number(sub.priceMonthly), nextDueDate: trialEnd > today ? trialEnd : today,
-      cycle: 'MONTHLY', description: `DistribuiFlow — Plano ${sub.plan.name}`.slice(0, 500), externalReference: tenantId,
+      cycle: 'MONTHLY', description: `DistribuiFlow — Plano ${plan.name}`.slice(0, 500), externalReference: tenantId,
     });
     await this.prisma.subscription.update({ where: { id: sub.id }, data: { providerCustomerId: customer, providerSubscriptionId: created.id } });
-    await this.audit.log({ tenantId, userId: actor.userId ?? null, ip: actor.ip } as any, 'billing.subscription_created', 'subscription', sub.id, { plan: sub.plan.code, value: sub.priceMonthly.toString() });
+    await this.audit.log({ tenantId, userId: actor.userId ?? null, ip: actor.ip } as any, 'billing.subscription_created', 'subscription', sub.id, { plan: plan.code, value: sub.priceMonthly.toString() });
     await this.syncInvoices(tenantId);
     return this.summary(tenantId);
   }
@@ -177,7 +179,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   async onPlanChanged(tenantId: string) {
     const sub = await this.prisma.subscription.findUnique({ where: { tenantId }, include: { plan: true } });
     const client = await this.client();
-    if (!sub?.providerSubscriptionId || !client) return;
+    if (!sub?.providerSubscriptionId || !client || !sub.plan) return;
     await client.request('PUT', `/subscriptions/${sub.providerSubscriptionId}`, {
       value: Number(sub.priceMonthly), description: `DistribuiFlow — Plano ${sub.plan.name}`.slice(0, 500), updatePendingPayments: true,
     });
@@ -293,7 +295,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const result = { subscriptionsCreated: 0, missingDocument: 0, reminders: 0, suspended: 0, errors: 0 };
     const configured = !!(await this.settings());
     if (!configured) return { ...result, configured: false };
-    const billable = { billingExempt: false, tenant: { isDemo: false, status: { not: 'CANCELLED' as const } } };
+    const billable = { billingExempt: false, planId: { not: null }, tenant: { isDemo: false, status: { not: 'CANCELLED' as const } } };
 
     const trials = await this.prisma.subscription.findMany({ where: { ...billable, status: 'TRIALING', providerSubscriptionId: null, currentPeriodEnd: { lte: now } } });
     for (const t of trials) {
@@ -378,11 +380,42 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     if (plan.maxUsers != null && users > plan.maxUsers) {
       throw new BusinessError('PLAN_DOWNGRADE', `O plano ${plan.name} permite ${plan.maxUsers} usuário(s) e a empresa tem ${users} ativo(s). Desative usuários em Usuários antes de trocar.`);
     }
-    const from = await this.prisma.plan.findUniqueOrThrow({ where: { id: sub.planId } });
-    await this.prisma.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, priceMonthly: plan.priceMonthly } });
-    await this.audit.log(actor as any, 'billing.plan_change', 'subscription', sub.id, { from: from.code, to: plan.code, value: plan.priceMonthly.toString() });
-    try { await this.onPlanChanged(tenantId); } catch (e: any) { this.log.warn(`Plano trocado, mas o Asaas não atualizou: ${e?.message}`); }
+    const from = sub.planId ? await this.prisma.plan.findUnique({ where: { id: sub.planId } }) : null;
+    // Saindo de "sem plano": se a avaliação já acabou, a assinatura começa agora.
+    const trialOver = sub.currentPeriodEnd <= new Date();
+    await this.prisma.subscription.update({
+      where: { id: sub.id },
+      data: { planId: plan.id, priceMonthly: plan.priceMonthly, // prazo de 10 dias conta a partir da escolha, não do fim antigo da avaliação
+        ...(!from && trialOver && !sub.providerSubscriptionId ? { status: 'TRIALING', currentPeriodEnd: new Date() } : {}) },
+    });
+    await this.audit.log(actor as any, 'billing.plan_change', 'subscription', sub.id, { from: from?.code ?? 'none', to: plan.code, value: plan.priceMonthly.toString() });
+    if (from) {
+      try { await this.onPlanChanged(tenantId); } catch (e: any) { this.log.warn(`Plano trocado, mas o Asaas não atualizou: ${e?.message}`); }
+    } else if (trialOver && !sub.billingExempt && (await this.settings())) {
+      // Cria a assinatura na hora; sem CNPJ/CPF, a rotina trata como avaliação vencida (aviso e prazo).
+      await this.startSubscription(tenantId, actor).catch((e) => { if (e?.code !== 'BILLING_DOCUMENT') this.log.warn(`Assinatura não criada: ${e?.message}`); });
+    }
     return this.summary(tenantId);
+  }
+
+  /** Painel da plataforma: deixa a empresa sem plano (só consulta) e encerra a cobrança no Asaas. */
+  async removePlan(actor: Actor & { tenantId: string }, reason: string) {
+    const tenantId = actor.tenantId;
+    const sub = await this.prisma.subscription.findUnique({ where: { tenantId } });
+    if (!sub) throw new NotFound('Assinatura');
+    const client = await this.client();
+    if (sub.providerSubscriptionId && client) {
+      await client.request('DELETE', `/subscriptions/${sub.providerSubscriptionId}`).catch((e) => this.log.warn(`Falha ao remover assinatura no Asaas: ${e?.message}`));
+    }
+    await this.prisma.subscriptionInvoice.updateMany({ where: { tenantId, status: { in: ['OPEN', 'OVERDUE'] } }, data: { status: 'CANCELLED' } });
+    await this.prisma.subscription.update({
+      where: { id: sub.id },
+      data: { planId: null, priceMonthly: 0, providerSubscriptionId: null, pastDueSince: null, suspendedForBilling: false, status: sub.status === 'TRIALING' ? 'TRIALING' : 'ACTIVE' },
+    });
+    // A trava de "sem plano" substitui a suspensão por falta de pagamento.
+    if (sub.suspendedForBilling) await this.prisma.tenant.update({ where: { id: tenantId }, data: { status: 'ACTIVE' } });
+    await this.audit.log(actor as any, 'platform.plan_removed', 'subscription', sub.id, { reason });
+    return { ok: true };
   }
 
   // ───────── visão da empresa ─────────
@@ -394,7 +427,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const doc = (sub.tenant.company?.document ?? '').replace(/\D/g, '');
     const pending = invoices.filter((i) => ['OPEN', 'OVERDUE'].includes(i.status)).sort((a, b) => +a.dueDate - +b.dueDate)[0] ?? null;
     return {
-      plan: { code: sub.plan.code, name: sub.plan.name }, priceMonthly: sub.priceMonthly.toString(), status: sub.status,
+      plan: sub.plan ? { code: sub.plan.code, name: sub.plan.name } : null, noPlan: !sub.plan, priceMonthly: sub.priceMonthly.toString(), status: sub.status,
       trialEndsAt: sub.status === 'TRIALING' ? sub.currentPeriodEnd : null,
       currentPeriodEnd: sub.currentPeriodEnd, pastDueSince: sub.pastDueSince,
       suspendAt: sub.pastDueSince && !sub.suspendedForBilling ? new Date(sub.pastDueSince.getTime() + SUSPEND_AFTER_DAYS * DAY) : null,

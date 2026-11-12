@@ -59,6 +59,8 @@ Botões abrem `https://wa.me/55<telefone>?text=<mensagem>` no WhatsApp do operad
 - **Atraso:** no 1º dia, e-mail com o link de pagamento (uma vez por fatura) e faixa no topo do sistema. A partir do **10º dia**, suspensão automática: somente consulta e exportação, dados preservados; continuam liberados *Assinatura* (pagar/atualizar) e o cadastro da empresa. Ao pagar, reativa sozinha e avisa por e-mail.
 - **Troca de plano:** `PUT /v3/subscriptions/{id}` com o novo valor e `updatePendingPayments=true`. **Cancelamento** da empresa: `DELETE /v3/subscriptions/{id}`.
 - **Não são cobradas:** empresas de demonstração e as marcadas como **isentas** no painel (botão "Isentar" na lista de empresas).
+- **Troca de plano pela empresa** em *Configurações › Assinatura* (comparação dos planos; downgrade bloqueado se houver mais usuários ativos que o plano permite). **Sem plano** (painel da plataforma › Plano › "Sem plano"): a empresa fica só em consulta até escolher um plano; a assinatura no Asaas é removida e faturas em aberto são canceladas.
+- **Recursos por plano** (conferidos no servidor): tabelas de preço e permissões por usuário; **integrações** (conectar Asaas e Focus, Pix/boleto pelo Asaas, nota pela Focus, importar e conciliar OFX — consultar o que já existe e receber webhooks nunca é bloqueado); **relatórios avançados** (margem bruta, despesas por categoria, vendas por cliente e por operador, compras por fornecedor, pedidos por canal, inadimplência). "Automações" fica reservado: ainda não há automação no sistema.
 
 ## Pix (sandbox da plataforma)
 - Arquitetura: interface `PixProvider` (`apps/api/src/modules/payments/pix.provider.ts`) com `createCharge`, `verifySignature` e `refund`.

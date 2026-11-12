@@ -226,6 +226,45 @@ describe('Assinaturas — cobrança automática pela plataforma', () => {
     expect(audit).toContain('billing.plan_change');
   });
 
+  it('recursos por plano: integrações e relatórios avançados exigem Pro; liberam na hora após o upgrade', async () => {
+    const r = await registerCompany(undefined, fakeCnpj());
+    expect((await r.api.put('/integrations/asaas', { environment: 'SANDBOX', apiKey: KEY })).body.code).toBe('PLAN_FEATURE');
+    const acc = (await r.api.get('/settings')).body.accounts[0];
+    expect((await r.api.post('/finance/reconciliation/import', { accountId: acc.id, fileName: 'x.ofx', content: 'x'.repeat(30) })).body.code).toBe('PLAN_FEATURE');
+    expect((await r.api.get('/reports/gross-margin')).body.code).toBe('PLAN_FEATURE');
+    expect((await r.api.get('/reports/sales-by-day')).status).toBe(200);
+    const reports = (await r.api.get('/reports')).body;
+    expect(reports.find((x: any) => x.key === 'gross-margin')).toMatchObject({ advanced: true, locked: true });
+    expect(reports.find((x: any) => x.key === 'sales-by-day')).toMatchObject({ locked: false });
+
+    await r.api.post('/billing/plan', { planCode: 'pro' });
+    expect((await r.api.put('/integrations/asaas', { environment: 'SANDBOX', apiKey: KEY })).status).toBe(200);
+    expect((await r.api.get('/reports/gross-margin')).status).toBe(200);
+  });
+
+  it('sem plano: só consulta até a empresa escolher; cobrança no Asaas encerrada; escolher o plano libera', async () => {
+    const r = await registerCompany(undefined, fakeCnpj());
+    await r.api.post('/billing/subscribe');
+    const sub = await prisma.subscription.findUniqueOrThrow({ where: { tenantId: r.tenantId } });
+    expect((await admin.patch(`/platform/tenants/${r.tenantId}/plan`, { planCode: 'none', reason: 'Cliente vai escolher o plano' })).body.ok).toBe(true);
+    expect(fake.subs.has(sub.providerSubscriptionId!)).toBe(false);
+
+    expect((await r.api.post('/customers', { name: 'Bloqueado' })).body.code).toBe('NO_PLAN');
+    expect((await r.api.get('/customers')).status).toBe(200);
+    const me = (await r.api.get('/auth/me')).body.activeTenant;
+    expect(me.plan).toBeNull();
+    expect(me.billing.noPlan).toBe(true);
+    expect((await r.api.get('/billing')).body).toMatchObject({ plan: null, noPlan: true, nextInvoice: null });
+    expect((await r.api.get('/billing/plans')).body.plans.some((p: any) => p.current)).toBe(false);
+    const metrics = await admin.get('/platform/metrics');
+    expect(metrics.status).toBe(200);
+
+    expect((await r.api.post('/billing/plan', { planCode: 'essencial' })).body.plan.code).toBe('essencial');
+    expect((await r.api.post('/customers', { name: 'Liberado' })).status).toBe(201);
+    const audit = (await r.api.get('/reports/audit')).body.rows.map((x: any) => x.action);
+    expect(audit).toEqual(expect.arrayContaining(['platform.plan_removed', 'billing.plan_change']));
+  });
+
   it('rotina agendada não roda nos testes e trava com lock para uma instância só', () => {
     expect(app.get(BillingService)['timer']).toBeUndefined();
   });

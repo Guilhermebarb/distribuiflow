@@ -78,7 +78,8 @@ model Tenant {
 model Subscription {
   id                 String                @id @default(cuid())
   tenantId           String                @unique
-  planId             String
+  /// Vazio = empresa sem plano: só consulta até escolher um plano
+  planId             String?
   status             SubscriptionStatus    @default(TRIALING)
   priceMonthly       Decimal               @db.Decimal(12, 2)
   currentPeriodStart DateTime
@@ -95,7 +96,7 @@ model Subscription {
   createdAt          DateTime              @default(now())
   updatedAt          DateTime              @updatedAt
   tenant             Tenant                @relation(fields: [tenantId], references: [id])
-  plan               Plan                  @relation(fields: [planId], references: [id])
+  plan               Plan?                 @relation(fields: [planId], references: [id])
   invoices           SubscriptionInvoice[]
 
   @@map("subscriptions")

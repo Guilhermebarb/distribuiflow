@@ -1,0 +1,1 @@
+ALTER TABLE "subscriptions" ALTER COLUMN "planId" DROP NOT NULL;

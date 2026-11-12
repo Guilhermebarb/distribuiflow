@@ -44,7 +44,7 @@ export class PlatformController {
     const active = subs.filter((s) => s.tenant.status === 'ACTIVE' && ['ACTIVE', 'TRIALING', 'PAST_DUE'].includes(s.status));
     const paying = active.filter((s) => s.status === 'ACTIVE');
     const byPlan: Record<string, number> = {};
-    for (const s of active) byPlan[s.plan.name] = (byPlan[s.plan.name] ?? 0) + 1;
+    for (const s of active) { const n = s.plan?.name ?? 'Sem plano'; byPlan[n] = (byPlan[n] ?? 0) + 1; }
     const overdue = await this.prisma.subscriptionInvoice.findMany({ where: { status: 'OPEN', dueDate: { lt: new Date() } } });
     return {
       tenantsTotal: subs.length,
@@ -91,6 +91,11 @@ export class PlatformController {
   @Patch('tenants/:id/plan')
   @ZBody(planChange)
   async plan(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof planChange>) {
+    // "Sem plano": empresa fica só em consulta até ela mesma escolher um plano.
+    if (body.planCode === 'none') {
+      await this.billing.removePlan({ tenantId: id, userId: ctx.userId, ip: ctx.ip }, body.reason);
+      return { ok: true, warning: null };
+    }
     const plan = await this.prisma.plan.findUnique({ where: { code: body.planCode } });
     if (!plan || !plan.active) throw new NotFound('Plano');
     const active = await this.prisma.membership.count({ where: { tenantId: id, active: true } });

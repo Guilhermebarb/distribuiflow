@@ -4,7 +4,7 @@ import { SkipThrottle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { Ctx, Perms, Public, RequestContext } from '../../common/context';
+import { Ctx, Feature, Perms, Public, RequestContext } from '../../common/context';
 import { BusinessError, Forbidden } from '../../common/errors';
 import { ZBody, zPositiveDecimal } from '../../common/zod';
 import { PaymentsService } from './payments.service';
@@ -51,6 +51,7 @@ export class PaymentsController {
   /** Boleto (com Pix) para um título a receber, pela conta Asaas da empresa. */
   @Post('receivables/:id/boleto')
   @Perms('finance.manage')
+  @Feature('integrations')
   boleto(@Ctx() ctx: RequestContext, @Param('id') id: string) {
     return this.payments.asaas.createBoleto(ctx, id);
   }
@@ -96,6 +97,7 @@ export class AsaasIntegrationController {
 
   @Put()
   @Perms('settings.manage')
+  @Feature('integrations')
   @ZBody(asaasConnectSchema)
   connect(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof asaasConnectSchema>) {
     return this.asaas.connect(ctx, body);

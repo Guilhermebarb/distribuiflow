@@ -81,12 +81,12 @@ export default function PlatformPage() {
         {tab === 'empresas' && <Card title="Empresas">
           {tenants.isLoading ? <Spinner /> : <DataTable rows={tenants.data ?? []} columns={[
             { key: 'name', label: 'Empresa', render: (t: any) => <div><p>{t.company?.legalName ?? t.name}{t.isDemo && <span className="ml-1 text-xs text-warning">[DEMO]</span>}</p><p className="text-xs text-muted">{t.company?.document ? maskCpfCnpj(t.company.document) : ''} {t.company?.city ? `· ${t.company.city}/${t.company.state ?? ''}` : ''}</p></div> },
-            { key: 'plan', label: 'Plano', render: (t: any) => t.subscription?.plan.name }, { key: 'price', label: 'Mensalidade', align: 'right', render: (t: any) => brl(t.subscription?.priceMonthly) },
+            { key: 'plan', label: 'Plano', render: (t: any) => t.subscription?.plan?.name ?? <span className="text-warning">Sem plano</span> }, { key: 'price', label: 'Mensalidade', align: 'right', render: (t: any) => brl(t.subscription?.priceMonthly) },
             { key: 'sub', label: 'Assinatura', render: (t: any) => <div className="flex flex-wrap gap-1"><StatusBadge status={t.subscription?.status} />{t.subscription?.billingExempt && <span className="text-xs text-muted">isenta</span>}{t.subscription?.providerSubscriptionId && <span className="text-xs text-muted">Asaas</span>}</div> }, { key: 'status', label: 'Acesso', render: (t: any) => <StatusBadge status={t.status} /> },
             { key: 'users', label: 'Usuários', align: 'right', render: (t: any) => t._count.memberships }, { key: 'createdAt', label: 'Desde', render: (t: any) => date(t.createdAt) },
             { key: 'a', label: '', align: 'right', render: (t: any) => (
               <div className="flex justify-end gap-1">
-                <Button size="sm" variant="ghost" onClick={() => { setPlanFor(t); setPlanCode(t.subscription?.plan.code); }}>Plano</Button>
+                <Button size="sm" variant="ghost" onClick={() => { setPlanFor(t); setPlanCode(t.subscription?.plan?.code ?? 'none'); }}>Plano</Button>
                 {!t.isDemo && <Button size="sm" variant="ghost" onClick={() => exempt.mutate({ id: t.id, exempt: !t.subscription?.billingExempt })}>{t.subscription?.billingExempt ? 'Cobrar' : 'Isentar'}</Button>}
                 {t.status === 'ACTIVE' ? <Button size="sm" variant="ghost" onClick={() => setAction({ tenant: t, status: 'SUSPENDED' })}>Suspender</Button> : <Button size="sm" variant="ghost" onClick={() => setAction({ tenant: t, status: 'ACTIVE' })}>Reativar</Button>}
               </div>
@@ -107,7 +107,7 @@ export default function PlatformPage() {
       <ConfirmDialog open={!!action} requireReason danger={action?.status === 'SUSPENDED'} title={action?.status === 'SUSPENDED' ? 'Suspender empresa' : 'Reativar empresa'} confirmLabel="Confirmar" loading={setStatus.isPending} onClose={() => setAction(null)} onConfirm={(r) => setStatus.mutate(r)}
         message={action?.status === 'SUSPENDED' ? 'A suspensão preserva todos os registros; a empresa mantém acesso de consulta e exportação conforme a política contratual.' : 'O acesso completo será restabelecido.'} />
       <ConfirmDialog open={!!planFor} requireReason title="Alterar plano" confirmLabel="Alterar" loading={changePlan.isPending} onClose={() => setPlanFor(null)} onConfirm={(r) => changePlan.mutate(r)}
-        message={<Field label="Novo plano"><Select value={planCode} onChange={(e) => setPlanCode(e.target.value)}>{plans.data?.filter((p: any) => p.active).map((p: any) => <option key={p.code} value={p.code}>{p.name} — {brl(p.priceMonthly)}</option>)}</Select></Field>} />
+        message={<Field label="Novo plano"><Select value={planCode} onChange={(e) => setPlanCode(e.target.value)}>{plans.data?.filter((p: any) => p.active).map((p: any) => <option key={p.code} value={p.code}>{p.name} — {brl(p.priceMonthly)}</option>)}<option value="none">Sem plano — só consulta até o cliente escolher</option></Select>{planCode === 'none' && <p className="mt-2 text-xs text-muted">A empresa continua acessando para consultar e exportar, mas não lança nada até escolher um plano em Configurações › Assinatura. A cobrança no Asaas é encerrada e faturas em aberto são canceladas.</p>}</Field>} />
       <Modal open={!!editPlan} onClose={() => setEditPlan(null)} title={`Plano ${editPlan?.code}`} footer={<Button loading={savePlan.isPending} onClick={() => savePlan.mutate(undefined)}>Salvar</Button>}>
         {editPlan && <div className="space-y-3">
           <Field label="Nome"><Input value={editPlan.name} onChange={(e) => setEditPlan({ ...editPlan, name: e.target.value })} /></Field>

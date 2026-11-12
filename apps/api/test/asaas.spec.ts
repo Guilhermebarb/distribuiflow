@@ -48,7 +48,7 @@ describe('Asaas por empresa', () => {
   afterAll(async () => { AsaasClient.fetchImpl = original; await app.close(); });
 
   async function connected(document?: string) {
-    const r = await registerCompany(undefined, document);
+    const r = await registerCompany(undefined, document, 'pro');
     const res = await r.api.put('/integrations/asaas', { environment: 'SANDBOX', apiKey: VALID });
     expect(res.status).toBe(200);
     return { ...r, integration: res.body };
@@ -57,7 +57,7 @@ describe('Asaas por empresa', () => {
     raw().post(new URL(i.webhookUrl).pathname).set('asaas-access-token', token).send(body as object);
 
   it('conecta validando ambiente e chave; a chave fica cifrada e não volta para a tela', async () => {
-    const r = await registerCompany();
+    const r = await registerCompany(undefined, undefined, 'pro');
     expect((await r.api.put('/integrations/asaas', { environment: 'PRODUCTION', apiKey: VALID })).body.code).toBe('ASAAS_KEY_ENV');
     expect((await r.api.put('/integrations/asaas', { environment: 'SANDBOX', apiKey: '$aact_hmlg_chave-errada-0000000000' })).body.code).toBe('ASAAS_UNAUTHORIZED');
     const ok = await r.api.put('/integrations/asaas', { environment: 'SANDBOX', apiKey: VALID });

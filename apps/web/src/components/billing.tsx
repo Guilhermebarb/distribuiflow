@@ -25,7 +25,7 @@ export function SubscriptionCard() {
     <div className="space-y-4">
       <Card title={<span className="flex items-center gap-2"><CreditCard className="h-4 w-4" /> Minha assinatura</span>} actions={<StatusBadge status={data.status} />}>
         <div className="grid gap-3 text-sm md:grid-cols-3">
-          <div className="rounded-lg bg-surface-2 p-3"><p className="text-xs text-muted">Plano</p><p className="text-base font-semibold">{data.plan.name}</p></div>
+          <div className="rounded-lg bg-surface-2 p-3"><p className="text-xs text-muted">Plano</p><p className="text-base font-semibold">{data.plan?.name ?? 'Nenhum'}</p></div>
           <div className="rounded-lg bg-surface-2 p-3"><p className="text-xs text-muted">Mensalidade</p><p className="text-base font-semibold">{brl(data.priceMonthly)}</p></div>
           <div className="rounded-lg bg-surface-2 p-3">
             <p className="text-xs text-muted">{data.trialEndsAt ? 'Avaliação gratuita até' : 'Período atual até'}</p>
@@ -33,6 +33,7 @@ export function SubscriptionCard() {
           </div>
         </div>
 
+        {data.noPlan && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"><b>Nenhum plano ativo.</b> Escolha um plano abaixo para voltar a lançar dados. Enquanto isso, consulta e exportação continuam liberadas.</p>}
         {data.exempt && <p className="mt-3 text-sm text-muted">Esta empresa está isenta de cobrança.</p>}
         {!data.exempt && !data.automatic && <p className="mt-3 text-sm text-muted">A cobrança automática ainda não está ativa. Em caso de dúvida, fale com suporte@distribuiflow.tech.</p>}
 
@@ -58,7 +59,7 @@ export function SubscriptionCard() {
           </div>
         )}
 
-        {data.automatic && !data.subscribed && !data.missingDocument && (
+        {data.automatic && !data.subscribed && !data.missingDocument && !data.noPlan && (
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <p className="text-sm text-muted">{data.trialEndsAt ? 'Quer garantir a continuidade? Você pode ativar a assinatura agora; a primeira cobrança vence no fim da avaliação.' : 'Ative a assinatura para gerar a fatura.'}</p>
             <Button loading={subscribe.isPending} onClick={() => subscribe.mutate(undefined)}>Ativar assinatura</Button>
@@ -88,11 +89,15 @@ export function BillingBanner() {
   const { data: me } = useMe();
   const can = usePerm();
   const b = (me?.activeTenant as any)?.billing;
-  if (!b || b.exempt) return null;
+  if (!b || (b.exempt && !b.noPlan)) return null;
   const link = can('settings.manage') ? <Link href="/configuracoes?tab=assinatura" className="font-medium underline">Ver assinatura e pagar</Link> : <span>Avise o responsável pela empresa.</span>;
   let text: string | null = null;
+  const noPlan = !!b.noPlan;
   let tone = 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-100';
-  if (b.suspendedForBilling) {
+  if (noPlan) {
+    text = 'Nenhum plano ativo: o sistema está só para consulta. Escolha um plano para voltar a lançar dados.';
+    tone = 'bg-red-100 text-red-900 dark:bg-red-950/60 dark:text-red-100';
+  } else if (b.suspendedForBilling) {
     text = 'Acesso suspenso por falta de pagamento: apenas consulta e exportação. Seus dados estão preservados.';
     tone = 'bg-red-100 text-red-900 dark:bg-red-950/60 dark:text-red-100';
   } else if (b.status === 'PAST_DUE') {
@@ -158,7 +163,6 @@ const FEATURES: [string, string][] = [
   ['advanced_permissions', 'Permissões personalizadas por usuário'],
   ['extra_reports', 'Relatórios avançados'],
   ['integrations', 'Integrações (Pix e boleto, notas fiscais, conciliação bancária)'],
-  ['automations', 'Automações'],
 ];
 
 /** Comparação dos planos com troca pela própria empresa. */
@@ -202,7 +206,7 @@ function PlansCompare({ onChanged }: { onChanged: () => void }) {
       <ConfirmDialog open={!!target} title={`Mudar para o plano ${target?.name ?? ''}`} confirmLabel="Confirmar troca" loading={change.isPending}
         onClose={() => setTarget(null)} onConfirm={() => change.mutate(undefined)}
         message={target && <div className="space-y-2 text-sm">
-          <p>A mensalidade passa de <b>{brl(current?.priceMonthly)}</b> para <b>{brl(target.priceMonthly)}</b>.</p>
+          <p>{current ? <>A mensalidade passa de <b>{brl(current.priceMonthly)}</b> para <b>{brl(target.priceMonthly)}</b>.</> : <>A mensalidade será de <b>{brl(target.priceMonthly)}</b>.</>}</p>
           <p>Os recursos do novo plano ficam disponíveis na hora. O novo valor vale para as faturas ainda não pagas e as próximas; não há cobrança proporcional.</p>
         </div>} />
       <ErrorBox error={change.error} />

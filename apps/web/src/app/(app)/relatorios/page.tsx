@@ -1,6 +1,7 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Download, Printer } from 'lucide-react';
+import { Download, Lock, Printer } from 'lucide-react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { Button, Card, DataTable, Empty, ErrorBox, Field, Input, PageHeader, Select, Spinner, useToast } from '@/components/ui';
@@ -27,7 +28,8 @@ function ReportsInner() {
   const [from, setFrom] = useState(iso(new Date(Date.now() - 29 * 86400_000)));
   const [to, setTo] = useState(iso(new Date()));
   const q = { from: `${from}T00:00:00`, to: `${to}T23:59:59` };
-  const report = useQuery({ queryKey: ['report', key, from, to], queryFn: () => api(`/reports/${key}`, { query: q }), enabled: !!catalog.data?.some((r: any) => r.key === key) });
+  const report = useQuery({ queryKey: ['report', key, from, to], queryFn: () => api(`/reports/${key}`, { query: q }), enabled: !!catalog.data?.some((r: any) => r.key === key && !r.locked) });
+  const locked = !!catalog.data?.find((r: any) => r.key === key)?.locked;
   const groups = (catalog.data ?? []).reduce((acc: Record<string, any[]>, r: any) => ({ ...acc, [r.group]: [...(acc[r.group] ?? []), r] }), {});
 
   return (
@@ -38,7 +40,7 @@ function ReportsInner() {
           {catalog.isLoading ? <Spinner /> : (Object.entries(groups) as [string, any[]][]).map(([g, items]) => (
             <div key={g} className="mb-2">
               <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{g}</p>
-              {items.map((r: any) => <button key={r.key} onClick={() => setKey(r.key)} className={cn('block w-full rounded px-2 py-1.5 text-left text-sm', key === r.key ? 'bg-brand/10 font-medium text-brand' : 'hover:bg-surface-2')}>{r.label}</button>)}
+              {items.map((r: any) => <button key={r.key} onClick={() => setKey(r.key)} className={cn('flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm', key === r.key ? 'bg-brand/10 font-medium text-brand' : 'hover:bg-surface-2', r.locked && 'text-muted')}>{r.label}{r.locked && <span className="flex items-center gap-1 text-[10px] font-semibold uppercase"><Lock className="h-3 w-3" />Pro</span>}</button>)}
             </div>
           ))}
         </Card>
@@ -52,7 +54,14 @@ function ReportsInner() {
             </div>
           </div>
           <ErrorBox error={report.error} />
-          {report.isLoading ? <Spinner /> : report.data ? (
+          {locked ? (
+            <div className="py-10 text-center">
+              <Lock className="mx-auto mb-2 h-6 w-6 text-muted" />
+              <p className="font-medium">Relatório avançado</p>
+              <p className="mb-3 text-sm text-muted">Disponível nos planos Pro e Business.</p>
+              <Link href="/configuracoes?tab=assinatura" className="text-sm text-brand">Ver planos</Link>
+            </div>
+          ) : report.isLoading ? <Spinner /> : report.data ? (
             <div>
               <h2 className="text-lg font-semibold">{report.data.title}</h2>
               <p className="mb-3 text-xs text-muted">Período {date(report.data.period.gte)} a {date(report.data.period.lte)} · {report.data.rows.length} linha(s)</p>

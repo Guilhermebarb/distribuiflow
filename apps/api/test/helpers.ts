@@ -45,7 +45,8 @@ export function fakeCnpj() {
   return n.join('');
 }
 
-export async function registerCompany(name = `Distribuidora ${uid()}`, document?: string) {
+/** Cria empresa (plano Essencial). `plan` sobe o plano para usar recursos como integrações e relatórios avançados. */
+export async function registerCompany(name = `Distribuidora ${uid()}`, document?: string, plan?: 'pro' | 'business') {
   const email = `owner-${uid()}@teste.local`;
   const password = 'Senha123forte';
   const res = await raw()
@@ -53,6 +54,7 @@ export async function registerCompany(name = `Distribuidora ${uid()}`, document?
     .set('x-client', 'api')
     .send({ company: { legalName: name, document }, owner: { name: 'Proprietário Teste', email, password }, termsVersion: LEGAL_TERMS_VERSION });
   if (res.status !== 201) throw new Error(`register falhou: ${res.status} ${JSON.stringify(res.body)}`);
+  if (plan) await upgradePlan(res.body.tenantId, plan);
   return { api: new Api(res.body.token, res.body.tenantId), email, password, tenantId: res.body.tenantId as string };
 }
 

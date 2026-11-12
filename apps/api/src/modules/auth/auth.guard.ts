@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { timingSafeEqual } from 'node:crypto';
-import { ALLOW_SUSPENDED, AUTH_ONLY, IS_PUBLIC, PERMS, PLATFORM_ADMIN, RequestContext } from '../../common/context';
+import { ALLOW_SUSPENDED, AUTH_ONLY, FEATURE, IS_PUBLIC, PERMS, PLATFORM_ADMIN, RequestContext } from '../../common/context';
 import { Forbidden } from '../../common/errors';
 import { PrismaService } from '../../prisma/prisma.service';
 import { sha256 } from './auth.service';
@@ -76,12 +76,16 @@ export class AuthGuard implements CanActivate {
     if (!session.activeTenantId) throw new Forbidden('Nenhuma empresa ativa nesta sessão', 'NO_TENANT');
     const membership = await this.prisma.membership.findUnique({
       where: { tenantId_userId: { tenantId: session.activeTenantId, userId: session.userId } },
-      include: { tenant: { select: { status: true, settings: { select: { requireMfaForAdmins: true } } } }, role: { select: { key: true, permissions: { select: { permissionKey: true } } } } },
+      include: { tenant: { select: { status: true, settings: { select: { requireMfaForAdmins: true } }, subscription: { select: { planId: true, plan: { select: { features: { where: { enabled: true }, select: { featureKey: true } } } } } } } }, role: { select: { key: true, permissions: { select: { permissionKey: true } } } } },
     });
     if (!membership || !membership.active) throw new Forbidden('Sem acesso a esta empresa', 'TENANT_FORBIDDEN');
     if (membership.tenant.status === 'CANCELLED') throw new Forbidden('Empresa cancelada', 'TENANT_CANCELLED');
     if (membership.tenant.status === 'SUSPENDED' && !SAFE_METHODS.has(req.method) && !this.reflector.getAllAndOverride<boolean>(ALLOW_SUSPENDED, targets)) {
       throw new Forbidden('Empresa suspensa: acesso somente para consulta e exportação de dados', 'TENANT_SUSPENDED');
+    }
+    // Sem plano: só consulta até a empresa escolher um plano (rotas de regularização continuam liberadas).
+    if (membership.tenant.subscription && !membership.tenant.subscription.planId && !SAFE_METHODS.has(req.method) && !this.reflector.getAllAndOverride<boolean>(ALLOW_SUSPENDED, targets)) {
+      throw new Forbidden('Nenhum plano ativo: escolha um plano em Configurações › Assinatura para voltar a lançar dados.', 'NO_PLAN');
     }
     if (membership.tenant.settings?.requireMfaForAdmins && ['owner', 'admin'].includes(membership.role.key) && !session.user.mfaEnabled) {
       throw new Forbidden('Esta empresa exige verificação em duas etapas para administradores. Ative-a para continuar.', 'MFA_REQUIRED');
@@ -93,6 +97,10 @@ export class AuthGuard implements CanActivate {
     const required = this.reflector.getAllAndOverride<string[]>(PERMS, targets) ?? [];
     const missing = required.filter((p) => !ctx.permissions.has(p));
     if (missing.length) throw new Forbidden(`Permissão necessária: ${missing.join(', ')}`);
+    const feature = this.reflector.getAllAndOverride<string>(FEATURE, targets);
+    if (feature && !membership.tenant.subscription?.plan?.features.some((f) => f.featureKey === feature)) {
+      throw new Forbidden('Recurso não incluído no plano contratado. Veja os planos em Configurações › Assinatura.', 'PLAN_FEATURE');
+    }
     return true;
   }
 }

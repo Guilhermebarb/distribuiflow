@@ -16,7 +16,7 @@ describe('Central de pedidos', () => {
   const balance = async () => (await api.get('/stock/balances')).body.items[0];
 
   beforeAll(async () => {
-    const r = await registerCompany();
+    const r = await registerCompany(undefined, undefined, 'pro');
     api = r.api;
     tenantId = r.tenantId;
     ({ productId } = await setupStore(api, { boxes: 1 })); // 24 un, venda 4,00/un

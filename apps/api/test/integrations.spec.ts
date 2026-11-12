@@ -63,7 +63,7 @@ describe('Integrações', () => {
     const d = ymd(today);
 
     beforeAll(async () => {
-      api = (await registerCompany()).api;
+      api = (await registerCompany(undefined, undefined, 'pro')).api;
       const accounts = (await api.get('/finance/accounts')).body;
       bankId = accounts.find((a: any) => a.type === 'BANK').id;
       // Movimentos do sistema: recebimento de 500 e pagamento de 105 (com juros)
@@ -134,7 +134,7 @@ describe('Integrações', () => {
       const manual = lines.find((l: any) => l.matchMode === 'MANUAL');
       expect((await api.post(`/finance/reconciliation/lines/${manual.id}/unmatch`)).status).toBe(200);
 
-      const other = (await registerCompany()).api;
+      const other = (await registerCompany(undefined, undefined, 'pro')).api;
       expect((await other.get(`/finance/reconciliation/lines?accountId=${bankId}`)).status).toBe(404);
       expect((await other.post(`/finance/reconciliation/lines/${manual.id}/ignore`, { reason: 'invasão' })).status).toBe(404);
     });

@@ -44,7 +44,7 @@ describe('Focus NFe por empresa', () => {
   afterAll(async () => { FocusClient.fetchImpl = original; await app.close(); });
 
   async function sale(document?: string) {
-    const r = await registerCompany(undefined, document);
+    const r = await registerCompany(undefined, document, 'pro');
     const { productId } = await setupStore(r.api);
     const s = await r.api.post('/sales/checkout', { idempotencyKey: key(), items: [{ productId, unitCode: 'UN', quantity: '3', discount: '2.00' }], payments: [{ method: 'CASH', amount: '10' }] });
     if (s.status !== 201) throw new Error(JSON.stringify(s.body));
@@ -52,7 +52,7 @@ describe('Focus NFe por empresa', () => {
   }
 
   it('conecta com token validado e cifrado; sem conexão usa o adaptador de teste', async () => {
-    const r = await registerCompany();
+    const r = await registerCompany(undefined, undefined, 'pro');
     expect((await r.api.put('/fiscal/focus', { environment: 'SANDBOX', token: 'token-errado-000' })).body.code).toBe('FOCUS_UNAUTHORIZED');
     const ok = await r.api.put('/fiscal/focus', { environment: 'SANDBOX', token: TOKEN });
     expect(ok.status).toBe(200);

@@ -63,7 +63,7 @@ describe('Focus NFe — cadastro automático da empresa', () => {
     fake = fakeFocus();
     const prisma = app.get(PrismaService);
     await prisma.platformSetting.deleteMany({ where: { key: 'focus' } });
-    const r = await registerCompany();
+    const r = await registerCompany(undefined, undefined, 'pro');
     await prisma.user.update({ where: { email: r.email }, data: { isPlatformAdmin: true } });
     admin = new Api((await login(r.email, r.password)).body.token);
     await enableMfa(admin);
@@ -75,7 +75,7 @@ describe('Focus NFe — cadastro automático da empresa', () => {
   });
 
   async function company() {
-    const r = await registerCompany(undefined, fakeCnpj());
+    const r = await registerCompany(undefined, fakeCnpj(), 'pro');
     await app.get(PrismaService).company.update({ where: { tenantId: r.tenantId }, data: { stateRegistration: '0012345670012', street: 'Rua das Flores', number: '100', district: 'Centro', city: 'Belo Horizonte', state: 'MG', zipCode: '30110-000', email: 'fiscal@exemplo.com' } });
     return r;
   }
@@ -164,7 +164,7 @@ describe('Focus NFe — cadastro automático da empresa', () => {
   });
 
   it('busca os tokens quando o cadastro não os devolve; exige dados completos da empresa', async () => {
-    const incompleta = await registerCompany(undefined, fakeCnpj());
+    const incompleta = await registerCompany(undefined, fakeCnpj(), 'pro');
     const bad = await incompleta.api.post('/fiscal/focus/company', input());
     expect(bad.body.code).toBe('COMPANY_DATA_MISSING');
     expect(bad.body.message).toContain('Inscrição estadual');

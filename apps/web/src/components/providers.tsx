@@ -32,7 +32,7 @@ export interface Me {
     role: { key: string; name: string };
     permissions: string[];
     plan: { code: string; name: string; status: string; features: string[] } | null;
-    billing?: { status: string; trialEndsAt: string | null; pastDueSince: string | null; suspendAt: string | null; suspendedForBilling: boolean; exempt: boolean } | null;
+    billing?: { status: string; trialEndsAt: string | null; pastDueSince: string | null; suspendAt: string | null; suspendedForBilling: boolean; exempt: boolean; noPlan?: boolean } | null;
   };
 }
 

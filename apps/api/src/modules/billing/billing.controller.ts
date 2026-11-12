@@ -28,6 +28,7 @@ export class BillingController {
 
   @Post('plan')
   @Perms('settings.manage')
+  @AllowSuspended()
   @HttpCode(200)
   @ZBody(z.object({ planCode: z.string().min(1).max(40) }))
   changePlan(@Ctx() ctx: RequestContext, @Body() body: { planCode: string }) {

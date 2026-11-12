@@ -11,6 +11,7 @@ import { D, money, sum } from '../../common/money';
 import { ZQuery } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
 import { period, ReportResult, ReportsService } from './reports.service';
+import { PlanService } from '../tenancy/plan.service';
 
 const q = z.object({
   from: z.coerce.date().optional(),
@@ -23,24 +24,24 @@ const q = z.object({
 });
 type Q = z.infer<typeof q>;
 
-type Def = { label: string; perm: PermissionKey; group: string; run: (s: ReportsService, t: string, q: Q) => Promise<ReportResult> };
+type Def = { label: string; perm: PermissionKey; group: string; advanced?: boolean; run: (s: ReportsService, t: string, q: Q) => Promise<ReportResult> };
 
 export const REPORTS: Record<string, Def> = {
   'sales-by-day': { label: 'Vendas por dia', perm: 'reports.view', group: 'Vendas', run: (s, t, q) => s.salesByDay(t, q.from, q.to, q) },
   'sales-by-period': { label: 'Vendas por período (filtros)', perm: 'reports.view', group: 'Vendas', run: (s, t, q) => s.salesByDay(t, q.from, q.to, q) },
-  'sales-by-operator': { label: 'Vendas por operador', perm: 'reports.view', group: 'Vendas', run: (s, t, q) => s.salesByOperator(t, q.from, q.to) },
-  'sales-by-customer': { label: 'Vendas por cliente', perm: 'reports.view', group: 'Vendas', run: (s, t, q) => s.salesByCustomer(t, q.from, q.to) },
+  'sales-by-operator': { label: 'Vendas por operador', perm: 'reports.view', group: 'Vendas', advanced: true, run: (s, t, q) => s.salesByOperator(t, q.from, q.to) },
+  'sales-by-customer': { label: 'Vendas por cliente', perm: 'reports.view', group: 'Vendas', advanced: true, run: (s, t, q) => s.salesByCustomer(t, q.from, q.to) },
   'sales-by-product': { label: 'Vendas por produto', perm: 'reports.view', group: 'Vendas', run: (s, t, q) => s.salesByProduct(t, q.from, q.to, undefined, q.categoryId) },
   'top-products': { label: 'Produtos mais vendidos', perm: 'reports.view', group: 'Vendas', run: (s, t, q) => s.salesByProduct(t, q.from, q.to, 20, q.categoryId) },
-  'orders-by-channel': { label: 'Pedidos por canal', perm: 'reports.view', group: 'Vendas', run: (s, t, q) => s.ordersByChannel(t, q.from, q.to) },
+  'orders-by-channel': { label: 'Pedidos por canal', perm: 'reports.view', group: 'Vendas', advanced: true, run: (s, t, q) => s.ordersByChannel(t, q.from, q.to) },
   'stock-current': { label: 'Estoque atual', perm: 'reports.view', group: 'Estoque', run: (s, t) => s.stockCurrent(t) },
   'stock-below-min': { label: 'Produtos abaixo do mínimo', perm: 'reports.view', group: 'Estoque', run: (s, t) => s.stockCurrent(t, true) },
   'stock-movements': { label: 'Histórico de movimentações', perm: 'reports.view', group: 'Estoque', run: (s, t, q) => s.stockMovements(t, q.from, q.to, q.type) },
   'goods-receipts': { label: 'Entradas de mercadorias', perm: 'reports.view', group: 'Compras', run: (s, t, q) => s.stockMovements(t, q.from, q.to, 'PURCHASE_IN') },
-  'purchases-by-supplier': { label: 'Compras por fornecedor', perm: 'reports.view', group: 'Compras', run: (s, t, q) => s.purchasesBySupplier(t, q.from, q.to) },
+  'purchases-by-supplier': { label: 'Compras por fornecedor', perm: 'reports.view', group: 'Compras', advanced: true, run: (s, t, q) => s.purchasesBySupplier(t, q.from, q.to) },
   payables: { label: 'Contas a pagar', perm: 'reports.financial', group: 'Financeiro', run: (s, t, q) => s.titles(t, 'payable', q.from, q.to) },
   receivables: { label: 'Contas a receber', perm: 'reports.financial', group: 'Financeiro', run: (s, t, q) => s.titles(t, 'receivable', q.from, q.to) },
-  delinquency: { label: 'Inadimplência', perm: 'reports.financial', group: 'Financeiro', run: (s, t) => s.titles(t, 'receivable', undefined, undefined, true) },
+  delinquency: { label: 'Inadimplência', perm: 'reports.financial', group: 'Financeiro', advanced: true, run: (s, t) => s.titles(t, 'receivable', undefined, undefined, true) },
   'cash-flow': {
     label: 'Fluxo de caixa', perm: 'reports.financial', group: 'Financeiro',
     run: async (s, t, q) => {
@@ -50,21 +51,22 @@ export const REPORTS: Record<string, Def> = {
   },
   'cash-closings': { label: 'Fechamentos de caixa', perm: 'cash.view_all', group: 'Caixa', run: (s, t, q) => s.cashClosings(t, q.from, q.to) },
   'cash-differences': { label: 'Diferenças de caixa', perm: 'cash.view_all', group: 'Caixa', run: (s, t, q) => s.cashClosings(t, q.from, q.to, true) },
-  'gross-margin': { label: 'Margem bruta estimada', perm: 'reports.financial', group: 'Financeiro', run: (s, t, q) => s.grossMargin(t, q.from, q.to) },
-  'expenses-by-category': { label: 'Despesas por categoria', perm: 'reports.financial', group: 'Financeiro', run: (s, t, q) => s.expensesByCategory(t, q.from, q.to) },
+  'gross-margin': { label: 'Margem bruta estimada', perm: 'reports.financial', group: 'Financeiro', advanced: true, run: (s, t, q) => s.grossMargin(t, q.from, q.to) },
+  'expenses-by-category': { label: 'Despesas por categoria', perm: 'reports.financial', group: 'Financeiro', advanced: true, run: (s, t, q) => s.expensesByCategory(t, q.from, q.to) },
   audit: { label: 'Histórico de auditoria', perm: 'audit.view', group: 'Administração', run: (s, t, q) => s.auditLog(t, q.from, q.to) },
 };
 
 @ApiTags('Relatórios')
 @Controller('reports')
 export class ReportsController {
-  constructor(private readonly reports: ReportsService, private readonly audit: AuditService) {}
+  constructor(private readonly reports: ReportsService, private readonly audit: AuditService, private readonly plans: PlanService) {}
 
   @Get()
-  list(@Ctx() ctx: RequestContext) {
+  async list(@Ctx() ctx: RequestContext) {
+    const extra = await this.plans.hasFeature(ctx.tenantId, 'extra_reports');
     return Object.entries(REPORTS)
       .filter(([, d]) => ctx.permissions.has(d.perm))
-      .map(([key, d]) => ({ key, label: d.label, group: d.group }));
+      .map(([key, d]) => ({ key, label: d.label, group: d.group, advanced: !!d.advanced, locked: !!d.advanced && !extra }));
   }
 
   @Get(':key')
@@ -73,6 +75,9 @@ export class ReportsController {
     const def = REPORTS[key];
     if (!def) throw new NotFound('Relatório');
     if (!ctx.permissions.has(def.perm)) throw new Forbidden(`Permissão necessária: ${def.perm}`);
+    if (def.advanced && !(await this.plans.hasFeature(ctx.tenantId, 'extra_reports'))) {
+      throw new Forbidden('Relatório avançado: disponível nos planos Pro e Business. Veja em Configurações › Assinatura.', 'PLAN_FEATURE');
+    }
     const result = await def.run(this.reports, ctx.tenantId, query);
     if (query.format === 'csv') {
       await this.audit.log(ctx, 'report.export', 'report', key, { from: query.from, to: query.to, rows: result.rows.length });

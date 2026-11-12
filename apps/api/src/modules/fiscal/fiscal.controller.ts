@@ -3,7 +3,8 @@ import { ApiTags } from '@nestjs/swagger';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
-import { Ctx, Perms, RequestContext } from '../../common/context';
+import { Ctx, Feature, Perms, RequestContext } from '../../common/context';
+import { PlanService } from '../tenancy/plan.service';
 import { BusinessError, NotFound } from '../../common/errors';
 import { ZBody } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -78,7 +79,7 @@ const cancelSchema = z.object({ reason: z.string().min(15, 'Justificativa deve t
 export class FiscalController {
   /** Fallback quando a empresa não conectou um provedor real (somente homologação/desenvolvimento). */
   private readonly provider: FiscalProvider;
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly companies: FocusCompaniesService) {
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly companies: FocusCompaniesService, private readonly plans: PlanService) {
     const name = process.env.FISCAL_PROVIDER ?? 'test';
     if (name !== 'test') throw new Error(`Provedor fiscal "${name}" não implementado (ver docs/integracoes.md)`);
     this.provider = new TestFiscalProvider();
@@ -134,6 +135,7 @@ export class FiscalController {
   /** Conecta o token da EMPRESA na Focus NFe (um por ambiente; fica cifrado). */
   @Put('focus')
   @Perms('fiscal.manage')
+  @Feature('integrations')
   @ZBody(focusSchema)
   async connectFocus(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof focusSchema>) {
     await new FocusClient(body.environment, body.token).check();
@@ -151,6 +153,7 @@ export class FiscalController {
   /** Cadastro automático da empresa na Focus (conta da plataforma), com envio do certificado A1. */
   @Post('focus/company')
   @Perms('fiscal.manage')
+  @Feature('integrations')
   @HttpCode(200)
   @ZBody(companySchema)
   async provisionCompany(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof companySchema>) {
@@ -161,6 +164,7 @@ export class FiscalController {
   /** Simulação: a Focus valida o cadastro (dados e certificado) sem gravar nada. */
   @Post('focus/company/simulate')
   @Perms('fiscal.manage')
+  @Feature('integrations')
   @HttpCode(200)
   @ZBody(companySchema)
   simulateCompany(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof companySchema>) {
@@ -169,6 +173,7 @@ export class FiscalController {
 
   @Patch('focus/environment')
   @Perms('fiscal.manage')
+  @Feature('integrations')
   @ZBody(envSchema)
   async switchEnvironment(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof envSchema>) {
     await this.companies.switchEnvironment(ctx, body.environment);
@@ -204,6 +209,7 @@ export class FiscalController {
     const products = await this.prisma.product.findMany({ where: { tenantId: ctx.tenantId, id: { in: sale.items.map((i) => i.productId) } }, select: { id: true, ncm: true, cest: true, sku: true } });
     const focus = await this.focusFor(ctx.tenantId);
     if (!focus) return this.issueTest(ctx, settings.environment, sale.id, body.type, products);
+    await this.plans.assertFeature(ctx.tenantId, 'integrations');
 
     const environment = focus.integration.environment === 'PRODUCTION' ? 'PRODUCAO' : 'HOMOLOGACAO';
     const isTest = environment !== 'PRODUCAO'; // homologação não tem valor fiscal

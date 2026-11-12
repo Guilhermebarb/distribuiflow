@@ -24,6 +24,9 @@ export const AuthOnly = () => SetMetadata(AUTH_ONLY, true);
 /** Rota que continua liberada com a empresa suspensa (ex.: regularizar a assinatura). */
 export const ALLOW_SUSPENDED = 'df:allowSuspended';
 export const AllowSuspended = () => SetMetadata(ALLOW_SUSPENDED, true);
+/** Recurso que depende do plano contratado (ex.: 'integrations'). */
+export const FEATURE = 'df:feature';
+export const Feature = (key: string) => SetMetadata(FEATURE, key);
 /** Exclusiva do administrador da plataforma (sem acesso a dados das empresas). */
 export const PlatformAdmin = () => SetMetadata(PLATFORM_ADMIN, true);
 /** Exige TODAS as permissões listadas (verificação no servidor). */

@@ -12,7 +12,7 @@ export class PlanService {
 
   async hasFeature(tenantId: string, key: string) {
     const s = await this.subscription(tenantId);
-    return !!s?.plan.features.some((f) => f.featureKey === key && f.enabled);
+    return !!s?.plan?.features.some((f) => f.featureKey === key && f.enabled);
   }
 
   async assertFeature(tenantId: string, key: string) {
@@ -23,9 +23,10 @@ export class PlanService {
 
   async assertUserLimit(tenantId: string) {
     const s = await this.subscription(tenantId);
-    const max = s?.plan.maxUsers;
+    if (s && !s.plan) throw new BusinessError('NO_PLAN', 'Escolha um plano em Configurações › Assinatura.');
+    const max = s?.plan?.maxUsers;
     if (max == null) return;
     const count = await this.prisma.membership.count({ where: { tenantId, active: true } });
-    if (count >= max) throw new BusinessError('PLAN_USER_LIMIT', `O plano ${s!.plan.name} permite até ${max} usuários ativos.`);
+    if (count >= max) throw new BusinessError('PLAN_USER_LIMIT', `O plano ${s!.plan!.name} permite até ${max} usuários ativos.`);
   }
 }

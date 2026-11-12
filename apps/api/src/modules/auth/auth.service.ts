@@ -289,12 +289,12 @@ export class AuthService {
             company: company && { legalName: company.legalName, tradeName: company.tradeName, document: company.document, timezone: company.timezone },
             role: { key: active.role.key, name: active.role.name },
             permissions: active.role.permissions.map((p) => p.permissionKey),
-            plan: subscription && {
+            plan: subscription?.plan ? {
               code: subscription.plan.code,
               name: subscription.plan.name,
               status: subscription.status,
               features: subscription.plan.features.filter((f) => f.enabled).map((f) => f.featureKey),
-            },
+            } : null,
             billing: subscription && {
               status: subscription.status,
               trialEndsAt: subscription.status === 'TRIALING' ? subscription.currentPeriodEnd : null,
@@ -302,6 +302,7 @@ export class AuthService {
               suspendAt: subscription.pastDueSince && !subscription.suspendedForBilling ? new Date(subscription.pastDueSince.getTime() + 10 * 86400_000) : null,
               suspendedForBilling: subscription.suspendedForBilling,
               exempt: subscription.billingExempt,
+              noPlan: !subscription.planId,
             },
           }
         : null,
