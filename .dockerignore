@@ -11,3 +11,4 @@
 **/.env
 docs
 .claude
+monitor/

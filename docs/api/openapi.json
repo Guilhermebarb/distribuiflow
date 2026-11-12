@@ -6620,6 +6620,71 @@
         ]
       }
     },
+    "/api/platform/health": {
+      "get": {
+        "operationId": "PlatformController_health",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Plataforma (SaaS)"
+        ]
+      }
+    },
+    "/api/platform/health/errors/{id}/resolve": {
+      "post": {
+        "operationId": "PlatformController_resolveError",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Plataforma (SaaS)"
+        ]
+      }
+    },
+    "/api/platform/health/check": {
+      "post": {
+        "operationId": "PlatformController_checkNow",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Plataforma (SaaS)"
+        ]
+      }
+    },
+    "/api/platform/health/test-alert": {
+      "post": {
+        "operationId": "PlatformController_testAlert",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Plataforma (SaaS)"
+        ]
+      }
+    },
     "/api/platform/settings/email/test": {
       "post": {
         "operationId": "PlatformController_testEmail",

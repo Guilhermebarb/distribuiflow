@@ -1,0 +1,49 @@
+# Vigia externo: confere de fora do servidor se o DistribuiFlow está no ar.
+# Se falhar, o GitHub envia e-mail de "Run failed" (o mesmo aviso dos testes).
+# Obs.: o GitHub pode atrasar execuções agendadas em alguns minutos e pausa agendamentos
+# de repositórios sem atividade por 60 dias (basta um commit ou "Enable workflow" para voltar).
+name: Monitor
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  uptime:
+    name: Site no ar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE_URL: https://app.distribuiflow.tech
+      HOST: app.distribuiflow.tech
+      MIN_CERT_DAYS: '14'
+    steps:
+      - name: API e banco de dados respondendo
+        run: |
+          for i in 1 2 3; do
+            body=$(curl -fsS -m 15 "$BASE_URL/api/health") && echo "$body" | grep -q '"status":"ok"' && { echo "OK: $body"; exit 0; }
+            echo "Tentativa $i falhou; aguardando 20 s"; sleep 20
+          done
+          echo "::error::A API ($BASE_URL/api/health) não respondeu em 3 tentativas — o sistema pode estar fora do ar."
+          exit 1
+
+      - name: Tela de login carregando
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -m 15 "$BASE_URL/login")
+          [ "$code" = "200" ] || { echo "::error::/login respondeu HTTP $code"; exit 1; }
+          echo "OK: /login 200"
+
+      - name: Certificado HTTPS válido
+        run: |
+          end=$(echo | openssl s_client -servername "$HOST" -connect "$HOST:443" 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2)
+          days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+          echo "Certificado vence em $days dias ($end)"
+          [ "$days" -ge "$MIN_CERT_DAYS" ] || { echo "::error::Certificado HTTPS vence em $days dias"; exit 1; }

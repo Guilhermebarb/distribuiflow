@@ -1,4 +1,5 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger, Optional } from '@nestjs/common';
+import { MonitorService } from '../modules/platform/monitor.service';
 import { Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -7,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly log = new Logger('Error');
+  constructor(@Optional() private readonly monitor?: MonitorService) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>();
@@ -35,6 +37,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
     const errorId = randomUUID();
     this.log.error(JSON.stringify({ errorId, method: req.method, path: req.path, error: msg.slice(0, 500) }));
+    // Registro agrupado para o Painel da plataforma › Saúde (sem esperar; nunca derruba a resposta).
+    void this.monitor?.recordError({ method: req.method, path: req.path, message: msg || 'Erro sem mensagem', errorId, tenantId: (req as any).ctx?.tenantId || null });
     return res.status(500).json({ statusCode: 500, code: 'INTERNAL', message: 'Erro interno. Informe o código ao suporte.', errorId });
   }
 }

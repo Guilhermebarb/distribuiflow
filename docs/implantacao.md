@@ -86,10 +86,15 @@ Faça um backup **antes** de atualizar.
 **Obrigatório:** copie os backups para fora do servidor (bucket S3/R2/Backblaze com versionamento, ou outro provedor) e acompanhe os logs. Com banco gerenciado, ative também o PITR (recuperação ponto a ponto) do provedor.
 
 ## Monitoramento
-- Saúde: `GET /api/health` (verifica o banco). Configure um monitor externo (UptimeRobot, Better Stack…) a cada 1 minuto.
-- Logs: JSON por linha na saída padrão dos containers. Envie para um agregador (Loki, Better Stack, Datadog, CloudWatch). Erros 500 registram um `errorId`, que também aparece para o usuário.
-- Pendência: integração com rastreamento de erros (ex.: Sentry) — ver [pendências](pendencias.md).
-- Alertas recomendados: health falhando, taxa de 5xx, disco acima de 80%, backup sem arquivo novo em 26h.
+Três camadas, todas com aviso por e-mail:
+1. **Vigia externo** (`.github/workflows/monitor.yml`): o GitHub Actions confere a cada 10 min, de fora, `GET /api/health` (inclui o banco), a tela `/login` e a validade do certificado HTTPS (mínimo 14 dias). Falha gera o e-mail "Run failed" do GitHub. Pode ser executado à mão em *Actions › Monitor › Run workflow*.
+2. **Vigia interno** (`scripts/watchdog.sh`, cron a cada 5 min em `/etc/cron.d/distribuiflow-watchdog`): religa o Docker e os contêineres caídos, confere a API local, disco (aviso ≥ 85%, problema ≥ 92%), backup com mais de 26 h e o último teste de restauração. Grava `monitor/status.json`, que a API lê (volume somente leitura).
+3. **Saúde na aplicação** (*Painel da plataforma › Saúde*): API, banco, estado do servidor e **erros internos (HTTP 500) agrupados** por impressão digital, com contagem e o mesmo código (`errorId`) que o usuário vê. A cada 10 min envia um único e-mail aos administradores da plataforma com erros novos, problemas do servidor (no máximo a cada 6 h por problema), vigia parado há mais de 20 min e correções automáticas feitas. Botões "Verificar agora" e "Testar e-mail de alerta".
+
+Instalação do vigia interno no servidor:
+```bash
+echo '*/5 * * * * root cd /opt/distribuiflow && ./scripts/watchdog.sh >> monitor/watchdog.log 2>&1' > /etc/cron.d/distribuiflow-watchdog
+```
 
 ## CI
 `.github/workflows/ci.yml`: build e testes do pacote compartilhado, typecheck, testes da API contra **PostgreSQL 17 real**, build do frontend e das imagens Docker. Rode em todo push e pull request.

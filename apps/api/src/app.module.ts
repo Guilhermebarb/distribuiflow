@@ -22,6 +22,7 @@ import { AsaasService } from './modules/payments/asaas.service';
 import { FocusCompaniesService } from './modules/fiscal/focus-companies';
 import { BillingController, PlatformBillingController, PlatformBillingWebhookController } from './modules/billing/billing.controller';
 import { BillingService } from './modules/billing/billing.service';
+import { MonitorService } from './modules/platform/monitor.service';
 import { PaymentsService, PIX_PROVIDER } from './modules/payments/payments.service';
 import { pixProviderFactory } from './modules/payments/pix.provider';
 import { LookupController } from './modules/integrations/lookup.controller';
@@ -73,7 +74,7 @@ class HealthController {
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
-    CashService, SalesService, PaymentsService, ReportsService, LookupService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService,
+    CashService, SalesService, PaymentsService, ReportsService, LookupService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService,
     { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },

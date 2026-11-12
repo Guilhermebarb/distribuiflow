@@ -76,46 +76,46 @@ model Tenant {
 }
 
 model Subscription {
-  id                 String                @id @default(cuid())
-  tenantId           String                @unique
+  id                     String                @id @default(cuid())
+  tenantId               String                @unique
   /// Vazio = empresa sem plano: só consulta até escolher um plano
-  planId             String?
-  status             SubscriptionStatus    @default(TRIALING)
-  priceMonthly       Decimal               @db.Decimal(12, 2)
-  currentPeriodStart DateTime
-  currentPeriodEnd   DateTime
+  planId                 String?
+  status                 SubscriptionStatus    @default(TRIALING)
+  priceMonthly           Decimal               @db.Decimal(12, 2)
+  currentPeriodStart     DateTime
+  currentPeriodEnd       DateTime
   /// Cobrança automática pelo Asaas da PLATAFORMA
   providerCustomerId     String?
-  providerSubscriptionId String?   @unique
+  providerSubscriptionId String?               @unique
   /// Data de vencimento da fatura mais antiga em atraso (base para aviso e suspensão)
   pastDueSince           DateTime?
   /// Suspensa automaticamente por falta de pagamento (reativa sozinha quando paga)
-  suspendedForBilling    Boolean   @default(false)
+  suspendedForBilling    Boolean               @default(false)
   /// Isenta de cobrança (contas internas, parceiros, cortesias)
-  billingExempt          Boolean   @default(false)
-  createdAt          DateTime              @default(now())
-  updatedAt          DateTime              @updatedAt
-  tenant             Tenant                @relation(fields: [tenantId], references: [id])
-  plan               Plan?                 @relation(fields: [planId], references: [id])
-  invoices           SubscriptionInvoice[]
+  billingExempt          Boolean               @default(false)
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+  tenant                 Tenant                @relation(fields: [tenantId], references: [id])
+  plan                   Plan?                 @relation(fields: [planId], references: [id])
+  invoices               SubscriptionInvoice[]
 
   @@map("subscriptions")
 }
 
 model SubscriptionInvoice {
-  id             String       @id @default(cuid())
-  subscriptionId String
-  tenantId       String
-  amount         Decimal      @db.Decimal(12, 2)
-  dueDate        DateTime
-  paidAt         DateTime?
-  status         String       @default("OPEN") // OPEN | OVERDUE | PAID | CANCELLED | REFUNDED
-  reference      String?
-  providerPaymentId String?   @unique
-  invoiceUrl     String?
-  reminderSentAt DateTime?
-  createdAt      DateTime     @default(now())
-  subscription   Subscription @relation(fields: [subscriptionId], references: [id])
+  id                String       @id @default(cuid())
+  subscriptionId    String
+  tenantId          String
+  amount            Decimal      @db.Decimal(12, 2)
+  dueDate           DateTime
+  paidAt            DateTime?
+  status            String       @default("OPEN") // OPEN | OVERDUE | PAID | CANCELLED | REFUNDED
+  reference         String?
+  providerPaymentId String?      @unique
+  invoiceUrl        String?
+  reminderSentAt    DateTime?
+  createdAt         DateTime     @default(now())
+  subscription      Subscription @relation(fields: [subscriptionId], references: [id])
 
   @@index([tenantId])
   @@map("subscription_invoices")
@@ -1533,4 +1533,23 @@ model PlatformSetting {
   updatedAt   DateTime @updatedAt
 
   @@map("platform_settings")
+}
+
+/// Erros internos (HTTP 500) agrupados por "impressão digital" — Painel da plataforma › Saúde.
+model ErrorEvent {
+  id           String    @id @default(cuid())
+  fingerprint  String    @unique
+  method       String
+  path         String
+  message      String
+  count        Int       @default(1)
+  lastErrorId  String?
+  lastTenantId String?
+  firstSeenAt  DateTime  @default(now())
+  lastSeenAt   DateTime  @default(now())
+  notifiedAt   DateTime?
+  resolvedAt   DateTime?
+
+  @@index([lastSeenAt])
+  @@map("error_events")
 }

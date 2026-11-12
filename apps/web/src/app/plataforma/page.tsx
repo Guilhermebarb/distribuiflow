@@ -1,11 +1,12 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, LogOut, Mail, Plug, Tags } from 'lucide-react';
+import { Activity, Building2, LogOut, Mail, Plug, Tags } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { EmailSettingsCard } from '@/components/email-settings';
 import { PlatformAsaasCard } from '@/components/billing';
+import { HealthPanel } from '@/components/health';
 import { FocusPlatformCard } from '@/components/integrations';
 import { Logo } from '@/components/logo';
 import { useMe } from '@/components/providers';
@@ -20,6 +21,7 @@ const TABS = [
   { key: 'planos', label: 'Planos', icon: Tags },
   { key: 'email', label: 'E-mail do sistema', icon: Mail },
   { key: 'integracoes', label: 'Integrações', icon: Plug },
+  { key: 'saude', label: 'Saúde', icon: Activity },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -94,6 +96,7 @@ export default function PlatformPage() {
           ]} />}
         </Card>}
         {tab === 'email' && <EmailSettingsCard />}
+        {tab === 'saude' && <HealthPanel />}
         {tab === 'integracoes' && <div className="space-y-4"><PlatformAsaasCard /><FocusPlatformCard /></div>}
         {tab === 'planos' && <Card title="Planos comerciais (valores editáveis)">
           <DataTable rows={plans.data ?? []} columns={[

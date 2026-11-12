@@ -12,7 +12,7 @@ Estado real em 12/11/2026. Nada aqui está implementado; o que está pronto est�
 
 ## Segurança e operação
 - *Row Level Security* no PostgreSQL como segunda camada de isolamento entre empresas (hoje garantida na aplicação e coberta por testes).
-- Rastreamento de erros (Sentry ou similar) e métricas (Prometheus/OpenTelemetry).
+- Métricas de desempenho (tempo de resposta por rota, Prometheus/OpenTelemetry). Erros e disponibilidade já são monitorados (ver implantação › Monitoramento).
 - CAPTCHA no link público de pedidos e no cadastro, caso haja abuso.
 - Verificação de força de senha contra senhas vazadas (HIBP) e expiração de sessão por inatividade.
 - Revisão de dependências com `npm audit` (há avisos em dependências de desenvolvimento) e atualização periódica.

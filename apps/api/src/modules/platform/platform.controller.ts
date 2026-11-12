@@ -11,6 +11,7 @@ import { EMAIL_SETTINGS_KEY, EmailSettings, MailService } from '../auth/mail.ser
 import { encryptSecret } from '../auth/totp';
 import { FocusCompaniesService } from '../fiscal/focus-companies';
 import { BillingService } from '../billing/billing.service';
+import { MonitorService } from './monitor.service';
 
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'CANCELLED']), reason: z.string().min(5).max(300) });
 const planChange = z.object({ planCode: z.string(), reason: z.string().min(3).max(300) });
@@ -36,7 +37,7 @@ const invoiceSchema = z.object({ amount: zPositiveDecimal.optional(), dueDate: z
 @PlatformAdmin()
 @Controller('platform')
 export class PlatformController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly focusCompanies: FocusCompaniesService, private readonly billing: BillingService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly focusCompanies: FocusCompaniesService, private readonly billing: BillingService, private readonly monitor: MonitorService) {}
 
   @Get('metrics')
   async metrics() {
@@ -208,6 +209,30 @@ export class PlatformController {
   @Delete('settings/focus')
   removeFocus(@Ctx() ctx: RequestContext) {
     return this.focusCompanies.removePlatformToken(ctx);
+  }
+
+  /** Saúde: API, banco, servidor (vigia) e erros internos agrupados. */
+  @Get('health')
+  health() {
+    return this.monitor.summary();
+  }
+
+  @Post('health/errors/:id/resolve')
+  @HttpCode(200)
+  resolveError(@Param('id') id: string) {
+    return this.monitor.resolve(id);
+  }
+
+  @Post('health/check')
+  @HttpCode(200)
+  checkNow() {
+    return this.monitor.checkAndAlert();
+  }
+
+  @Post('health/test-alert')
+  @HttpCode(200)
+  async testAlert() {
+    try { return await this.monitor.sendTest(); } catch (e: any) { return { ok: false, message: `Falha ao enviar: ${e?.message ?? e}` }; }
   }
 
   @Post('settings/email/test')
