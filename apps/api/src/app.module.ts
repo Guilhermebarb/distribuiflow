@@ -24,6 +24,7 @@ import { BillingController, PlatformBillingController, PlatformBillingWebhookCon
 import { BillingService } from './modules/billing/billing.service';
 import { MonitorService } from './modules/platform/monitor.service';
 import { FilesController, FilesService } from './modules/files/files';
+import { WarehousesController } from './modules/stock/warehouses.controller';
 import { AutomationsController, AutomationsService, OnboardingController, OnboardingService } from './modules/automations/automations';
 import { PaymentsService, PIX_PROVIDER } from './modules/payments/payments.service';
 import { pixProviderFactory } from './modules/payments/pix.provider';
@@ -72,7 +73,7 @@ class HealthController {
     ProductsController, CategoriesController, PriceListsController, CustomersController, SuppliersController,
     StockController, PurchasesController, CashController, SalesController, PaymentsController, WebhooksController,
     FinanceController, ReportsController, DashboardController, FiscalController, PlatformController,
-    LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, FilesController, OnboardingController, AutomationsController,
+    LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, FilesController, OnboardingController, AutomationsController, WarehousesController,
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,

@@ -29,7 +29,12 @@ const receiptSchema = z.object({
   updateCost: z.boolean().default(true),
   notes: z.string().max(1000).optional(),
   idempotencyKey: z.string().max(80).optional(),
-  items: z.array(z.object({ purchaseOrderItemId: z.string(), quantity: zPositiveDecimal, divergenceNote: z.string().max(300).optional() })).min(1),
+  /** Depósito que recebe (vazio = padrão) */
+  warehouseId: z.string().optional(),
+  items: z.array(z.object({
+    purchaseOrderItemId: z.string(), quantity: zPositiveDecimal, divergenceNote: z.string().max(300).optional(),
+    lotCode: z.string().trim().min(1).max(40).optional(), expiresAt: z.coerce.date().optional(),
+  })).min(1),
 });
 const cancelSchema = z.object({ reason: z.string().min(3).max(300) });
 const supplierReturnSchema = z.object({
@@ -74,7 +79,7 @@ export class PurchasesController {
   async get(@Ctx() ctx: RequestContext, @Param('id') id: string) {
     const po = await this.prisma.purchaseOrder.findFirst({ where: { id, tenantId: ctx.tenantId }, include: { supplier: true, items: true, receipts: { include: { items: true } } } });
     if (!po) throw new NotFound('Pedido de compra');
-    const products = await this.prisma.product.findMany({ where: { tenantId: ctx.tenantId, id: { in: po.items.map((i) => i.productId) } }, select: { id: true, sku: true, description: true, baseUnit: true } });
+    const products = await this.prisma.product.findMany({ where: { tenantId: ctx.tenantId, id: { in: po.items.map((i) => i.productId) } }, select: { id: true, sku: true, description: true, baseUnit: true, tracksLots: true } });
     const pm = new Map(products.map((p) => [p.id, p]));
     const payables = await this.prisma.accountPayable.findMany({ where: { tenantId: ctx.tenantId, goodsReceiptId: { in: po.receipts.map((r) => r.id) } }, orderBy: { dueDate: 'asc' } });
     return { ...po, items: po.items.map((i) => ({ ...i, product: pm.get(i.productId), pendingBaseQuantity: i.baseQuantity.minus(i.receivedBaseQuantity).toString() })), payables };
@@ -160,23 +165,25 @@ export class PurchasesController {
         const pending = item.baseQuantity.minus(item.receivedBaseQuantity);
         if (D(base).gt(pending)) throw new BusinessError('OVER_RECEIPT', `Quantidade recebida excede o pendente do item (${pending.toString()} na unidade base)`);
         const value = money(D(it.quantity).times(item.unitPrice));
-        return { item, base: D(base), value, divergenceNote: it.divergenceNote };
+        return { item, base: D(base), value, divergenceNote: it.divergenceNote, lotCode: it.lotCode, expiresAt: it.expiresAt };
       });
       const itemsValue = sum(lines.map((l) => l.value));
       const additional = money(body.additionalCosts);
       const number = await this.seq.next(tx, ctx.tenantId, 'goods_receipt');
       const receipt = await tx.goodsReceipt.create({
-        data: { tenantId: ctx.tenantId, number, purchaseOrderId: po.id, invoiceNumber: body.invoiceNumber, additionalCosts: additional, total: itemsValue.plus(additional), notes: body.notes, receivedById: ctx.userId, idempotencyKey: body.idempotencyKey },
+        data: { tenantId: ctx.tenantId, number, purchaseOrderId: po.id, warehouseId: body.warehouseId ?? null, invoiceNumber: body.invoiceNumber, additionalCosts: additional, total: itemsValue.plus(additional), notes: body.notes, receivedById: ctx.userId, idempotencyKey: body.idempotencyKey },
       });
 
-      await this.stock.lockBalances(tx, ctx.tenantId, (await this.stock.defaultWarehouse(tx, ctx.tenantId)).id, lines.map((l) => l.item.productId));
+      const warehouse = await this.stock.defaultWarehouse(tx, ctx.tenantId, body.warehouseId);
+      await this.stock.lockBalances(tx, ctx.tenantId, warehouse.id, lines.map((l) => l.item.productId));
       for (const l of lines) {
         // Rateio dos custos adicionais proporcional ao valor do item.
         const share = itemsValue.isZero() ? ZERO : additional.times(l.value).dividedBy(itemsValue);
         const cost = unitCost(l.value.plus(share).dividedBy(l.base));
         await tx.goodsReceiptItem.create({ data: { tenantId: ctx.tenantId, goodsReceiptId: receipt.id, purchaseOrderItemId: l.item.id, productId: l.item.productId, baseQuantity: l.base, unitCost: cost, divergenceNote: l.divergenceNote } });
         await this.stock.move(tx, ctx, {
-          productId: l.item.productId, type: 'PURCHASE_IN', quantity: l.base, unitCost: cost, originType: 'PURCHASE_RECEIPT', originId: receipt.id,
+          productId: l.item.productId, warehouseId: warehouse.id, type: 'PURCHASE_IN', quantity: l.base, unitCost: cost, originType: 'PURCHASE_RECEIPT', originId: receipt.id,
+          ...(l.lotCode ? { lot: { code: l.lotCode, expiresAt: l.expiresAt ?? null } } : {}),
           reference: `Pedido #${po.number} / Receb. #${number}${body.invoiceNumber ? ` / NF ${body.invoiceNumber}` : ''}`, idempotencyKey: `gr:${receipt.id}:${l.item.id}`,
         });
         await tx.purchaseOrderItem.update({ where: { id: l.item.id }, data: { receivedBaseQuantity: l.item.receivedBaseQuantity.plus(l.base) } });

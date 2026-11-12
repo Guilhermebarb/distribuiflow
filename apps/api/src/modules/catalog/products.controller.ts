@@ -40,6 +40,7 @@ const productBase = {
   ncm: z.string().regex(/^\d{8}$/, 'NCM deve ter 8 dígitos').nullish(),
   cest: z.string().max(10).nullish(),
   fiscalOrigin: z.string().max(2).nullish(),
+  tracksLots: z.boolean().optional(),
   // Link externo (https) ou foto enviada pelo sistema (/api/files/...)
   imageUrl: z.string().max(500).refine((v) => /^https?:\/\//.test(v) || v.startsWith('/api/files/'), 'Endereço de imagem inválido').nullish(),
 };

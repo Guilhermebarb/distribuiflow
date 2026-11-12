@@ -17,10 +17,15 @@ const adjustSchema = z.object({
   quantity: zPositiveDecimal,
   reason: z.string().min(3, 'Informe a justificativa').max(300),
   idempotencyKey: z.string().max(80).optional(),
+  /** Entrada de produto com lote */
+  lotCode: z.string().trim().min(1).max(40).optional(),
+  expiresAt: z.coerce.date().optional(),
+  /** Saída de um lote específico */
+  lotId: z.string().optional(),
 });
 const reverseSchema = z.object({ reason: z.string().min(3).max(300) });
-const balancesQuery = zPage.extend({ lowStock: z.enum(['true', 'false']).optional(), categoryId: z.string().optional() });
-const movementsQuery = zPage.extend({ productId: z.string().optional(), type: z.string().optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional() });
+const balancesQuery = zPage.extend({ lowStock: z.enum(['true', 'false']).optional(), categoryId: z.string().optional(), warehouseId: z.string().optional() });
+const movementsQuery = zPage.extend({ productId: z.string().optional(), warehouseId: z.string().optional(), type: z.string().optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional() });
 const inventoryCreate = z.object({ description: z.string().max(200).optional(), warehouseId: z.string().optional(), productIds: z.array(z.string()).optional(), categoryId: z.string().optional() });
 const inventoryCount = z.object({ items: z.array(z.object({ productId: z.string(), countedQty: zNonNegDecimal })).min(1) });
 
@@ -46,7 +51,7 @@ export class StockController {
     };
     const products = await this.prisma.product.findMany({
       where,
-      select: { id: true, sku: true, description: true, baseUnit: true, minStock: true, maxStock: true, location: true, costPrice: true, category: { select: { name: true } }, balances: { select: { quantity: true, reserved: true, avgCost: true } } },
+      select: { id: true, sku: true, description: true, baseUnit: true, minStock: true, maxStock: true, location: true, costPrice: true, tracksLots: true, category: { select: { name: true } }, balances: { where: q.warehouseId ? { warehouseId: q.warehouseId } : {}, select: { warehouseId: true, quantity: true, reserved: true, avgCost: true } } },
       orderBy: { description: 'asc' },
     });
     let rows = products.map((p) => {
@@ -57,7 +62,8 @@ export class StockController {
         productId: p.id, sku: p.sku, description: p.description, category: p.category?.name ?? null, baseUnit: p.baseUnit,
         quantity: quantity.toString(), reserved: reserved.toString(), available: quantity.minus(reserved).toString(),
         minStock: p.minStock.toString(), location: p.location, avgCost: avg.toString(), stockValue: quantity.times(avg).toDecimalPlaces(2).toString(),
-        belowMin: quantity.lt(p.minStock),
+        belowMin: quantity.lt(p.minStock), tracksLots: p.tracksLots,
+        byWarehouse: p.balances.map((b) => ({ warehouseId: b.warehouseId, quantity: b.quantity.toString(), reserved: b.reserved.toString() })),
       };
     });
     if (q.lowStock === 'true') rows = rows.filter((r) => r.belowMin);
@@ -73,6 +79,7 @@ export class StockController {
       tenantId: ctx.tenantId,
       ...(q.productId ? { productId: q.productId } : {}),
       ...(q.type ? { type: q.type as any } : {}),
+      ...((q as any).warehouseId ? { warehouseId: (q as any).warehouseId } : {}),
       ...(q.from || q.to ? { createdAt: { gte: q.from, lte: q.to } } : {}),
     };
     const [items, total] = await Promise.all([
@@ -95,6 +102,8 @@ export class StockController {
       const m = await this.stock.move(tx, ctx, {
         productId: body.productId, warehouseId: body.warehouseId, type: body.type,
         quantity: D(body.quantity).times(sign), originType: 'ADJUSTMENT', reason: body.reason, idempotencyKey: body.idempotencyKey,
+        ...(sign > 0 && body.lotCode ? { lot: { code: body.lotCode, expiresAt: body.expiresAt ?? null } } : {}),
+        ...(sign < 0 && body.lotId ? { lotId: body.lotId } : {}),
       });
       await this.audit.log(ctx, 'stock.adjust', 'stock_movement', m.id, body, tx);
       return m;

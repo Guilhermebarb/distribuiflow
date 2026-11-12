@@ -349,6 +349,38 @@ export class ReportsService {
     return { start, end: now, startOfDay };
   }
 
+  /** Lotes com saldo que vencem em até `days` dias (inclui vencidos). */
+  async lotsExpiring(tenantId: string, days = 30): Promise<ReportResult> {
+    const limit = new Date(Date.now() + days * 86400_000);
+    const rows = await this.prisma.stockLotBalance.findMany({
+      where: { tenantId, quantity: { gt: 0 }, lot: { expiresAt: { lte: limit } } },
+      include: { lot: true }, orderBy: { lot: { expiresAt: 'asc' } },
+    });
+    const [products, whs] = await Promise.all([
+      this.prisma.product.findMany({ where: { tenantId, id: { in: [...new Set(rows.map((r) => r.lot.productId))] } }, select: { id: true, sku: true, description: true, baseUnit: true, costPrice: true } }),
+      this.prisma.warehouse.findMany({ where: { tenantId }, select: { id: true, name: true } }),
+    ]);
+    const pm = new Map(products.map((p) => [p.id, p]));
+    const wm = new Map(whs.map((w) => [w.id, w.name]));
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    return {
+      title: `Lotes vencidos ou vencendo em até ${days} dias`,
+      columns: [
+        { key: 'sku', label: 'SKU' }, { key: 'description', label: 'Produto' }, { key: 'lot', label: 'Lote' }, { key: 'expiresAt', label: 'Validade', type: 'date' },
+        { key: 'days', label: 'Dias', type: 'number' }, { key: 'warehouse', label: 'Depósito' }, { key: 'quantity', label: 'Quantidade', type: 'number' }, { key: 'unit', label: 'Un.' },
+        { key: 'value', label: 'Valor (custo)', type: 'money' },
+      ],
+      rows: rows.map((r) => {
+        const p = pm.get(r.lot.productId);
+        return {
+          sku: p?.sku, description: p?.description, lot: r.lot.code, expiresAt: r.lot.expiresAt, days: Math.floor((r.lot.expiresAt!.getTime() - today.getTime()) / 86400_000),
+          warehouse: wm.get(r.warehouseId), quantity: r.quantity.toString(), unit: p?.baseUnit, value: money(r.quantity.times(p?.costPrice ?? 0)).toString(),
+        };
+      }),
+      notes: ['Dias negativos = lote já vencido (não é usado nas vendas). Dê baixa como perda em Estoque › Ajuste / perda, escolhendo o lote.'],
+    };
+  }
+
   tzOf(tenantId: string) {
     return this.tz(tenantId);
   }

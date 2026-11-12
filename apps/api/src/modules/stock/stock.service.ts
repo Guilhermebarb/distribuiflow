@@ -20,6 +20,12 @@ export interface MoveInput {
   reason?: string;
   idempotencyKey?: string;
   reversalOfId?: string;
+  /** Entrada de produto com lote: código e validade (cria o lote se não existir). */
+  lot?: { code: string; expiresAt?: Date | null };
+  /** Saída de um lote específico (senão: lote que vence primeiro, sem vencidos). */
+  lotId?: string;
+  /** Entrada nos mesmos lotes de uma saída (transferência). */
+  lotCredits?: { lotId: string; quantity: DecValue }[];
 }
 
 type Ctx = Pick<RequestContext, 'tenantId' | 'userId' | 'permissions' | 'ip'>;
@@ -66,7 +72,7 @@ export class StockService {
     if (qty.isZero()) throw new BusinessError('ZERO_QUANTITY', 'Quantidade não pode ser zero');
     if (qty.decimalPlaces() > 3) throw new BusinessError('QTY_PRECISION', 'Quantidade com mais de 3 casas decimais');
 
-    const product = await tx.product.findFirst({ where: { id: input.productId, tenantId }, select: { id: true, description: true } });
+    const product = await tx.product.findFirst({ where: { id: input.productId, tenantId }, select: { id: true, description: true, tracksLots: true } });
     if (!product) throw new NotFound('Produto');
     const warehouse = await this.defaultWarehouse(tx, tenantId, input.warehouseId);
     await this.lockBalances(tx, tenantId, warehouse.id, [product.id]);
@@ -75,7 +81,7 @@ export class StockService {
     const newQty = balance.quantity.plus(qty);
 
     // Venda no balcão não pode consumir o que está reservado para pedidos confirmados.
-    if (input.type === 'SALE_OUT' && newQty.lt(balance.reserved) && !newQty.isNegative()) {
+    if ((input.type === 'SALE_OUT' || input.type === 'TRANSFER_OUT') && newQty.lt(balance.reserved) && !newQty.isNegative()) {
       throw new BusinessError(
         'STOCK_RESERVED',
         `Estoque de "${product.description}" reservado para pedidos: disponível ${balance.quantity.minus(balance.reserved).toString()}, solicitado ${qty.abs().toString()}`,
@@ -96,13 +102,13 @@ export class StockService {
     }
 
     let avgCost: Dec = balance.avgCost;
-    if (qty.isPositive() && input.unitCost !== undefined && input.type === 'PURCHASE_IN') {
+    if (qty.isPositive() && input.unitCost !== undefined && (input.type === 'PURCHASE_IN' || input.type === 'TRANSFER_IN')) {
       const cost = D(input.unitCost);
       avgCost = balance.quantity.lte(0) ? cost : roundCost(balance.quantity.times(balance.avgCost).plus(qty.times(cost)).dividedBy(newQty));
     }
 
     await tx.stockBalance.update({ where: { id: balance.id }, data: { quantity: newQty, avgCost } });
-    return tx.stockMovement.create({
+    const movement = await tx.stockMovement.create({
       data: {
         tenantId,
         warehouseId: warehouse.id,
@@ -120,6 +126,59 @@ export class StockService {
         reversalOfId: input.reversalOfId,
       },
     });
+    if (product.tracksLots || input.lotCredits?.length || input.reversalOfId) await this.applyLots(tx, tenantId, warehouse.id, product, movement.id, qty, input);
+    return movement;
+  }
+
+  /**
+   * Lotes da movimentação:
+   *  - estorno: espelha os lotes do movimento original;
+   *  - entrada: lote informado (obrigatório para produto com lote, exceto devoluções e créditos de transferência);
+   *  - saída: lote informado ou o que vence primeiro (FEFO), ignorando vencidos. O que faltar fica "sem lote".
+   */
+  private async applyLots(tx: Tx, tenantId: string, warehouseId: string, product: { id: string; description: string; tracksLots: boolean }, movementId: string, qty: Dec, input: MoveInput) {
+    const alloc: { lotId: string; quantity: Dec }[] = [];
+    if (input.reversalOfId) {
+      const orig = await tx.stockMovementLot.findMany({ where: { movementId: input.reversalOfId } });
+      for (const o of orig) alloc.push({ lotId: o.lotId, quantity: o.quantity.negated() });
+    } else if (qty.isPositive()) {
+      if (input.lotCredits?.length) {
+        for (const c of input.lotCredits) alloc.push({ lotId: c.lotId, quantity: D(c.quantity) });
+      } else if (input.lot?.code) {
+        const code = input.lot.code.trim().toUpperCase();
+        const lot = await tx.stockLot.upsert({
+          where: { tenantId_productId_code: { tenantId, productId: product.id, code } },
+          update: input.lot.expiresAt ? { expiresAt: input.lot.expiresAt } : {},
+          create: { tenantId, productId: product.id, code, expiresAt: input.lot.expiresAt ?? null },
+        });
+        alloc.push({ lotId: lot.id, quantity: qty });
+      } else if (product.tracksLots && ['PURCHASE_IN', 'ADJUSTMENT_IN'].includes(input.type)) {
+        throw new BusinessError('LOT_REQUIRED', `Informe o lote e a validade de "${product.description}"`);
+      }
+    } else {
+      let need = qty.abs();
+      const lots = input.lotId
+        ? await tx.stockLotBalance.findMany({ where: { tenantId, warehouseId, lotId: input.lotId }, include: { lot: true } })
+        : await tx.stockLotBalance.findMany({
+            where: { tenantId, warehouseId, quantity: { gt: 0 }, lot: { productId: product.id, OR: [{ expiresAt: null }, { expiresAt: { gte: new Date() } }] } },
+            include: { lot: true }, orderBy: [{ lot: { expiresAt: { sort: 'asc', nulls: 'last' } } }, { lot: { createdAt: 'asc' } }],
+          });
+      if (input.lotId && (!lots.length || lots[0].lot.productId !== product.id)) throw new BusinessError('LOT_NOT_FOUND', 'Lote não encontrado neste depósito');
+      if (input.lotId && lots[0].quantity.lt(need)) throw new BusinessError('LOT_INSUFFICIENT', `Lote ${lots[0].lot.code} tem apenas ${lots[0].quantity.toString()} disponível`);
+      for (const b of lots) {
+        if (need.lte(0)) break;
+        const take = b.quantity.lt(need) ? b.quantity : need;
+        if (take.gt(0)) { alloc.push({ lotId: b.lotId, quantity: take.negated() }); need = need.minus(take); }
+      }
+    }
+    for (const a of alloc) {
+      if (a.quantity.isZero()) continue;
+      await tx.$executeRaw`
+        INSERT INTO stock_lot_balances ("id","tenantId","lotId","warehouseId","quantity","updatedAt")
+        VALUES (${randomUUID()}, ${tenantId}, ${a.lotId}, ${warehouseId}, ${a.quantity}, now())
+        ON CONFLICT ("lotId","warehouseId") DO UPDATE SET "quantity" = stock_lot_balances."quantity" + EXCLUDED."quantity", "updatedAt" = now()`;
+      await tx.stockMovementLot.create({ data: { tenantId, movementId, lotId: a.lotId, quantity: a.quantity } });
+    }
   }
 
   /** Estorna uma movimentação (nunca apaga). Um movimento só pode ser estornado uma vez. */

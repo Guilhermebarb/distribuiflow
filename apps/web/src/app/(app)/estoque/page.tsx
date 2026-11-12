@@ -1,9 +1,10 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardCheck, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { ArrowRightLeft, CalendarClock, ClipboardCheck, Plus, RotateCcw, SlidersHorizontal, Warehouse } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { ProductPicker } from '@/components/product-picker';
+import { LotsList, TransferDialog, TransfersList, useWarehouses, WarehousesDialog } from '@/components/warehouses';
 import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, Field, Input, Modal, PageHeader, Pagination, Select, Spinner, StatusBadge } from '@/components/ui';
 import { api, newKey } from '@/lib/api';
@@ -15,14 +16,44 @@ function AdjustDialog({ onClose }: { onClose: () => void }) {
   const [type, setType] = useState('ADJUSTMENT_IN');
   const [quantity, setQuantity] = useState('');
   const [reason, setReason] = useState('');
+  const [warehouseId, setWarehouseId] = useState('');
+  const [lotCode, setLotCode] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
+  const [lotId, setLotId] = useState('');
   const [k] = useState(newKey);
-  const save = useAction(() => api('/stock/adjustments', { body: { productId: product.id, type, quantity: parseDecimal(quantity), reason, idempotencyKey: k } }), { success: 'Movimentação registrada', invalidate: ['/stock/balances', '/stock/movements', '/products'], onSuccess: onClose });
+  const whs = useWarehouses();
+  const active = (whs.data?.items ?? []).filter((w: any) => w.active);
+  const wId = warehouseId || active.find((w: any) => w.isDefault)?.id || '';
+  const entering = type === 'ADJUSTMENT_IN';
+  const lots = useQuery({ queryKey: ['stock-lots-of', product?.id, wId], queryFn: () => api('/stock/lots', { query: { productId: product.id, warehouseId: wId } }), enabled: !!product?.tracksLots && !entering && !!wId });
+  const save = useAction(() => api('/stock/adjustments', {
+    body: {
+      productId: product.id, type, quantity: parseDecimal(quantity), reason, idempotencyKey: k, warehouseId: wId || undefined,
+      ...(product.tracksLots && entering ? { lotCode, expiresAt: expiresAt || undefined } : {}),
+      ...(product.tracksLots && !entering && lotId ? { lotId } : {}),
+    },
+  }), { success: 'Movimentação registrada', invalidate: ['/stock/balances', '/stock/movements', '/products', 'stock-lots'], onSuccess: onClose });
   return (
-    <Modal open onClose={onClose} title="Ajuste de estoque" footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button loading={save.isPending} disabled={!product || !quantity || reason.length < 3} onClick={() => save.mutate(undefined)}>Registrar</Button></>}>
+    <Modal open onClose={onClose} title="Ajuste de estoque" footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button loading={save.isPending} disabled={!product || !quantity || reason.length < 3 || (product?.tracksLots && entering && !lotCode.trim())} onClick={() => save.mutate(undefined)}>Registrar</Button></>}>
       <div className="space-y-3">
         {product ? <p className="rounded-lg bg-surface-2 p-2 text-sm">{product.description} — saldo atual {num(product.stock)} {product.baseUnit} <button className="ml-2 text-brand" onClick={() => setProduct(undefined)}>trocar</button></p> : <ProductPicker onPick={setProduct} autoFocus />}
         <Field label="Tipo"><Select value={type} onChange={(e) => setType(e.target.value)}><option value="ADJUSTMENT_IN">Ajuste positivo</option><option value="ADJUSTMENT_OUT">Ajuste negativo</option><option value="LOSS">Perda / avaria</option></Select></Field>
+        {active.length > 1 && <Field label="Depósito"><Select value={wId} onChange={(e) => setWarehouseId(e.target.value)}>{active.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>}
         <Field label={`Quantidade (${product?.baseUnit ?? 'unidade base'})`}><Input inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
+        {product?.tracksLots && entering && (
+          <div className="grid gap-3 md:grid-cols-2">
+            <Field label="Lote *"><Input value={lotCode} onChange={(e) => setLotCode(e.target.value)} placeholder="Código do lote na embalagem" /></Field>
+            <Field label="Validade"><Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} /></Field>
+          </div>
+        )}
+        {product?.tracksLots && !entering && (
+          <Field label="Lote" hint="Em branco: o que vence primeiro (vencidos só escolhendo aqui)">
+            <Select value={lotId} onChange={(e) => setLotId(e.target.value)}>
+              <option value="">Automático (vence primeiro)</option>
+              {(lots.data ?? []).map((l: any) => <option key={l.lotId} value={l.lotId}>{l.code} · {num(l.quantity)} {product.baseUnit}{l.expiresAt ? ` · val. ${date(l.expiresAt)}` : ''}{l.daysToExpire < 0 ? ' (vencido)' : ''}</option>)}
+            </Select>
+          </Field>
+        )}
         <Field label="Justificativa *" hint="Obrigatória e registrada na auditoria."><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       </div>
     </Modal>
@@ -31,17 +62,22 @@ function AdjustDialog({ onClose }: { onClose: () => void }) {
 
 function Balances({ initialLow }: { initialLow: boolean }) {
   const [low, setLow] = useState(initialLow);
-  const list = useList('/stock/balances', { lowStock: low ? 'true' : undefined });
+  const [warehouseId, setWarehouseId] = useState('');
+  const whs = useWarehouses();
+  const active = (whs.data?.items ?? []).filter((w: any) => w.active);
+  const list = useList('/stock/balances', { lowStock: low ? 'true' : undefined, warehouseId: warehouseId || undefined });
+  const wName = (id: string) => whs.data?.items.find((w: any) => w.id === id)?.name ?? '';
   return (
     <Card>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Input className="max-w-sm" placeholder="Buscar produto" value={list.q} onChange={(e) => list.setQ(e.target.value)} />
+        {active.length > 1 && <Select className="w-52" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} aria-label="Depósito"><option value="">Todos os depósitos</option>{active.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} /> Somente abaixo do mínimo</label>
       </div>
       {list.isLoading ? <Spinner /> : (
         <DataTable rowKey="productId" rows={list.data?.items ?? []} empty={<Empty title="Nenhum produto" />} columns={[
           { key: 'sku', label: 'SKU' }, { key: 'description', label: 'Produto' }, { key: 'category', label: 'Categoria' },
-          { key: 'quantity', label: 'Saldo', align: 'right', render: (r: any) => <span className={cn(r.belowMin && 'font-semibold text-danger')}>{num(r.quantity)} {r.baseUnit}</span> },
+          { key: 'quantity', label: 'Saldo', align: 'right', render: (r: any) => <div><span className={cn(r.belowMin && 'font-semibold text-danger')}>{num(r.quantity)} {r.baseUnit}</span>{!warehouseId && active.length > 1 && r.byWarehouse?.length > 0 && <p className="text-[11px] text-muted">{r.byWarehouse.filter((b: any) => Number(b.quantity) !== 0).map((b: any) => `${wName(b.warehouseId)}: ${num(b.quantity)}`).join(' · ')}</p>}</div> },
           { key: 'minStock', label: 'Mínimo', align: 'right', render: (r: any) => num(r.minStock) },
           { key: 'avgCost', label: 'Custo médio', align: 'right', render: (r: any) => brl(r.avgCost) },
           { key: 'stockValue', label: 'Valor', align: 'right', render: (r: any) => brl(r.stockValue) },
@@ -143,20 +179,30 @@ function Inventories() {
 function StockInner() {
   const can = usePerm();
   const params = useSearchParams();
-  const [tab, setTab] = useState<'balances' | 'movements' | 'inventories'>('balances');
+  const [tab, setTab] = useState<'balances' | 'movements' | 'inventories' | 'lots' | 'transfers'>('balances');
   const [adjust, setAdjust] = useState(false);
+  const [whOpen, setWhOpen] = useState(false);
+  const [transfer, setTransfer] = useState(false);
   return (
     <div>
       <PageHeader title="Estoque" description="Saldos na unidade base, livro de movimentações auditável e inventários."
-        actions={can('stock.adjust') && <Button onClick={() => setAdjust(true)}><SlidersHorizontal className="h-4 w-4" /> Ajuste / perda</Button>} />
+        actions={<>
+          {can('settings.manage') && <Button variant="secondary" onClick={() => setWhOpen(true)}><Warehouse className="h-4 w-4" /> Depósitos</Button>}
+          {can('stock.adjust') && <Button variant="secondary" onClick={() => setTransfer(true)}><ArrowRightLeft className="h-4 w-4" /> Transferir</Button>}
+          {can('stock.adjust') && <Button onClick={() => setAdjust(true)}><SlidersHorizontal className="h-4 w-4" /> Ajuste / perda</Button>}
+        </>} />
       <div className="mb-4 flex gap-1 border-b border-base">
-        {([['balances', 'Saldos'], ['movements', 'Movimentações'], ['inventories', 'Inventários']] as const).map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} className={cn('flex items-center gap-1 border-b-2 px-4 py-2 text-sm', tab === k ? 'border-brand font-medium text-brand' : 'border-transparent text-muted')}>{k === 'inventories' && <ClipboardCheck className="h-4 w-4" />}{l}</button>
+        {([['balances', 'Saldos'], ['movements', 'Movimentações'], ['inventories', 'Inventários'], ['lots', 'Lotes e validade'], ['transfers', 'Transferências']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={cn('flex items-center gap-1 border-b-2 px-4 py-2 text-sm', tab === k ? 'border-brand font-medium text-brand' : 'border-transparent text-muted')}>{k === 'inventories' && <ClipboardCheck className="h-4 w-4" />}{k === 'lots' && <CalendarClock className="h-4 w-4" />}{l}</button>
         ))}
       </div>
       {tab === 'balances' && <Balances initialLow={params.get('lowStock') === 'true'} />}
       {tab === 'movements' && <Movements />}
       {tab === 'inventories' && <Inventories />}
+      {tab === 'lots' && <LotsList />}
+      {tab === 'transfers' && <TransfersList />}
+      {whOpen && <WarehousesDialog onClose={() => setWhOpen(false)} />}
+      {transfer && <TransferDialog onClose={() => setTransfer(false)} />}
       {adjust && <AdjustDialog onClose={() => setAdjust(false)} />}
     </div>
   );

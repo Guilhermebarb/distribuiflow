@@ -119,3 +119,8 @@ Checkout, recebimento de compra, baixas, ajustes, sangria e pedidos aceitam `ide
 - `app/loja/[slug]`: link público de pedidos (mobile-first).
 - `app/plataforma`: painel do administrador SaaS.
 - O frontend esconde ações sem permissão, mas **a autorização real é sempre da API**.
+
+## Depósitos, transferências e lotes
+- **Depósitos:** cada saldo é por depósito e produto. Limite de depósitos ativos = campo "unidades" do plano. Cada caixa pode vender de um depósito (`cash_registers.warehouseId`); compras podem entrar no depósito escolhido; pedidos da Central reservam e saem do depósito padrão.
+- **Transferência:** `TRANSFER_OUT` na origem e `TRANSFER_IN` no destino na mesma transação, com o custo médio da origem (o destino recalcula a média). Não consome estoque reservado. Saldos das duas pontas bloqueados em ordem fixa.
+- **Lotes:** produto com `tracksLots` exige lote (e validade) em compras e ajustes de entrada. Saídas consomem pelo vencimento (FEFO), ignorando lotes vencidos; o que faltar fica "sem lote" (estoque anterior à ativação). Cada movimento registra os lotes usados (`stock_movement_lots`); estornos e cancelamentos espelham os lotes, devoluções voltam aos lotes de onde a venda saiu, transferências levam os lotes junto. Relatório "Lotes vencendo" e lotes vencendo em 15 dias no e-mail diário.

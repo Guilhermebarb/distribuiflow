@@ -37,6 +37,7 @@ export const REPORTS: Record<string, Def> = {
   'orders-by-channel': { label: 'Pedidos por canal', perm: 'reports.view', group: 'Vendas', advanced: true, run: (s, t, q) => s.ordersByChannel(t, q.from, q.to) },
   'stock-current': { label: 'Estoque atual', perm: 'reports.view', group: 'Estoque', run: (s, t) => s.stockCurrent(t) },
   'stock-below-min': { label: 'Produtos abaixo do mínimo', perm: 'reports.view', group: 'Estoque', run: (s, t) => s.stockCurrent(t, true) },
+  'lots-expiring': { label: 'Lotes vencendo (30 dias)', perm: 'reports.view', group: 'Estoque', run: (s, t) => s.lotsExpiring(t, 30) },
   'stock-movements': { label: 'Histórico de movimentações', perm: 'reports.view', group: 'Estoque', run: (s, t, q) => s.stockMovements(t, q.from, q.to, q.type) },
   'goods-receipts': { label: 'Entradas de mercadorias', perm: 'reports.view', group: 'Compras', run: (s, t, q) => s.stockMovements(t, q.from, q.to, 'PURCHASE_IN') },
   'purchases-by-supplier': { label: 'Compras por fornecedor', perm: 'reports.view', group: 'Compras', advanced: true, run: (s, t, q) => s.purchasesBySupplier(t, q.from, q.to) },

@@ -201,6 +201,13 @@ export class AutomationsService implements OnModuleInit, OnModuleDestroy {
       } else if (cfg.dailySummary.enabled) {
         lines.push('ESTOQUE: nenhum produto abaixo do mínimo.', '');
       }
+      const lots = (await this.reports.lotsExpiring(tenantId, 15)).rows as any[];
+      if (lots.length) {
+        hasContent = true;
+        lines.push(`LOTES VENCIDOS OU VENCENDO EM 15 DIAS (${lots.length})`);
+        for (const r of lots.slice(0, 15)) lines.push(`  • ${r.description} — lote ${r.lot}: ${Number(r.quantity).toLocaleString('pt-BR')} ${r.unit}, ${r.days < 0 ? `vencido há ${-r.days} dia(s)` : r.days === 0 ? 'vence hoje' : `vence em ${r.days} dia(s)`} (${r.warehouse})`);
+        lines.push('');
+      }
     }
     const url = (process.env.APP_PUBLIC_URL ?? '').replace(/\/$/, '');
     const body = [`Bom dia! Este é o resumo automático de ${name}.`, '', ...lines, `Abrir o DistribuiFlow: ${url}/dashboard`, '', 'Para mudar ou desligar este e-mail: Configurações › Automações.'].join('\n');

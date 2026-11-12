@@ -1554,6 +1554,9 @@
                       }
                     ]
                   },
+                  "tracksLots": {
+                    "type": "boolean"
+                  },
                   "imageUrl": {
                     "anyOf": [
                       {
@@ -1857,6 +1860,9 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "tracksLots": {
+                    "type": "boolean"
                   },
                   "imageUrl": {
                     "anyOf": [
@@ -3383,6 +3389,15 @@
                   "idempotencyKey": {
                     "type": "string",
                     "maxLength": 80
+                  },
+                  "lotCode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "expiresAt": {},
+                  "lotId": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -3892,6 +3907,9 @@
                     "type": "string",
                     "maxLength": 80
                   },
+                  "warehouseId": {
+                    "type": "string"
+                  },
                   "items": {
                     "minItems": 1,
                     "type": "array",
@@ -3910,7 +3928,13 @@
                         "divergenceNote": {
                           "type": "string",
                           "maxLength": 300
-                        }
+                        },
+                        "lotCode": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "expiresAt": {}
                       },
                       "required": [
                         "purchaseOrderItemId",
@@ -8645,6 +8669,291 @@
         },
         "tags": [
           "Automações"
+        ]
+      }
+    },
+    "/api/stock/warehouses": {
+      "get": {
+        "operationId": "WarehousesController_warehouses",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estoque"
+        ]
+      },
+      "post": {
+        "operationId": "WarehousesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 60
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estoque"
+        ]
+      }
+    },
+    "/api/stock/warehouses/{id}": {
+      "patch": {
+        "operationId": "WarehousesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 60
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "isDefault": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estoque"
+        ]
+      }
+    },
+    "/api/stock/registers/{id}": {
+      "patch": {
+        "operationId": "WarehousesController_setRegister",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "warehouseId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "warehouseId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estoque"
+        ]
+      }
+    },
+    "/api/stock/transfers": {
+      "post": {
+        "operationId": "WarehousesController_transfer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "fromWarehouseId": {
+                    "type": "string"
+                  },
+                  "toWarehouseId": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "lotId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "quantity"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "fromWarehouseId",
+                  "toWarehouseId",
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estoque"
+        ]
+      },
+      "get": {
+        "operationId": "WarehousesController_transfers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estoque"
+        ]
+      }
+    },
+    "/api/stock/lots": {
+      "get": {
+        "operationId": "WarehousesController_lots",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estoque"
+        ]
+      }
+    },
+    "/api/stock/lots/{id}/expiry": {
+      "post": {
+        "operationId": "WarehousesController_setExpiry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "expiresAt": {
+                    "anyOf": [
+                      {},
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "expiresAt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estoque"
         ]
       }
     }

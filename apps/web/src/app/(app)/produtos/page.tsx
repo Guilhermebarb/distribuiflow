@@ -14,7 +14,7 @@ import { useAction, useList } from '@/lib/hooks';
 type Unit = { code: string; name: string; factor: string; salePrice?: string; barcode?: string; forSale: boolean; forPurchase: boolean };
 const emptyForm = {
   sku: '', description: '', categoryId: '', brand: '', mainSupplierId: '', baseUnit: 'UN', costPrice: '0', salePrice: '0', wholesalePrice: '', wholesaleMinQty: '',
-  minStock: '0', maxStock: '', location: '', ncm: '', cest: '', barcode: '', priceChangeReason: '',
+  minStock: '0', maxStock: '', location: '', ncm: '', cest: '', barcode: '', priceChangeReason: '', tracksLots: false as boolean,
 };
 
 function ProductForm({ product, onClose }: { product?: any; onClose: () => void }) {
@@ -38,7 +38,7 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
         sku: f.sku, description: f.description, categoryId: f.categoryId || null, brand: f.brand || null, mainSupplierId: f.mainSupplierId || null,
         baseUnit: f.baseUnit, costPrice: parseDecimal(String(f.costPrice)), salePrice: parseDecimal(String(f.salePrice)), wholesalePrice: dec(String(f.wholesalePrice)) ?? null,
         wholesaleMinQty: dec(String(f.wholesaleMinQty)) ?? null, minStock: parseDecimal(String(f.minStock)) || '0', maxStock: dec(String(f.maxStock)) ?? null,
-        location: f.location || null, ncm: f.ncm || null, cest: f.cest || null,
+        location: f.location || null, ncm: f.ncm || null, cest: f.cest || null, tracksLots: !!f.tracksLots,
       };
       if (editing) return api(`/products/${product.id}`, { method: 'PATCH', body: { ...body, priceChangeReason: f.priceChangeReason || undefined } });
       const created = await api('/products', {
@@ -73,6 +73,7 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
         <Field label="Estoque máximo"><Input inputMode="decimal" value={f.maxStock} onChange={set('maxStock')} /></Field>
         <Field label="Localização no depósito"><Input value={f.location} onChange={set('location')} /></Field>
         <Field label="NCM" hint="8 dígitos (confirme com o contador)"><Input inputMode="numeric" value={f.ncm} onChange={set('ncm')} /></Field>
+        <label className="flex items-start gap-2 self-end pb-2 text-sm md:col-span-2"><input type="checkbox" className="mt-1" checked={!!f.tracksLots} onChange={(e) => setF({ ...f, tracksLots: e.target.checked })} /><span>Controla lote e validade<span className="block text-xs text-muted">Entradas pedem lote e validade; as vendas saem do lote que vence primeiro.</span></span></label>
         <Field label="CEST"><Input value={f.cest} onChange={set('cest')} /></Field>
         {!editing && <Field label="Código de barras (unidade base)"><Input value={f.barcode} onChange={set('barcode')} /></Field>}
         {editing && <Field label="Motivo da alteração de preço" className="md:col-span-2"><Input value={f.priceChangeReason} onChange={set('priceChangeReason')} /></Field>}

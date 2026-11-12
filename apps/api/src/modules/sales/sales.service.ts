@@ -123,7 +123,8 @@ export class SalesService {
     if (customer && customer.status === 'INACTIVE') throw new BusinessError('CUSTOMER_INACTIVE', 'Cliente inativo');
 
     const settings = await tx.companySettings.findUniqueOrThrow({ where: { tenantId } });
-    const warehouse = await this.stock.defaultWarehouse(tx, tenantId);
+    const register = await tx.cashRegister.findUnique({ where: { id: session.cashRegisterId }, select: { warehouseId: true } });
+    const warehouse = await this.stock.defaultWarehouse(tx, tenantId, opts.orderId ? undefined : register?.warehouseId ?? undefined);
 
     // 3. Itens: conversão de embalagem, preço resolvido no servidor, desconto por item.
     const lines: {
@@ -402,7 +403,21 @@ export class SalesService {
       });
       for (const l of lines) {
         await tx.saleItem.update({ where: { id: l.item.id }, data: { returnedBaseQuantity: l.item.returnedBaseQuantity.plus(l.qty) } });
-        await this.stock.move(tx, ctx, { productId: l.item.productId, type: 'CUSTOMER_RETURN', quantity: l.qty, unitCost: l.item.unitCost, originType: 'SALES_RETURN', originId: ret.id, reference: `Devolução #${number} da venda #${sale.number}`, reason: input.reason });
+        // Volta para o depósito e os lotes de onde a venda saiu.
+        const out = await tx.stockMovement.findFirst({ where: { tenantId: ctx.tenantId, originType: 'SALE', originId: saleId, type: 'SALE_OUT', productId: l.item.productId } });
+        const outLots = out ? await tx.stockMovementLot.findMany({ where: { movementId: out.id } }) : [];
+        let left = D(l.qty);
+        const lotCredits: { lotId: string; quantity: Dec }[] = [];
+        for (const ol of outLots) {
+          if (left.lte(0)) break;
+          const take = ol.quantity.abs().lt(left) ? ol.quantity.abs() : left;
+          lotCredits.push({ lotId: ol.lotId, quantity: take });
+          left = left.minus(take);
+        }
+        await this.stock.move(tx, ctx, {
+          productId: l.item.productId, warehouseId: out?.warehouseId, type: 'CUSTOMER_RETURN', quantity: l.qty, unitCost: l.item.unitCost,
+          originType: 'SALES_RETURN', originId: ret.id, reference: `Devolução #${number} da venda #${sale.number}`, reason: input.reason, lotCredits,
+        });
       }
       const items = await tx.saleItem.findMany({ where: { saleId } });
       const fullyReturned = items.every((i) => i.returnedBaseQuantity.gte(i.baseQuantity));

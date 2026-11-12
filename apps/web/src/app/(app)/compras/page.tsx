@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ProductPicker } from '@/components/product-picker';
 import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, ErrorBox, Field, Input, Modal, PageHeader, Pagination, Select, Spinner, StatusBadge, Textarea } from '@/components/ui';
+import { useWarehouses } from '@/components/warehouses';
 import { api, newKey } from '@/lib/api';
 import { brl, date, num, parseDecimal } from '@/lib/format';
 import { useAction, useList } from '@/lib/hooks';
@@ -65,6 +66,10 @@ function OrderDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const { data, refetch, error } = useQuery({ queryKey: ['/purchases', id], queryFn: () => api(`/purchases/${id}`) });
   const [recv, setRecv] = useState<Record<string, string>>({});
   const [notesMap, setNotesMap] = useState<Record<string, string>>({});
+  const [lotMap, setLotMap] = useState<Record<string, { code: string; expiresAt: string }>>({});
+  const [warehouseId, setWarehouseId] = useState('');
+  const whs = useWarehouses();
+  const activeWh = (whs.data?.items ?? []).filter((w: any) => w.active);
   const [invoice, setInvoice] = useState('');
   const [extra, setExtra] = useState('');
   const [updateCost, setUpdateCost] = useState(true);
@@ -74,10 +79,10 @@ function OrderDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const cancel = useAction((reason: string) => api(`/purchases/${id}/cancel`, { body: { reason } }), { success: 'Pedido cancelado', invalidate: ['/purchases'], onSuccess: () => { setCancelOpen(false); refetch(); } });
   const receive = useAction(() => api(`/purchases/${id}/receipts`, {
     body: {
-      invoiceNumber: invoice || undefined, additionalCosts: parseDecimal(extra) || '0', updateCost, idempotencyKey: rk,
-      items: Object.entries(recv).filter(([, v]) => Number(parseDecimal(v)) > 0).map(([purchaseOrderItemId, v]) => ({ purchaseOrderItemId, quantity: parseDecimal(v), divergenceNote: notesMap[purchaseOrderItemId] || undefined })),
+      invoiceNumber: invoice || undefined, additionalCosts: parseDecimal(extra) || '0', updateCost, idempotencyKey: rk, warehouseId: warehouseId || undefined,
+      items: Object.entries(recv).filter(([, v]) => Number(parseDecimal(v)) > 0).map(([purchaseOrderItemId, v]) => ({ purchaseOrderItemId, quantity: parseDecimal(v), divergenceNote: notesMap[purchaseOrderItemId] || undefined, ...(lotMap[purchaseOrderItemId]?.code ? { lotCode: lotMap[purchaseOrderItemId].code, expiresAt: lotMap[purchaseOrderItemId].expiresAt || undefined } : {}) })),
     },
-  }), { success: 'Recebimento registrado: estoque e contas a pagar atualizados', invalidate: ['/purchases', '/stock/balances', '/products'], onSuccess: () => { setRecv({}); setNotesMap({}); setInvoice(''); setExtra(''); setRk(newKey()); refetch(); } });
+  }), { success: 'Recebimento registrado: estoque e contas a pagar atualizados', invalidate: ['/purchases', '/stock/balances', '/products'], onSuccess: () => { setRecv({}); setNotesMap({}); setLotMap({}); setInvoice(''); setExtra(''); setRk(newKey()); refetch(); } });
 
   if (!data) return <Modal open onClose={onClose} title="Pedido"><ErrorBox error={error} /><Spinner /></Modal>;
   const canReceive = can('purchases.receive') && ['APPROVED', 'PARTIALLY_RECEIVED'].includes(data.status);
@@ -96,11 +101,18 @@ function OrderDetail({ id, onClose }: { id: string; onClose: () => void }) {
         { key: 'r', label: 'Recebido (base)', align: 'right', render: (i: any) => `${num(i.receivedBaseQuantity)} / ${num(i.baseQuantity)}` },
         ...(canReceive ? [
           { key: 'in', label: `Receber agora (${'emb.'})`, align: 'right' as const, render: (i: any) => Number(i.pendingBaseQuantity) > 0 ? <Input className="ml-auto h-8 w-24 text-right" inputMode="decimal" placeholder={num(Number(i.pendingBaseQuantity) / Number(i.factor))} value={recv[i.id] ?? ''} onChange={(e) => setRecv({ ...recv, [i.id]: e.target.value })} /> : <Badge tone="green">Completo</Badge> },
+          ...(data.items.some((i: any) => i.product?.tracksLots) ? [{ key: 'lot', label: 'Lote e validade', render: (i: any) => i.product?.tracksLots && Number(i.pendingBaseQuantity) > 0 && (
+            <div className="flex gap-1">
+              <Input className="h-8 w-24" placeholder="Lote *" value={lotMap[i.id]?.code ?? ''} onChange={(e) => setLotMap({ ...lotMap, [i.id]: { code: e.target.value, expiresAt: lotMap[i.id]?.expiresAt ?? '' } })} />
+              <Input className="h-8 w-36" type="date" value={lotMap[i.id]?.expiresAt ?? ''} onChange={(e) => setLotMap({ ...lotMap, [i.id]: { code: lotMap[i.id]?.code ?? '', expiresAt: e.target.value } })} aria-label="Validade" />
+            </div>
+          ) }] : []),
           { key: 'div', label: 'Divergência', render: (i: any) => Number(i.pendingBaseQuantity) > 0 && <Input className="h-8" placeholder="opcional" value={notesMap[i.id] ?? ''} onChange={(e) => setNotesMap({ ...notesMap, [i.id]: e.target.value })} /> },
         ] : []),
       ]} />
       {canReceive && (
         <div className="mt-3 grid gap-3 md:grid-cols-3">
+          {activeWh.length > 1 && <Field label="Receber no depósito"><Select value={warehouseId || activeWh.find((w: any) => w.isDefault)?.id} onChange={(e) => setWarehouseId(e.target.value)}>{activeWh.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>}
           <Field label="Nº da NF do fornecedor"><Input value={invoice} onChange={(e) => setInvoice(e.target.value)} /></Field>
           <Field label="Custos adicionais (frete etc.)" hint="Rateado pelo valor dos itens"><Input inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} /></Field>
           <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={updateCost} onChange={(e) => setUpdateCost(e.target.checked)} /> Atualizar custo dos produtos</label>

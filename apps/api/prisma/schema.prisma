@@ -409,6 +409,8 @@ model Product {
   fiscalOrigin    String?
   fiscalData      Json?
   imageUrl        String?
+  /// Exige lote e validade nas entradas; saídas consomem o lote que vence primeiro (FEFO)
+  tracksLots      Boolean          @default(false)
   trackLots       Boolean          @default(false)
   active          Boolean          @default(true)
   createdAt       DateTime         @default(now())
@@ -583,17 +585,76 @@ model StockReservation {
   @@map("stock_reservations")
 }
 
-/// Preparado para controle de lotes/validade (fase posterior).
+/// Lote de um produto (código do fabricante + validade).
 model StockLot {
-  id        String    @id @default(cuid())
+  id        String            @id @default(cuid())
   tenantId  String
   productId String
   code      String
   expiresAt DateTime?
-  createdAt DateTime  @default(now())
+  createdAt DateTime          @default(now())
+  balances  StockLotBalance[]
 
   @@unique([tenantId, productId, code])
   @@map("stock_lots")
+}
+
+/// Quantidade de cada lote por depósito (na unidade base).
+model StockLotBalance {
+  id          String   @id @default(cuid())
+  tenantId    String
+  lotId       String
+  warehouseId String
+  quantity    Decimal  @default(0) @db.Decimal(18, 3)
+  updatedAt   DateTime @updatedAt
+  lot         StockLot @relation(fields: [lotId], references: [id])
+
+  @@unique([lotId, warehouseId])
+  @@index([tenantId, warehouseId])
+  @@map("stock_lot_balances")
+}
+
+/// Quais lotes cada movimentação usou (quantidade assinada, como no movimento).
+model StockMovementLot {
+  id         String  @id @default(cuid())
+  tenantId   String
+  movementId String
+  lotId      String
+  quantity   Decimal @db.Decimal(18, 3)
+
+  @@index([movementId])
+  @@index([tenantId, lotId])
+  @@map("stock_movement_lots")
+}
+
+/// Transferência de mercadoria entre depósitos (saída e entrada na mesma operação).
+model StockTransfer {
+  id              String              @id @default(cuid())
+  tenantId        String
+  number          Int
+  fromWarehouseId String
+  toWarehouseId   String
+  notes           String?
+  userId          String?
+  idempotencyKey  String?
+  createdAt       DateTime            @default(now())
+  items           StockTransferItem[]
+
+  @@unique([tenantId, number])
+  @@unique([tenantId, idempotencyKey])
+  @@map("stock_transfers")
+}
+
+model StockTransferItem {
+  id         String        @id @default(cuid())
+  tenantId   String
+  transferId String
+  productId  String
+  quantity   Decimal       @db.Decimal(18, 3)
+  unitCost   Decimal       @db.Decimal(14, 4)
+  transfer   StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+
+  @@map("stock_transfer_items")
 }
 
 enum InventoryStatus {
@@ -709,6 +770,8 @@ model GoodsReceipt {
   tenantId        String
   number          Int
   purchaseOrderId String
+  /// Depósito que recebeu (vazio = padrão)
+  warehouseId     String?
   invoiceNumber   String?
   additionalCosts Decimal            @default(0) @db.Decimal(14, 2)
   total           Decimal            @default(0) @db.Decimal(14, 2)
@@ -1039,12 +1102,14 @@ model PaymentProviderEvent {
 // ───────────────────────────── CAIXA ─────────────────────────────
 
 model CashRegister {
-  id        String        @id @default(cuid())
-  tenantId  String
-  name      String
-  active    Boolean       @default(true)
-  createdAt DateTime      @default(now())
-  sessions  CashSession[]
+  id          String        @id @default(cuid())
+  tenantId    String
+  name        String
+  /// Depósito de onde as vendas deste caixa baixam o estoque (vazio = depósito padrão)
+  warehouseId String?
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  sessions    CashSession[]
 
   @@unique([tenantId, name])
   @@map("cash_registers")
