@@ -1,17 +1,26 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut } from 'lucide-react';
+import { Building2, LogOut, Mail, Plug, Tags } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { EmailSettingsCard } from '@/components/email-settings';
 import { FocusPlatformCard } from '@/components/integrations';
 import { Logo } from '@/components/logo';
 import { useMe } from '@/components/providers';
 import { Button, Card, ConfirmDialog, DataTable, Field, Input, Modal, Select, Spinner, Stat, StatusBadge } from '@/components/ui';
 import { api } from '@/lib/api';
-import { brl, date, maskCpfCnpj, parseDecimal } from '@/lib/format';
+import { brl, cn, date, maskCpfCnpj, parseDecimal } from '@/lib/format';
+
 import { useAction } from '@/lib/hooks';
+
+const TABS = [
+  { key: 'empresas', label: 'Empresas', icon: Building2 },
+  { key: 'planos', label: 'Planos', icon: Tags },
+  { key: 'email', label: 'E-mail do sistema', icon: Mail },
+  { key: 'integracoes', label: 'Integrações', icon: Plug },
+] as const;
+type Tab = (typeof TABS)[number]['key'];
 
 export default function PlatformPage() {
   const { data: me, isLoading } = useMe();
@@ -24,6 +33,12 @@ export default function PlatformPage() {
   const [planFor, setPlanFor] = useState<any>(null);
   const [planCode, setPlanCode] = useState('');
   const [editPlan, setEditPlan] = useState<any>(null);
+  const [tab, setTab] = useState<Tab>('empresas');
+  useEffect(() => {
+    const h = window.location.hash.slice(1);
+    if (TABS.some((t) => t.key === h)) setTab(h as Tab);
+  }, []);
+  const go = (t: Tab) => { setTab(t); history.replaceState(null, '', `#${t}`); };
   const inv = ['p-metrics', 'p-tenants', 'p-plans'];
   const setStatus = useAction((reason: string) => api(`/platform/tenants/${action!.tenant.id}/status`, { method: 'PATCH', body: { status: action!.status, reason } }), { success: 'Status atualizado', invalidate: inv, onSuccess: () => setAction(null) });
   const changePlan = useAction((reason: string) => api(`/platform/tenants/${planFor.id}/plan`, { method: 'PATCH', body: { planCode, reason } }), { success: 'Plano alterado', invalidate: inv, onSuccess: () => setPlanFor(null) });
@@ -43,7 +58,15 @@ export default function PlatformPage() {
       </header>
       <main className="space-y-4 p-5">
         <p className="text-sm text-muted">Painel separado do ambiente das distribuidoras. Exibe somente dados cadastrais e comerciais — dados operacionais das empresas não são acessíveis aqui. Todas as ações são auditadas.</p>
-        {metrics.data && (
+        <nav className="flex gap-1 overflow-x-auto border-b border-base" role="tablist">
+          {TABS.map(({ key, label, icon: Icon }) => (
+            <button key={key} role="tab" aria-selected={tab === key} onClick={() => go(key)}
+              className={cn('flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2 text-sm', tab === key ? 'border-brand font-medium text-brand' : 'border-transparent text-muted hover:text-current')}>
+              <Icon className="h-4 w-4" /> {label}
+            </button>
+          ))}
+        </nav>
+        {tab === 'empresas' && metrics.data && (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <Stat label="MRR (pagantes)" value={brl(metrics.data.mrr)} tone="success" />
             <Stat label="MRR potencial" value={brl(metrics.data.potentialMrr)} hint="inclui avaliações" />
@@ -53,7 +76,7 @@ export default function PlatformPage() {
             <Stat label="Faturas vencidas" value={metrics.data.overdueInvoices} hint={brl(metrics.data.overdueAmount)} tone={metrics.data.overdueInvoices ? 'danger' : undefined} />
           </div>
         )}
-        <Card title="Empresas">
+        {tab === 'empresas' && <Card title="Empresas">
           {tenants.isLoading ? <Spinner /> : <DataTable rows={tenants.data ?? []} columns={[
             { key: 'name', label: 'Empresa', render: (t: any) => <div><p>{t.company?.legalName ?? t.name}{t.isDemo && <span className="ml-1 text-xs text-warning">[DEMO]</span>}</p><p className="text-xs text-muted">{t.company?.document ? maskCpfCnpj(t.company.document) : ''} {t.company?.city ? `· ${t.company.city}/${t.company.state ?? ''}` : ''}</p></div> },
             { key: 'plan', label: 'Plano', render: (t: any) => t.subscription?.plan.name }, { key: 'price', label: 'Mensalidade', align: 'right', render: (t: any) => brl(t.subscription?.priceMonthly) },
@@ -66,17 +89,17 @@ export default function PlatformPage() {
               </div>
             ) },
           ]} />}
-        </Card>
-        <EmailSettingsCard />
-        <FocusPlatformCard />
-        <Card title="Planos comerciais (valores editáveis)">
+        </Card>}
+        {tab === 'email' && <EmailSettingsCard />}
+        {tab === 'integracoes' && <FocusPlatformCard />}
+        {tab === 'planos' && <Card title="Planos comerciais (valores editáveis)">
           <DataTable rows={plans.data ?? []} columns={[
             { key: 'name', label: 'Plano' }, { key: 'priceMonthly', label: 'Preço/mês', align: 'right', render: (p: any) => brl(p.priceMonthly) },
             { key: 'maxUsers', label: 'Usuários', align: 'right', render: (p: any) => p.maxUsers ?? 'ilimitado' }, { key: 'features', label: 'Recursos', render: (p: any) => <span className="text-xs">{p.features.map((f: any) => f.featureKey).join(', ')}</span> },
             { key: 'active', label: '', render: (p: any) => <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} /> },
             { key: 'a', label: '', align: 'right', render: (p: any) => <Button size="sm" variant="ghost" onClick={() => setEditPlan({ ...p, featuresText: p.features.map((f: any) => f.featureKey).join(', ') })}>Editar</Button> },
           ]} />
-        </Card>
+        </Card>}
       </main>
       <ConfirmDialog open={!!action} requireReason danger={action?.status === 'SUSPENDED'} title={action?.status === 'SUSPENDED' ? 'Suspender empresa' : 'Reativar empresa'} confirmLabel="Confirmar" loading={setStatus.isPending} onClose={() => setAction(null)} onConfirm={(r) => setStatus.mutate(r)}
         message={action?.status === 'SUSPENDED' ? 'A suspensão preserva todos os registros; a empresa mantém acesso de consulta e exportação conforme a política contratual.' : 'O acesso completo será restabelecido.'} />
