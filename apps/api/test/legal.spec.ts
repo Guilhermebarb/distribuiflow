@@ -1,7 +1,7 @@
 /**
  * Registro do aceite dos Termos de Uso / Política de Privacidade (LGPD).
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { LEGAL_TERMS_VERSION } from '../src/modules/auth/auth.service';
@@ -11,8 +11,10 @@ describe('Aceite dos termos', () => {
   beforeAll(async () => { await startApp(); });
   afterAll(async () => { await app.close(); });
 
-  it('a versão da API é a mesma publicada no site', () => {
-    const web = readFileSync(join(__dirname, '../../web/src/lib/legal.ts'), 'utf8');
+  // O contêiner de testes da API não tem o código do site; no CI e localmente a checagem roda.
+  const webFile = join(__dirname, '../../web/src/lib/legal.ts');
+  (existsSync(webFile) ? it : it.skip)('a versão da API é a mesma publicada no site', () => {
+    const web = readFileSync(webFile, 'utf8');
     expect(web).toContain(`version: '${LEGAL_TERMS_VERSION}'`);
   });
 
