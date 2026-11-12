@@ -23,7 +23,9 @@ export async function createApp(opts: { logger?: boolean } = {}): Promise<INestA
     logger: opts.logger === false ? false : new JsonLogger(),
   });
   app.setGlobalPrefix('api');
-  app.set('trust proxy', 1);
+  // Quantos proxies confiáveis ficam na frente da API (para obter o IP real do cliente):
+  // Docker padrão = 2 (proxy HTTPS → Next.js → API). Errar este número faz o rate limit agrupar usuários.
+  app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
   app.use(helmet());
   app.use(cookieParser());
   app.useBodyParser('json', { limit: '6mb' });

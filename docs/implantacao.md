@@ -61,6 +61,7 @@ Referência completa e comentada: [`.env.example`](../.env.example) (desenvolvim
 | `MAIL_PROVIDER`, `SMTP_*`, `MAIL_FROM` | recomendado | E-mail transacional |
 | `SESSION_TTL_HOURS` | não | Duração da sessão (padrão 12) |
 | `RATE_LIMIT_PER_MIN` | não | Limite global por IP (padrão 300) |
+| `TRUST_PROXY` | não | Proxies na frente da API (compose: 2 = proxy HTTPS + Next). Ajuste se houver CDN/balanceador extra |
 | `LOOKUP_PROVIDER` | não | `off` desliga consulta CNPJ/CEP |
 | `EXPOSE_DOCS` | não | `true` publica `/api/docs` em produção |
 | `FISCAL_PROVIDER`, `PIX_PROVIDER` | não | `test` / `sandbox` até integrar provedores reais |
