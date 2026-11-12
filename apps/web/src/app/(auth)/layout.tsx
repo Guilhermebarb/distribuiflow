@@ -1,15 +1,12 @@
-import { Bricolage_Grotesque, JetBrains_Mono, Saira_Stencil_One } from 'next/font/google';
 import Link from 'next/link';
 import { AuthShowcase, Conveyor } from '@/components/auth-showcase';
 import { Logo } from '@/components/logo';
+import { dfFonts } from '@/lib/fonts';
 
-const display = Bricolage_Grotesque({ subsets: ['latin'], weight: ['700'], variable: '--font-df-display', display: 'swap' });
-const mono = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-df-mono', display: 'swap' });
-const stencil = Saira_Stencil_One({ subsets: ['latin'], weight: '400', variable: '--font-df-stencil', display: 'swap' });
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <main className={`grid min-h-screen lg:grid-cols-[1.1fr_1fr] ${display.variable} ${mono.variable} ${stencil.variable}`}>
+    <main className={`grid min-h-screen lg:grid-cols-[1.1fr_1fr] ${dfFonts}`}>
       <AuthShowcase />
       <div className="df-form-side flex flex-col items-center justify-center p-6">
         <div className="w-full max-w-md">

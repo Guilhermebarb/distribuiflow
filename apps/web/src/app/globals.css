@@ -123,3 +123,45 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   .df-box:nth-child(1) { left: 4%; } .df-box:nth-child(2) { left: 22%; } .df-box:nth-child(3) { left: 38%; }
   .df-box:nth-child(4) { left: 52%; } .df-box:nth-child(5) { left: 71%; } .df-box:nth-child(6) { left: 85%; }
 }
+
+/* ───────── Boas-vindas: mesmo galpão do login ───────── */
+.df-welcome { padding: 1.5rem 1.25rem 0; gap: 1.5rem; }
+@media (min-width: 1024px) { .df-welcome { padding: 2.25rem 3rem 0; } }
+.df-welcome-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: center; flex: 1; width: 100%; max-width: 72rem; margin: 0 auto; }
+@media (min-width: 1024px) { .df-welcome-body { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 4rem; } }
+.df-welcome .df-headline { font-size: clamp(2.8rem, 6vw, 5rem); }
+.df-welcome-panel {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; padding: 1.25rem; border-radius: 16px;
+  background: rgba(10, 22, 48, 0.72); border: 1px solid rgba(141, 180, 255, 0.16);
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.7); backdrop-filter: blur(6px);
+  animation: df-in 0.5s ease-out both;
+}
+.df-company { display: flex; align-items: center; gap: 0.9rem; padding: 0.9rem 1rem; border-radius: 12px; background: rgba(244, 183, 64, 0.07); border: 1px solid rgba(244, 183, 64, 0.35); }
+.df-company-name { font-weight: 600; font-size: 1.05rem; color: #F5F8FE; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.df-company-meta { font-size: 12px; color: #9DB2D9; }
+.df-label { font-family: var(--font-df-mono), ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: #7E95C2; }
+.df-chip { font-family: var(--font-df-mono), ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; color: #86EFAC; background: rgba(34, 197, 94, 0.12); }
+.df-chip--warn { color: #FCD34D; background: rgba(245, 158, 11, 0.14); }
+.df-tenants { display: grid; gap: 6px; }
+.df-tenant { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0.8rem; border-radius: 10px; border: 1px solid rgba(141, 180, 255, 0.14); color: #DDE7F8; text-align: left; font-size: 14px; }
+.df-tenant:hover { background: rgba(141, 180, 255, 0.08); }
+.df-tenant.is-active { border-color: #F4B740; }
+.df-notice { font-size: 13px; padding: 0.7rem 0.9rem; border-radius: 10px; color: #FDE68A; background: rgba(245, 158, 11, 0.12); }
+.df-shortcuts { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
+.df-shortcut { display: grid; gap: 2px; padding: 0.8rem 0.9rem; border-radius: 12px; border: 1px solid rgba(141, 180, 255, 0.14); background: rgba(141, 180, 255, 0.05); transition: border-color 0.15s, transform 0.15s, background 0.15s; }
+.df-shortcut:hover { border-color: rgba(141, 180, 255, 0.45); background: rgba(141, 180, 255, 0.1); transform: translateY(-2px); }
+.df-shortcut-label { margin-top: 0.35rem; font-weight: 600; font-size: 14px; color: #F5F8FE; }
+.df-cta {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; height: 3.25rem; border-radius: 12px;
+  font-weight: 600; font-size: 1rem; color: #fff; background: #2563EB; box-shadow: 0 12px 30px -12px rgba(37, 99, 235, 0.9);
+  transition: background 0.15s, transform 0.15s;
+}
+.df-cta:hover { background: #1D4FD8; transform: translateY(-1px); }
+.df-cta svg { transition: transform 0.2s; }
+.df-cta:hover svg { transform: translateX(3px); }
+.df-ghost { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 13px; color: #BBD0F5; padding: 0.4rem 0.6rem; border-radius: 8px; }
+.df-ghost:hover { color: #fff; background: rgba(141, 180, 255, 0.1); }
+.df-welcome .df-belt { margin: 0 -1.25rem; }
+@media (min-width: 1024px) { .df-welcome .df-belt { margin: 0 -3rem; } }
+.df-welcome :focus-visible { outline: 2px solid #F4B740; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .df-welcome-panel { animation: none; } .df-shortcut:hover, .df-cta:hover { transform: none; } }

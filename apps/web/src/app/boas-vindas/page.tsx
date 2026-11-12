@@ -1,62 +1,136 @@
 'use client';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Building2 } from 'lucide-react';
+import { ArrowRight, Building2, LayoutDashboard, LogOut, Package, ScanBarcode, ShieldCheck, ShoppingBag } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Conveyor } from '@/components/auth-showcase';
 import { Logo } from '@/components/logo';
 import { useMe } from '@/components/providers';
-import { Button, Spinner } from '@/components/ui';
+import { Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
+
+/** Saudação pela hora local. */
+function greeting(h: number) {
+  return h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+}
+
+function useNow() {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+/** Atalhos reais conforme as permissões do perfil. */
+const SHORTCUTS = [
+  { perm: 'sales.create', href: '/pdv', label: 'Frente de caixa', hint: 'Vender no balcão', icon: ScanBarcode },
+  { perm: 'orders.view', href: '/pedidos', label: 'Central de pedidos', hint: 'WhatsApp e link da loja', icon: ShoppingBag },
+  { perm: 'dashboard.view', href: '/dashboard', label: 'Painel', hint: 'Vendas e caixa do dia', icon: LayoutDashboard },
+  { perm: 'products.view', href: '/produtos', label: 'Produtos e estoque', hint: 'Caixas, fardos e unidades', icon: Package },
+];
 
 export default function WelcomePage() {
   const { data: me, isLoading } = useMe();
   const router = useRouter();
   const qc = useQueryClient();
+  const now = useNow();
 
   useEffect(() => {
     if (me && !me.activeTenant && me.user.isPlatformAdmin) router.replace('/plataforma');
   }, [me, router]);
 
-  if (isLoading || !me) return <Spinner />;
+  if (isLoading || !me) return <div className="df-showcase flex min-h-screen items-center justify-center"><Spinner /></div>;
   const t = me.activeTenant;
-  const home = t?.permissions.includes('dashboard.view') ? '/dashboard' : t?.permissions.includes('sales.create') ? '/pdv' : '/produtos';
+  const perms = new Set(t?.permissions ?? []);
+  const home = perms.has('dashboard.view') ? '/dashboard' : perms.has('sales.create') ? '/pdv' : '/produtos';
+  const shortcuts = SHORTCUTS.filter((s) => perms.has(s.perm)).slice(0, 3);
+  const firstName = me.user.name.split(' ')[0];
+  const company = t ? t.company?.tradeName || t.company?.legalName || t.name : null;
 
   async function switchTo(id: string) {
     await api('/auth/switch-tenant', { body: { tenantId: id } });
     await qc.invalidateQueries();
   }
+  async function logout() {
+    await api('/auth/logout', { body: {} });
+    qc.clear();
+    router.push('/login');
+  }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-dark to-brand p-6">
-      <div className="w-full max-w-lg rounded-2xl bg-surface p-8 text-center shadow-2xl">
-        <div className="mb-6 flex justify-center"><Logo /></div>
-        <h1 className="text-2xl font-semibold">Bem-vindo ao DistribuiFlow</h1>
-        <p className="mt-1 text-muted">Olá, {me.user.name}.</p>
-        {t && (
-          <div className="mx-auto mt-6 flex items-center justify-center gap-3 rounded-xl border border-base bg-surface-2 p-4">
-            <Building2 className="h-6 w-6 text-brand" />
-            <div className="text-left">
-              <p className="font-medium">{t.company?.tradeName || t.company?.legalName || t.name}</p>
-              <p className="text-xs text-muted">Perfil: {t.role.name}{t.plan ? ` · Plano ${t.plan.name}` : ''}</p>
+    <main className="df-showcase df-welcome flex min-h-screen">
+      <header className="flex items-center justify-between gap-4">
+        <Logo className="text-white [&_span_span]:text-[#8DB4FF]" />
+        <div className="flex items-center gap-4">
+          {now && (
+            <span className="hidden sm:block"><span className="df-live">
+              <span className="df-live-dot" />
+              {now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })} · {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+            </span></span>
+          )}
+          <button onClick={logout} className="df-ghost"><LogOut className="h-4 w-4" /> Sair</button>
+        </div>
+      </header>
+
+      <section className="df-welcome-body">
+        <div>
+          <h1 className="df-headline">{now ? greeting(now.getHours()) : 'Olá'},<br />{firstName}.</h1>
+          <p className="df-sub">{t ? 'Tudo pronto para começar o dia.' : 'Você ainda não tem uma empresa ativa.'}</p>
+        </div>
+
+        <div className="df-welcome-panel">
+          {t && (
+            <div className="df-company">
+              <Building2 className="h-6 w-6 shrink-0 text-[#F4B740]" />
+              <div className="min-w-0 flex-1">
+                <p className="df-company-name">{company}</p>
+                <p className="df-company-meta">{t.role.name}{t.plan ? ` · Plano ${t.plan.name}` : ' · Sem plano'}</p>
+              </div>
+              {t.status === 'SUSPENDED' ? <span className="df-chip df-chip--warn">Só consulta</span> : <span className="df-chip">Ativa</span>}
             </div>
-          </div>
-        )}
-        {me.tenants.length > 1 && (
-          <div className="mt-4 text-left text-sm">
-            <p className="mb-2 text-xs font-semibold uppercase text-muted">Trocar empresa</p>
-            <div className="space-y-1">
+          )}
+
+          {me.tenants.length > 1 && (
+            <div className="df-tenants">
+              <p className="df-label">Trocar de empresa</p>
               {me.tenants.map((x) => (
-                <button key={x.id} onClick={() => switchTo(x.id)} className={`w-full rounded-lg border border-base px-3 py-2 text-left hover:bg-surface-2 ${x.id === t?.id ? 'ring-2 ring-brand' : ''}`}>
-                  {x.name} <span className="text-xs text-muted">· {x.role}</span>
+                <button key={x.id} onClick={() => switchTo(x.id)} className={`df-tenant ${x.id === t?.id ? 'is-active' : ''}`}>
+                  <span className="truncate">{x.name}</span><span className="df-company-meta">{x.role}</span>
                 </button>
               ))}
             </div>
-          </div>
-        )}
-        {t?.status === 'SUSPENDED' && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Empresa suspensa: acesso somente para consulta e exportação de dados.</p>}
-        <Button size="lg" className="mt-8 w-full" onClick={() => router.push(home)}>ACESSAR SISTEMA <ArrowRight className="h-4 w-4" /></Button>
-        {me.user.isPlatformAdmin && <Button variant="ghost" className="mt-2 w-full" onClick={() => router.push('/plataforma')}>Painel da plataforma</Button>}
-      </div>
+          )}
+
+          {t?.status === 'SUSPENDED' && <p className="df-notice">Empresa suspensa: acesso somente para consulta e exportação de dados.</p>}
+
+          {shortcuts.length > 0 && (
+            <div className="df-shortcuts">
+              {shortcuts.map((s) => (
+                <Link key={s.href} href={s.href} className="df-shortcut">
+                  <s.icon className="h-5 w-5 text-[#8DB4FF]" />
+                  <span className="df-shortcut-label">{s.label}</span>
+                  <span className="df-company-meta">{s.hint}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {t && (
+            <button onClick={() => router.push(home)} className="df-cta">
+              Acessar sistema <ArrowRight className="h-5 w-5" />
+            </button>
+          )}
+          {me.user.isPlatformAdmin && (
+            <Link href="/plataforma" className="df-ghost justify-center"><ShieldCheck className="h-4 w-4" /> Painel da plataforma</Link>
+          )}
+        </div>
+      </section>
+
+      <Conveyor />
     </main>
   );
 }
