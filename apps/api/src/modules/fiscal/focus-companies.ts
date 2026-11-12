@@ -94,7 +94,11 @@ export function buildCompanyBody(company: any, input: CompanyInput, creating: bo
 /** Erros da API de Empresas em português claro (sem ecoar o certificado nem a senha). */
 function companyError(status: number, data: any): never {
   if (status === 422 || status === 400) {
-    const msgs = (data?.erros ?? []).map((e: any) => String(e.mensagem ?? '').replace(/^Arquivo certificado base64\s*/i, 'Certificado: ')).filter(Boolean);
+    const label: Record<string, string> = { arquivo_certificado_base64: 'Certificado', senha_certificado: 'Certificado', cnpj: 'CNPJ', inscricao_estadual: 'Inscrição estadual', cep: 'CEP', municipio: 'Município' };
+    const msgs = (data?.erros ?? []).map((e: any) => {
+      const m = String(e.mensagem ?? '').replace(/^Arquivo certificado base64\s*/i, '').trim();
+      return m && label[e.campo] ? `${label[e.campo]}: ${m}` : m;
+    }).filter(Boolean);
     throw new BusinessError('FOCUS_COMPANY_INVALID', `A Focus NFe recusou o cadastro: ${msgs.join('; ') || data?.mensagem || 'dados inválidos'}.`);
   }
   if (status === 404) throw new BusinessError('FOCUS_COMPANY_NOT_FOUND', 'A empresa não foi encontrada na conta Focus da plataforma.');
