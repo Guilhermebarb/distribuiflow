@@ -24,6 +24,7 @@ export interface AsaasPayment {
   invoiceUrl?: string;
   bankSlipUrl?: string | null;
   externalReference?: string | null;
+  subscription?: string | null;
 }
 
 export function keyMatchesEnv(apiKey: string, env: AsaasEnv) {
@@ -36,7 +37,7 @@ export class AsaasClient {
 
   constructor(readonly env: AsaasEnv, private readonly apiKey: string) {}
 
-  async request<T = any>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  async request<T = any>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
     let res: Response;
     try {
       res = await AsaasClient.fetchImpl(`${ASAAS_BASE[this.env]}${path}`, {

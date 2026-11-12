@@ -7894,6 +7894,225 @@
           "Integrações"
         ]
       }
+    },
+    "/api/billing": {
+      "get": {
+        "operationId": "BillingController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Assinatura"
+        ]
+      }
+    },
+    "/api/billing/subscribe": {
+      "post": {
+        "operationId": "BillingController_subscribe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Assinatura"
+        ]
+      }
+    },
+    "/api/billing/sync": {
+      "post": {
+        "operationId": "BillingController_sync",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Assinatura"
+        ]
+      }
+    },
+    "/api/platform/settings/asaas": {
+      "get": {
+        "operationId": "PlatformBillingController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Plataforma"
+        ]
+      },
+      "put": {
+        "operationId": "PlatformBillingController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "environment": {
+                    "type": "string",
+                    "enum": [
+                      "SANDBOX",
+                      "PRODUCTION"
+                    ]
+                  },
+                  "apiKey": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "environment",
+                  "apiKey"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Plataforma"
+        ]
+      },
+      "delete": {
+        "operationId": "PlatformBillingController_remove",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Plataforma"
+        ]
+      }
+    },
+    "/api/platform/billing/run": {
+      "post": {
+        "operationId": "PlatformBillingController_run",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Plataforma"
+        ]
+      }
+    },
+    "/api/platform/tenants/{id}/billing-exempt": {
+      "patch": {
+        "operationId": "PlatformBillingController_exempt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "exempt": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "exempt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Plataforma"
+        ]
+      }
+    },
+    "/api/platform/tenants/{id}/subscribe": {
+      "post": {
+        "operationId": "PlatformBillingController_subscribe",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Plataforma"
+        ]
+      }
+    },
+    "/api/webhooks/asaas-platform/{webhookId}": {
+      "post": {
+        "operationId": "PlatformBillingWebhookController_webhook",
+        "parameters": [
+          {
+            "name": "webhookId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asaas-access-token",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Webhooks"
+        ]
+      }
     }
   },
   "info": {

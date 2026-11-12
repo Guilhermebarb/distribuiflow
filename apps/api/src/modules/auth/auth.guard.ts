@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { timingSafeEqual } from 'node:crypto';
-import { AUTH_ONLY, IS_PUBLIC, PERMS, PLATFORM_ADMIN, RequestContext } from '../../common/context';
+import { ALLOW_SUSPENDED, AUTH_ONLY, IS_PUBLIC, PERMS, PLATFORM_ADMIN, RequestContext } from '../../common/context';
 import { Forbidden } from '../../common/errors';
 import { PrismaService } from '../../prisma/prisma.service';
 import { sha256 } from './auth.service';
@@ -80,7 +80,7 @@ export class AuthGuard implements CanActivate {
     });
     if (!membership || !membership.active) throw new Forbidden('Sem acesso a esta empresa', 'TENANT_FORBIDDEN');
     if (membership.tenant.status === 'CANCELLED') throw new Forbidden('Empresa cancelada', 'TENANT_CANCELLED');
-    if (membership.tenant.status === 'SUSPENDED' && !SAFE_METHODS.has(req.method)) {
+    if (membership.tenant.status === 'SUSPENDED' && !SAFE_METHODS.has(req.method) && !this.reflector.getAllAndOverride<boolean>(ALLOW_SUSPENDED, targets)) {
       throw new Forbidden('Empresa suspensa: acesso somente para consulta e exportação de dados', 'TENANT_SUSPENDED');
     }
     if (membership.tenant.settings?.requireMfaForAdmins && ['owner', 'admin'].includes(membership.role.key) && !session.user.mfaEnabled) {

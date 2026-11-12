@@ -295,6 +295,14 @@ export class AuthService {
               status: subscription.status,
               features: subscription.plan.features.filter((f) => f.enabled).map((f) => f.featureKey),
             },
+            billing: subscription && {
+              status: subscription.status,
+              trialEndsAt: subscription.status === 'TRIALING' ? subscription.currentPeriodEnd : null,
+              pastDueSince: subscription.pastDueSince,
+              suspendAt: subscription.pastDueSince && !subscription.suspendedForBilling ? new Date(subscription.pastDueSince.getTime() + 10 * 86400_000) : null,
+              suspendedForBilling: subscription.suspendedForBilling,
+              exempt: subscription.billingExempt,
+            },
           }
         : null,
     };

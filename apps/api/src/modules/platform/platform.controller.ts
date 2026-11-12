@@ -10,6 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EMAIL_SETTINGS_KEY, EmailSettings, MailService } from '../auth/mail.service';
 import { encryptSecret } from '../auth/totp';
 import { FocusCompaniesService } from '../fiscal/focus-companies';
+import { BillingService } from '../billing/billing.service';
 
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'CANCELLED']), reason: z.string().min(5).max(300) });
 const planChange = z.object({ planCode: z.string(), reason: z.string().min(3).max(300) });
@@ -35,7 +36,7 @@ const invoiceSchema = z.object({ amount: zPositiveDecimal.optional(), dueDate: z
 @PlatformAdmin()
 @Controller('platform')
 export class PlatformController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly focusCompanies: FocusCompaniesService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly focusCompanies: FocusCompaniesService, private readonly billing: BillingService) {}
 
   @Get('metrics')
   async metrics() {
@@ -80,8 +81,9 @@ export class PlatformController {
     // Suspensão preserva todos os registros; empresa suspensa mantém acesso de leitura/exportação.
     await this.prisma.$transaction([
       this.prisma.tenant.update({ where: { id }, data: { status: body.status } }),
-      this.prisma.subscription.update({ where: { tenantId: id }, data: { status: body.status === 'ACTIVE' ? 'ACTIVE' : body.status === 'SUSPENDED' ? 'SUSPENDED' : 'CANCELLED' } }),
+      this.prisma.subscription.update({ where: { tenantId: id }, data: { status: body.status === 'ACTIVE' ? 'ACTIVE' : body.status === 'SUSPENDED' ? 'SUSPENDED' : 'CANCELLED', ...(body.status === 'ACTIVE' ? { suspendedForBilling: false, pastDueSince: null } : {}) } }),
     ]);
+    if (body.status === 'CANCELLED') await this.billing.onTenantCancelled(id);
     await this.audit.log({ tenantId: id, userId: ctx.userId, ip: ctx.ip }, `platform.tenant_${body.status.toLowerCase()}`, 'tenant', id, body);
     return { ok: true };
   }
@@ -95,7 +97,9 @@ export class PlatformController {
     if (plan.maxUsers != null && active > plan.maxUsers) throw new BusinessError('PLAN_DOWNGRADE', `A empresa possui ${active} usuários ativos; o plano permite ${plan.maxUsers}`);
     await this.prisma.subscription.update({ where: { tenantId: id }, data: { planId: plan.id, priceMonthly: plan.priceMonthly } });
     await this.audit.log({ tenantId: id, userId: ctx.userId, ip: ctx.ip }, 'platform.plan_change', 'subscription', id, body);
-    return { ok: true };
+    // Assinatura no Asaas acompanha o novo valor (inclusive cobranças ainda não pagas).
+    const warning = await this.billing.onPlanChanged(id).then(() => null, (e) => `Plano alterado, mas o Asaas não atualizou o valor: ${e?.message ?? e}`);
+    return { ok: true, warning };
   }
 
   @Post('tenants/:id/invoices')

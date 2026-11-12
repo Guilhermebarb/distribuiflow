@@ -1,0 +1,100 @@
+import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Req } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { AllowSuspended, Ctx, Perms, PlatformAdmin, Public, RequestContext } from '../../common/context';
+import { BusinessError } from '../../common/errors';
+import { ZBody } from '../../common/zod';
+import { BillingService } from './billing.service';
+
+/** Distribuidora › Configurações › Assinatura. Liberado com a empresa suspensa, para regularizar. */
+@ApiTags('Assinatura')
+@Controller('billing')
+export class BillingController {
+  constructor(private readonly billing: BillingService) {}
+
+  @Get()
+  @Perms('settings.manage')
+  summary(@Ctx() ctx: RequestContext) {
+    return this.billing.summary(ctx.tenantId);
+  }
+
+  /** Começa a assinatura agora (antes do fim da avaliação ou para regularizar). */
+  @Post('subscribe')
+  @Perms('settings.manage')
+  @AllowSuspended()
+  @HttpCode(200)
+  subscribe(@Ctx() ctx: RequestContext) {
+    return this.billing.startSubscription(ctx.tenantId, ctx);
+  }
+
+  /** Atualiza as faturas consultando o Asaas (ex.: logo após pagar). */
+  @Post('sync')
+  @Perms('settings.manage')
+  @AllowSuspended()
+  @HttpCode(200)
+  async sync(@Ctx() ctx: RequestContext) {
+    await this.billing.syncInvoices(ctx.tenantId);
+    return this.billing.summary(ctx.tenantId);
+  }
+}
+
+const settingsSchema = z.object({ environment: z.enum(['SANDBOX', 'PRODUCTION']), apiKey: z.string().min(20).max(300) });
+
+@ApiTags('Plataforma')
+@PlatformAdmin()
+@Controller('platform')
+export class PlatformBillingController {
+  constructor(private readonly billing: BillingService) {}
+
+  @Get('settings/asaas')
+  status() {
+    return this.billing.status();
+  }
+
+  @Put('settings/asaas')
+  @ZBody(settingsSchema)
+  save(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof settingsSchema>) {
+    return this.billing.saveSettings(ctx, body.environment, body.apiKey);
+  }
+
+  @Delete('settings/asaas')
+  remove(@Ctx() ctx: RequestContext) {
+    return this.billing.removeSettings(ctx);
+  }
+
+  /** Executa agora a rotina diária (fim de avaliação, avisos e suspensões). */
+  @Post('billing/run')
+  @HttpCode(200)
+  run() {
+    return this.billing.runDaily();
+  }
+
+  @Patch('tenants/:id/billing-exempt')
+  @ZBody(z.object({ exempt: z.boolean() }))
+  exempt(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: { exempt: boolean }) {
+    return this.billing.setExempt(ctx, id, body.exempt);
+  }
+
+  @Post('tenants/:id/subscribe')
+  @HttpCode(200)
+  subscribe(@Ctx() ctx: RequestContext, @Param('id') id: string) {
+    return this.billing.startSubscription(id, ctx);
+  }
+}
+
+@ApiTags('Webhooks')
+@Controller('webhooks')
+export class PlatformBillingWebhookController {
+  constructor(private readonly billing: BillingService) {}
+
+  @Public()
+  @SkipThrottle()
+  @Post('asaas-platform/:webhookId')
+  @HttpCode(200)
+  webhook(@Param('webhookId') webhookId: string, @Req() req: Request & { rawBody?: Buffer }, @Headers('asaas-access-token') token?: string) {
+    if (!req.rawBody) throw new BusinessError('RAW_BODY', 'Corpo bruto indisponível');
+    return this.billing.handleWebhook(webhookId, token, req.rawBody);
+  }
+}

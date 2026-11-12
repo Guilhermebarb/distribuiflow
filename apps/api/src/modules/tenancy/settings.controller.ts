@@ -2,7 +2,7 @@ import { Body, Controller, Get, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
-import { Ctx, Perms, RequestContext } from '../../common/context';
+import { AllowSuspended, Ctx, Perms, RequestContext } from '../../common/context';
 import { BusinessError } from '../../common/errors';
 import { ZBody, zNonNegDecimal } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -59,6 +59,7 @@ export class SettingsController {
 
   @Put('company')
   @Perms('settings.manage')
+  @AllowSuspended() // empresa suspensa por falta de CNPJ precisa conseguir informá-lo
   @ZBody(companySchema)
   async company(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof companySchema>) {
     const r = await this.prisma.company.update({ where: { tenantId: ctx.tenantId }, data: body });

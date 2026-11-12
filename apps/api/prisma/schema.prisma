@@ -83,6 +83,15 @@ model Subscription {
   priceMonthly       Decimal               @db.Decimal(12, 2)
   currentPeriodStart DateTime
   currentPeriodEnd   DateTime
+  /// Cobrança automática pelo Asaas da PLATAFORMA
+  providerCustomerId     String?
+  providerSubscriptionId String?   @unique
+  /// Data de vencimento da fatura mais antiga em atraso (base para aviso e suspensão)
+  pastDueSince           DateTime?
+  /// Suspensa automaticamente por falta de pagamento (reativa sozinha quando paga)
+  suspendedForBilling    Boolean   @default(false)
+  /// Isenta de cobrança (contas internas, parceiros, cortesias)
+  billingExempt          Boolean   @default(false)
   createdAt          DateTime              @default(now())
   updatedAt          DateTime              @updatedAt
   tenant             Tenant                @relation(fields: [tenantId], references: [id])
@@ -99,8 +108,11 @@ model SubscriptionInvoice {
   amount         Decimal      @db.Decimal(12, 2)
   dueDate        DateTime
   paidAt         DateTime?
-  status         String       @default("OPEN") // OPEN | PAID | CANCELLED
+  status         String       @default("OPEN") // OPEN | OVERDUE | PAID | CANCELLED | REFUNDED
   reference      String?
+  providerPaymentId String?   @unique
+  invoiceUrl     String?
+  reminderSentAt DateTime?
   createdAt      DateTime     @default(now())
   subscription   Subscription @relation(fields: [subscriptionId], references: [id])
 

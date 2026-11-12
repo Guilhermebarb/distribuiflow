@@ -21,6 +21,9 @@ export const PERMS = 'df:perms';
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 /** Exige sessão, mas não empresa ativa. */
 export const AuthOnly = () => SetMetadata(AUTH_ONLY, true);
+/** Rota que continua liberada com a empresa suspensa (ex.: regularizar a assinatura). */
+export const ALLOW_SUSPENDED = 'df:allowSuspended';
+export const AllowSuspended = () => SetMetadata(ALLOW_SUSPENDED, true);
 /** Exclusiva do administrador da plataforma (sem acesso a dados das empresas). */
 export const PlatformAdmin = () => SetMetadata(PLATFORM_ADMIN, true);
 /** Exige TODAS as permissões listadas (verificação no servidor). */

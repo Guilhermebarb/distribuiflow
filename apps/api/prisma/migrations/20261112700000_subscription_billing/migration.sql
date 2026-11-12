@@ -1,0 +1,10 @@
+ALTER TABLE "subscriptions" ADD COLUMN "providerCustomerId" TEXT;
+ALTER TABLE "subscriptions" ADD COLUMN "providerSubscriptionId" TEXT;
+ALTER TABLE "subscriptions" ADD COLUMN "pastDueSince" TIMESTAMP(3);
+ALTER TABLE "subscriptions" ADD COLUMN "suspendedForBilling" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "subscriptions" ADD COLUMN "billingExempt" BOOLEAN NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX "subscriptions_providerSubscriptionId_key" ON "subscriptions"("providerSubscriptionId");
+ALTER TABLE "subscription_invoices" ADD COLUMN "providerPaymentId" TEXT;
+ALTER TABLE "subscription_invoices" ADD COLUMN "invoiceUrl" TEXT;
+ALTER TABLE "subscription_invoices" ADD COLUMN "reminderSentAt" TIMESTAMP(3);
+CREATE UNIQUE INDEX "subscription_invoices_providerPaymentId_key" ON "subscription_invoices"("providerPaymentId");

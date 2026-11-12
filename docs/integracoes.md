@@ -52,6 +52,14 @@ Botões abrem `https://wa.me/55<telefone>?text=<mensagem>` no WhatsApp do operad
 - **Sandbox do Asaas:** o botão "Simular pagamento (sandbox)" chama `POST /v3/sandbox/payment/{id}/confirm`; o Asaas envia o webhook real e a baixa acontece como em produção (funciona também no servidor publicado, sem dinheiro real).
 - Não implementado: assinatura recorrente da mensalidade SaaS via Asaas da plataforma; cartão de crédito pelo Asaas; divisão (split).
 
+## Assinaturas do DistribuiFlow (Asaas da plataforma)
+- Conta Asaas **do DistribuiFlow**, separada das contas das distribuidoras. Configurada em *Painel da plataforma › Integrações* (chave cifrada; webhook próprio em `/api/webhooks/asaas-platform/<id>` com token).
+- **Fim da avaliação:** a rotina (de hora em hora, com trava para uma instância só; botão "Executar rotina agora" no painel) cria a assinatura `POST /v3/subscriptions` com `billingType=UNDEFINED` (o cliente escolhe Pix, boleto ou cartão na fatura), `cycle=MONTHLY`, valor do plano e primeiro vencimento no fim da avaliação. A distribuidora também pode ativar antes em *Configurações › Assinatura*. Exige CNPJ ou CPF da empresa; sem ele, a avaliação vencida vira atraso e o proprietário recebe e-mail pedindo o documento.
+- **Faturas:** chegam pelo webhook (`PAYMENT_CREATED/UPDATED/CONFIRMED/RECEIVED/OVERDUE/DELETED/REFUNDED`, só as que têm `payment.subscription` de uma empresa) e também são sincronizadas pela rotina (`GET /v3/subscriptions/{id}/payments`), caso um webhook se perca. Idempotência por id do evento; fatura paga não volta a ficar aberta por evento fora de ordem.
+- **Atraso:** no 1º dia, e-mail com o link de pagamento (uma vez por fatura) e faixa no topo do sistema. A partir do **10º dia**, suspensão automática: somente consulta e exportação, dados preservados; continuam liberados *Assinatura* (pagar/atualizar) e o cadastro da empresa. Ao pagar, reativa sozinha e avisa por e-mail.
+- **Troca de plano:** `PUT /v3/subscriptions/{id}` com o novo valor e `updatePendingPayments=true`. **Cancelamento** da empresa: `DELETE /v3/subscriptions/{id}`.
+- **Não são cobradas:** empresas de demonstração e as marcadas como **isentas** no painel (botão "Isentar" na lista de empresas).
+
 ## Pix (sandbox da plataforma)
 - Arquitetura: interface `PixProvider` (`apps/api/src/modules/payments/pix.provider.ts`) com `createCharge`, `verifySignature` e `refund`.
 - Implementado: `SandboxPixProvider`, que gera payload marcado "SANDBOX-PIX|NAO-PAGAR" e assina webhooks com HMAC-SHA256 (`PIX_WEBHOOK_SECRET`).
