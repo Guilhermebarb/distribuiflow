@@ -56,6 +56,7 @@ Referência completa e comentada: [`.env.example`](../.env.example) (desenvolvim
 | `DATABASE_URL` | sim | Conexão PostgreSQL (o compose monta automaticamente) |
 | `POSTGRES_PASSWORD` | sim (compose) | Senha do banco |
 | `PIX_WEBHOOK_SECRET` | sim | Segredo HMAC dos webhooks Pix (≥ 16 caracteres) |
+| `MFA_ENCRYPTION_KEY` | sim | 32 bytes (`openssl rand -hex 32`) que cifram os segredos do 2FA. Guarde com os backups: sem ela, o 2FA de todos precisa ser refeito |
 | `WEB_ORIGIN`, `APP_PUBLIC_URL` | sim | URL pública (CORS e links de e-mail) |
 | `COOKIE_SECURE` | sim em produção | `true` com HTTPS |
 | `MAIL_PROVIDER`, `SMTP_*`, `MAIL_FROM` | recomendado | E-mail transacional |

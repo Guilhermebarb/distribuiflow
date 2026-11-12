@@ -32,6 +32,9 @@ const forgotSchema = z.object({ email: z.string().email() });
 const resetSchema = z.object({ token: z.string().min(10).max(200), password });
 const changeSchema = z.object({ currentPassword: z.string().min(1), newPassword: password });
 const switchSchema = z.object({ tenantId: z.string().min(1) });
+const mfaVerifySchema = z.object({ mfaToken: z.string().min(20).max(200), code: z.string().min(6).max(20) });
+const mfaCodeSchema = z.object({ code: z.string().regex(/^\s*\d{3}\s?\d{3}\s*$/, 'Informe os 6 dígitos do aplicativo') });
+const mfaConfirmSchema = z.object({ password: z.string().min(1).max(128), code: z.string().min(6).max(20) });
 
 @ApiTags('Autenticação')
 @Controller('auth')
@@ -51,6 +54,7 @@ export class AuthController {
   async register(@Body() body: z.infer<typeof registerSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.auth.register(body);
     const s = await this.auth.login(body.owner.email, body.owner.password, { ip: req.ip, userAgent: req.headers['user-agent'] });
+    if (s.mfaRequired) throw new Error('Conta recém-criada não pode ter 2FA');
     this.setCookies(res, s.token, s.expiresAt);
     return { ok: true, tenantId: s.activeTenantId, ...(req.headers['x-client'] === 'api' ? { token: s.token } : {}) };
   }
@@ -62,9 +66,63 @@ export class AuthController {
   @ZBody(loginSchema)
   async login(@Body() body: z.infer<typeof loginSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const s = await this.auth.login(body.email, body.password, { ip: req.ip, userAgent: req.headers['user-agent'], tenantId: body.tenantId });
+    // Com 2FA: nenhuma sessão ainda — o cliente envia o código para /auth/mfa/verify.
+    if (s.mfaRequired) return { ok: true, mfaRequired: true, mfaToken: s.mfaToken, expiresAt: s.expiresAt };
     this.setCookies(res, s.token, s.expiresAt);
     // O token só é devolvido no corpo para clientes de API explícitos (header x-client: api).
     return { ok: true, tenantId: s.activeTenantId, ...(req.headers['x-client'] === 'api' ? { token: s.token } : {}) };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('mfa/verify')
+  @HttpCode(200)
+  @ZBody(mfaVerifySchema)
+  async mfaVerify(@Body() body: z.infer<typeof mfaVerifySchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const s = await this.auth.verifyMfa(body.mfaToken, body.code, { ip: req.ip, userAgent: req.headers['user-agent'] });
+    this.setCookies(res, s.token, s.expiresAt);
+    return { ok: true, tenantId: s.activeTenantId, remainingRecoveryCodes: s.remainingRecoveryCodes, ...(req.headers['x-client'] === 'api' ? { token: s.token } : {}) };
+  }
+
+  @AuthOnly()
+  @Get('mfa')
+  mfaStatus(@Ctx() ctx: RequestContext) {
+    return this.auth.mfaStatus(ctx.userId);
+  }
+
+  @AuthOnly()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('mfa/setup')
+  @HttpCode(200)
+  mfaSetup(@Ctx() ctx: RequestContext) {
+    return this.auth.mfaSetup(ctx.userId);
+  }
+
+  @AuthOnly()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('mfa/enable')
+  @HttpCode(200)
+  @ZBody(mfaCodeSchema)
+  mfaEnable(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof mfaCodeSchema>) {
+    return this.auth.mfaEnable(ctx.userId, body.code, ctx);
+  }
+
+  @AuthOnly()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('mfa/disable')
+  @HttpCode(200)
+  @ZBody(mfaConfirmSchema)
+  mfaDisable(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof mfaConfirmSchema>) {
+    return this.auth.mfaDisable(ctx.userId, body.password, body.code, ctx);
+  }
+
+  @AuthOnly()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('mfa/recovery-codes')
+  @HttpCode(200)
+  @ZBody(mfaConfirmSchema)
+  mfaRecoveryCodes(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof mfaConfirmSchema>) {
+    return this.auth.mfaRegenerateCodes(ctx.userId, body.password, body.code, ctx);
   }
 
   @AuthOnly()

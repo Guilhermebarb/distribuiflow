@@ -24,7 +24,7 @@ export function Providers({ children }: { children: ReactNode }) {
 }
 
 export interface Me {
-  user: { id: string; name: string; email: string; isPlatformAdmin: boolean };
+  user: { id: string; name: string; email: string; isPlatformAdmin: boolean; mfaEnabled: boolean };
   tenants: { id: string; name: string; status: string; role: string }[];
   activeTenant: null | {
     id: string; name: string; status: string;

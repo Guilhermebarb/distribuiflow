@@ -105,6 +105,21 @@ export class PlatformController {
     return { ok: true };
   }
 
+  /** Suporte: redefine o 2FA de um usuário (ex.: proprietário que perdeu o celular). Auditado na empresa dele. */
+  @Post('users/:id/reset-mfa')
+  @ZBody(z.object({ reason: z.string().min(10).max(300) }))
+  async resetMfa(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: { reason: string }) {
+    const u = await this.prisma.user.findUnique({ where: { id }, include: { memberships: { select: { tenantId: true } } } });
+    if (!u) throw new NotFound('Usuário');
+    if (u.id === ctx.userId) throw new BusinessError('SELF_EDIT', 'Não é possível redefinir o próprio 2FA por aqui');
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id }, data: { mfaEnabled: false, mfaSecret: null, mfaPendingSecret: null, mfaRecoveryCodes: [], mfaLastUsedStep: null, mfaEnabledAt: null } }),
+      this.prisma.userSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }),
+    ]);
+    for (const m of u.memberships) await this.audit.log({ tenantId: m.tenantId, userId: ctx.userId, ip: ctx.ip }, 'platform.mfa_reset', 'user', id, body);
+    return { ok: true };
+  }
+
   @Get('plans')
   plans() {
     return this.prisma.plan.findMany({ include: { features: true }, orderBy: { priceMonthly: 'asc' } });

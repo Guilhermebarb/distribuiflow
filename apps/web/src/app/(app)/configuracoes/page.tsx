@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { applyCnpj, CepInput, CnpjInput } from '@/components/lookup-fields';
+import { MfaManager } from '@/components/mfa';
 import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Pagination, Select, Spinner, Textarea, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -52,13 +53,14 @@ function Operation({ data }: { data: any }) {
   const [footer, setFooter] = useState(s.receiptFooter ?? '');
   const [pixManual, setPixManual] = useState(!!s.pixManualAllowed);
   const [negative, setNegative] = useState(!!s.allowNegativeStock);
+  const [requireMfa, setRequireMfa] = useState(!!s.requireMfaForAdmins);
   const [keys, setKeys] = useState<Record<string, string>>({ ...DEFAULT_KEYS, ...(s.pdvShortcuts ?? {}) });
   const [link, setLink] = useState({ enabled: !!s.orderLinkEnabled, fee: String(s.orderLinkDeliveryFee ?? '0'), min: String(s.orderLinkMinValue ?? '0'), whatsapp: s.orderLinkWhatsapp ?? '', message: s.orderLinkMessage ?? '' });
   const [origin, setOrigin] = useState('');
   useEffect(() => setOrigin(window.location.origin), []);
   const storeUrl = `${origin}/loja/${data.storeSlug}`;
   const dup = new Set(Object.values(keys)).size !== Object.values(keys).length;
-  const save = useAction(() => api('/settings', { method: 'PUT', body: { maxDiscountPercent: parseDecimal(maxDiscount), receiptFooter: footer || null, pixManualAllowed: pixManual, pdvShortcuts: keys,
+  const save = useAction(() => api('/settings', { method: 'PUT', body: { maxDiscountPercent: parseDecimal(maxDiscount), receiptFooter: footer || null, pixManualAllowed: pixManual, pdvShortcuts: keys, requireMfaForAdmins: requireMfa,
       orderLinkEnabled: link.enabled, orderLinkDeliveryFee: parseDecimal(link.fee) || '0', orderLinkMinValue: parseDecimal(link.min) || '0',
       orderLinkWhatsapp: link.whatsapp.replace(/\D/g, '') || null, orderLinkMessage: link.message || null, ...(can('stock.negative') ? { allowNegativeStock: negative } : {}) } }), { success: 'Configurações salvas', invalidate: ['settings'] });
   const ro = !can('settings.manage');
@@ -69,6 +71,7 @@ function Operation({ data }: { data: any }) {
           <Field label="Desconto máximo sem autorização (%)"><Input disabled={ro} inputMode="decimal" value={maxDiscount} onChange={(e) => setMaxDiscount(e.target.value)} /></Field>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={ro} checked={pixManual} onChange={(e) => setPixManual(e.target.checked)} /> Permitir registro manual de Pix (sem confirmação do provedor)</label>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" disabled={ro || !can('stock.negative')} checked={negative} onChange={(e) => setNegative(e.target.checked)} /> <span>Permitir estoque negativo <span className="block text-xs text-muted">Exceção: só vale para usuários com permissão "Autorizar estoque negativo" e cada ocorrência é auditada.</span></span></label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" disabled={ro} checked={requireMfa} onChange={(e) => setRequireMfa(e.target.checked)} /> <span>Exigir verificação em duas etapas (2FA) de proprietários e administradores <span className="block text-xs text-muted">Quem não tiver 2FA ativo é levado a configurar antes de usar o sistema. Ative primeiro na sua conta (aba Segurança).</span></span></label>
           <Field label="Rodapé do comprovante não fiscal"><Textarea disabled={ro} value={footer} onChange={(e) => setFooter(e.target.value)} /></Field>
         </div>
       </Card>
@@ -137,12 +140,12 @@ function Security() {
   const others = useAction(() => api('/auth/sessions/revoke-others', { body: {} }), { success: 'Demais sessões encerradas', invalidate: ['sessions'] });
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <div className="lg:col-span-2"><MfaManager /></div>
       <Card title="Alterar senha">
         <div className="space-y-3">
           <Field label="Senha atual"><Input type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
           <Field label="Nova senha" hint="Mínimo 8 caracteres, com letras e números."><Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
           <Button loading={change.isPending} disabled={!cur || next.length < 8} onClick={() => change.mutate(undefined)}>Alterar senha</Button>
-          <p className="text-xs text-muted">Autenticação multifator (MFA): ainda não disponível — pendência registrada.</p>
         </div>
       </Card>
       <Card title="Dispositivos e sessões" actions={<Button size="sm" variant="secondary" onClick={() => others.mutate(undefined)}>Encerrar as demais</Button>}>

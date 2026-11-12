@@ -118,7 +118,15 @@ model User {
   failedLoginCount Int                  @default(0)
   lockedUntil      DateTime?
   mfaEnabled       Boolean              @default(false)
+  /// Segredo TOTP cifrado (AES-256-GCM com MFA_ENCRYPTION_KEY)
   mfaSecret        String?
+  /// Segredo em configuração (ainda não confirmado com um código)
+  mfaPendingSecret String?
+  /// Hashes SHA-256 dos códigos de recuperação ainda não usados
+  mfaRecoveryCodes String[]             @default([])
+  /// Último passo TOTP aceito (impede reutilizar o mesmo código)
+  mfaLastUsedStep  Int?
+  mfaEnabledAt     DateTime?
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
   memberships      Membership[]
@@ -261,6 +269,8 @@ model CompanySettings {
   maxDiscountPercent   Decimal  @default(5) @db.Decimal(5, 2)
   /// false = Pix só é aceito via cobrança integrada confirmada por webhook.
   pixManualAllowed     Boolean  @default(true)
+  /// Exige autenticação em dois fatores dos perfis Proprietário e Administrador
+  requireMfaForAdmins  Boolean  @default(false)
   pdvShortcuts         Json?
   receiptFooter        String?
   /// Link público de pedidos (catálogo para o cliente pedir pelo celular)
@@ -1442,4 +1452,21 @@ model OrderEvent {
 
   @@index([orderId])
   @@map("order_events")
+}
+
+/// Desafio de login em duas etapas: senha validada, aguardando o código do autenticador.
+model MfaChallenge {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  tenantId  String?
+  ip        String?
+  userAgent String?
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("mfa_challenges")
 }

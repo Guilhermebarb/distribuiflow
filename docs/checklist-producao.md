@@ -37,7 +37,9 @@ Marque cada item antes de colocar uma empresa real no sistema. Itens marcados **
 
 ## Segurança
 - [OK] Senhas Argon2id, sessões com hash, CSRF, rate limit, Helmet, RBAC no servidor, auditoria
-- [ ] Usuário administrador da plataforma criado e protegido (senha forte; MFA quando disponível)
+- [OK] Verificação em duas etapas disponível e obrigatória para o painel da plataforma
+- [ ] Administrador da plataforma com 2FA ativo e códigos de recuperação guardados
+- [ ] `MFA_ENCRYPTION_KEY` guardada com os backups (fora do servidor)
 - [ ] `npm audit` revisado e dependências atualizadas
 - [ ] Revisão de segurança/pentest externo antes de escala comercial
 

@@ -41,6 +41,10 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     if (res.status === 401 && typeof window !== 'undefined' && !location.pathname.startsWith('/login') && path !== '/auth/login') {
       location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
     }
+    // 2FA obrigatório e ainda não configurado: leva para a configuração (uma vez só).
+    if (res.status === 403 && data?.code === 'MFA_REQUIRED' && typeof window !== 'undefined' && !location.pathname.startsWith('/seguranca/2fa')) {
+      location.href = `/seguranca/2fa?required=1&next=${encodeURIComponent(location.pathname)}`;
+    }
     throw new ApiError(res.status, data?.code ?? 'ERROR', message || 'Erro inesperado', data);
   }
   return data as T;

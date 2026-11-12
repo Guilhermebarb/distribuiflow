@@ -97,3 +97,16 @@ export async function setupStore(api: Api, opts: { boxes?: number; costPerBox?: 
 }
 
 export const key = () => `k-${uid()}-${Date.now()}`;
+
+/** Ativa o 2FA da conta e devolve o segredo (para gerar códigos nos testes) e os códigos de recuperação. */
+export async function enableMfa(api: Api) {
+  const { base32Decode, totp, TOTP_STEP_SECONDS } = await import('../src/modules/auth/totp');
+  const setup = await api.post('/auth/mfa/setup');
+  if (setup.status !== 200) throw new Error(`mfa setup: ${JSON.stringify(setup.body)}`);
+  const secret = base32Decode(setup.body.secret);
+  const r = await api.post('/auth/mfa/enable', { code: totp(secret) });
+  if (r.status !== 200) throw new Error(`mfa enable: ${JSON.stringify(r.body)}`);
+  /** Código do próximo passo (o atual já foi consumido na ativação; a janela aceita ±1). */
+  const nextCode = (offsetSteps = 1) => totp(secret, Date.now() + offsetSteps * TOTP_STEP_SECONDS * 1000);
+  return { secret, recoveryCodes: r.body.recoveryCodes as string[], nextCode };
+}

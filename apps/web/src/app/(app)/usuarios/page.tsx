@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { KeyRound, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useMe, usePerm } from '@/components/providers';
-import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner } from '@/components/ui';
+import { Badge, Button, Card, ConfirmDialog, DataTable, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn, date } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -102,6 +102,8 @@ export default function UsersPage() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [editRole, setEditRole] = useState<any>(null);
+  const [resetting, setResetting] = useState<any>(null);
+  const resetMfa = useAction((id: string) => api(`/users/${id}/reset-mfa`, { body: {} }), { success: '2FA redefinido: o usuário deve configurar de novo no próximo acesso', invalidate: ['users'], onSuccess: () => setResetting(null) });
   const [rolePerms, setRolePerms] = useState<string[]>([]);
   const advanced = !!me?.activeTenant?.plan?.features.includes('advanced_permissions');
   const update = useAction(({ id, body }: { id: string; body: any }) => api(`/users/${id}`, { method: 'PATCH', body }), { success: 'Usuário atualizado', invalidate: ['users'] });
@@ -128,11 +130,13 @@ export default function UsersPage() {
                 </div>
               );
             } },
+            { key: 'mfa', label: '2FA', render: (m: any) => (m.user.mfaEnabled ? <Badge tone="green">Ativo</Badge> : <Badge>—</Badge>) },
             { key: 'createdAt', label: 'Desde', render: (m: any) => date(m.createdAt) },
             { key: 'active', label: 'Status', render: (m: any) => (m.active ? <Badge tone="green">Ativo</Badge> : <Badge>Inativo</Badge>) },
             { key: 'a', label: '', align: 'right', render: (m: any) => m.role.key !== 'owner' && m.user.id !== me?.user.id && (
               <div className="flex justify-end gap-1">
                 <Button size="sm" variant="ghost" onClick={() => setEditing(m)}><KeyRound className="h-4 w-4" /> Permissões</Button>
+                {m.user.mfaEnabled && <Button size="sm" variant="ghost" onClick={() => setResetting(m)}>Redefinir 2FA</Button>}
                 <Button size="sm" variant="ghost" onClick={() => update.mutate({ id: m.id, body: { active: !m.active } })}>{m.active ? 'Desativar' : 'Reativar'}</Button>
               </div>
             ) },
@@ -148,6 +152,8 @@ export default function UsersPage() {
       </Card>
       {creating && roles.data && <NewUser roles={roles.data} advanced={advanced} onClose={() => setCreating(false)} />}
       {editing && <EditPermissions member={editing} advanced={advanced} onClose={() => setEditing(null)} />}
+      <ConfirmDialog open={!!resetting} danger title="Redefinir verificação em duas etapas" confirmLabel="Redefinir" loading={resetMfa.isPending} onClose={() => setResetting(null)} onConfirm={() => resetMfa.mutate(resetting.id)}
+        message={<>Use apenas se <b>{resetting?.user.name}</b> perdeu o celular e os códigos de recuperação. O 2FA é desligado, todas as sessões dele são encerradas e a ação fica na auditoria. Confirme a identidade da pessoa antes.</>} />
       <Modal open={!!editRole} onClose={() => setEditRole(null)} title={`Perfil — ${editRole?.name}`} size="xl" footer={advanced && <Button loading={saveRole.isPending} onClick={() => saveRole.mutate(undefined)}>Salvar perfil</Button>}>
         <PermissionPicker value={rolePerms} onChange={setRolePerms} disabled={!advanced} />
       </Modal>

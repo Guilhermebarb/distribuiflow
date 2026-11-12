@@ -60,6 +60,7 @@ Coberto por testes de acesso cruzado (leitura e escrita por ID direto). Reforço
 
 ## Segurança
 
+- **Verificação em duas etapas (TOTP, RFC 6238):** login em duas etapas (a senha correta gera só um desafio de 5 min, com no máximo 5 tentativas), segredo cifrado com AES-256-GCM (`MFA_ENCRYPTION_KEY`), proteção contra reutilização do mesmo código e 10 códigos de recuperação de uso único (só os hashes ficam no banco). Obrigatória para o painel da plataforma e, opcionalmente por empresa, para proprietários e administradores. Redefinição por proprietário/suporte, auditada.
 - **Senhas:** Argon2id. Bloqueio por 15 min após 5 tentativas, mensagem de erro neutra (não revela se o e-mail existe).
 - **Sessão:** token aleatório de 256 bits; no banco só o hash SHA-256. Cookie `httpOnly`, `SameSite=Lax`, `Secure` em produção.
 - **CSRF:** *double-submit* (`df_csrf` + header `x-csrf-token`) para chamadas autenticadas por cookie.

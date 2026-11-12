@@ -4,7 +4,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { MailService } from '../src/modules/auth/mail.service';
-import { Api, app, fakeCnpj, key, login, raw, registerCompany, setupStore, startApp, uid, upgradePlan, userWithRole } from './helpers';
+import { Api, app, enableMfa, fakeCnpj, key, login, raw, registerCompany, setupStore, startApp, uid, upgradePlan, userWithRole } from './helpers';
 
 const SECRET = 'segredo-de-teste-com-tamanho-suficiente';
 const sign = (body: string) => createHmac('sha256', SECRET).update(body).digest('hex');
@@ -433,6 +433,9 @@ describe('Regras de negócio', () => {
       const other = await registerCompany();
       const l = await login(r.email, r.password);
       const admin = new Api(l.body.token);
+      // Painel da plataforma exige 2FA
+      expect((await admin.get('/platform/metrics')).body.code).toBe('MFA_REQUIRED');
+      await enableMfa(admin);
       expect((await admin.get('/platform/metrics')).status).toBe(200);
       expect((await admin.get('/platform/tenants')).body.length).toBeGreaterThan(1);
       // Rotas operacionais usam a empresa da sessão (a própria), nunca a de outro tenant.

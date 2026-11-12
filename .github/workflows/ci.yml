@@ -60,7 +60,7 @@ jobs:
           docker network create dfci
           docker run -d --name db --network dfci -e POSTGRES_USER=ci -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=df postgres:17-alpine
           for i in $(seq 1 30); do docker exec db pg_isready -U ci -d df && break; sleep 2; done
-          docker run -d --name api --network dfci -e NODE_ENV=production -e COOKIE_SECURE=true -e TRUST_PROXY=2 -e DATABASE_URL='postgresql://ci:ci@db:5432/df?schema=public' -e PIX_WEBHOOK_SECRET=segredo-de-ci-com-tamanho-suficiente distribuiflow-api:ci
+          docker run -d --name api --network dfci -e NODE_ENV=production -e COOKIE_SECURE=true -e TRUST_PROXY=2 -e DATABASE_URL='postgresql://ci:ci@db:5432/df?schema=public' -e PIX_WEBHOOK_SECRET=segredo-de-ci-com-tamanho-suficiente -e MFA_ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000 distribuiflow-api:ci
           docker run -d --name web --network dfci -p 3000:3000 distribuiflow-web:ci
           for i in $(seq 1 60); do curl -fs localhost:3000/api/health && break; sleep 3; done
           curl -fsS localhost:3000/api/health

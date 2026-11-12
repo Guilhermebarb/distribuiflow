@@ -66,7 +66,7 @@ export class UsersController {
   list(@Ctx() ctx: RequestContext) {
     return this.prisma.membership.findMany({
       where: { tenantId: ctx.tenantId },
-      select: { id: true, active: true, createdAt: true, user: { select: { id: true, name: true, email: true } }, role: { select: { key: true, name: true, permissions: { select: { permissionKey: true } } } } },
+      select: { id: true, active: true, createdAt: true, user: { select: { id: true, name: true, email: true, mfaEnabled: true } }, role: { select: { key: true, name: true, permissions: { select: { permissionKey: true } } } } },
       orderBy: { createdAt: 'asc' },
     });
   }
@@ -109,6 +109,23 @@ export class UsersController {
       await this.audit.log(ctx, 'user.permissions', 'membership', id, { permissions: body.permissions }, tx);
       return { ok: true };
     });
+  }
+
+  /** Redefine o 2FA de um usuário que perdeu o celular e os códigos de recuperação. */
+  @Post(':membershipId/reset-mfa')
+  @Perms('users.manage')
+  async resetMfa(@Ctx() ctx: RequestContext, @Param('membershipId') id: string) {
+    const m = await this.prisma.membership.findFirst({ where: { id, tenantId: ctx.tenantId }, include: { role: true, user: true } });
+    if (!m) throw new NotFound('Usuário');
+    if (m.userId === ctx.userId) throw new BusinessError('SELF_EDIT', 'Use Configurações › Segurança para a sua própria conta');
+    if (m.role.key === 'owner') throw new Forbidden('O 2FA do proprietário só pode ser redefinido pelo suporte da plataforma');
+    if (m.user.isPlatformAdmin) throw new Forbidden('Usuário administrador da plataforma: redefinição apenas pelo suporte');
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: m.userId }, data: { mfaEnabled: false, mfaSecret: null, mfaPendingSecret: null, mfaRecoveryCodes: [], mfaLastUsedStep: null, mfaEnabledAt: null } }),
+      this.prisma.userSession.updateMany({ where: { userId: m.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+    ]);
+    await this.audit.log(ctx, 'user.mfa_reset', 'membership', id, { user: m.user.email });
+    return { ok: true };
   }
 
   @Patch(':membershipId')

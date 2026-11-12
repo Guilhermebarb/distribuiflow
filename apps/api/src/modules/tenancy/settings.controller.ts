@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
 import { Ctx, Perms, RequestContext } from '../../common/context';
+import { BusinessError } from '../../common/errors';
 import { ZBody, zNonNegDecimal } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -26,6 +27,7 @@ const settingsSchema = z.object({
   maxDiscountPercent: zNonNegDecimal.optional(),
   allowNegativeStock: z.boolean().optional(),
   pixManualAllowed: z.boolean().optional(),
+  requireMfaForAdmins: z.boolean().optional(),
   orderLinkEnabled: z.boolean().optional(),
   orderLinkDeliveryFee: zNonNegDecimal.optional(),
   orderLinkMinValue: zNonNegDecimal.optional(),
@@ -70,6 +72,11 @@ export class SettingsController {
   async settings(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof settingsSchema>) {
     if (body.allowNegativeStock !== undefined && !ctx.permissions.has('stock.negative')) {
       body.allowNegativeStock = undefined;
+    }
+    if (body.requireMfaForAdmins === true) {
+      // Evita que o próprio administrador fique preso fora: só ativa quem já usa 2FA.
+      const me = await this.prisma.user.findUniqueOrThrow({ where: { id: ctx.userId }, select: { mfaEnabled: true } });
+      if (!me.mfaEnabled) throw new BusinessError('MFA_SELF_FIRST', 'Ative a verificação em duas etapas na sua conta antes de exigi-la dos administradores');
     }
     const r = await this.prisma.companySettings.update({ where: { tenantId: ctx.tenantId }, data: body });
     await this.audit.log(ctx, 'settings.update', 'company_settings', r.id, body);

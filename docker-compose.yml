@@ -52,6 +52,7 @@ services:
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
       PIX_PROVIDER: ${PIX_PROVIDER:-sandbox}
       PIX_WEBHOOK_SECRET: ${PIX_WEBHOOK_SECRET:?Defina PIX_WEBHOOK_SECRET no .env.docker}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Defina MFA_ENCRYPTION_KEY no .env.docker (openssl rand -hex 32)}
       FISCAL_PROVIDER: ${FISCAL_PROVIDER:-test}
       MAIL_PROVIDER: ${MAIL_PROVIDER:-log}
       MAIL_FROM: ${MAIL_FROM:-nao-responda@distribuiflow.local}

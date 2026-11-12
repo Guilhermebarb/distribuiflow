@@ -46,7 +46,7 @@ export class AuthGuard implements CanActivate {
 
     const session = await this.prisma.userSession.findUnique({
       where: { tokenHash: sha256(token) },
-      include: { user: { select: { id: true, name: true, active: true, isPlatformAdmin: true } } },
+      include: { user: { select: { id: true, name: true, active: true, isPlatformAdmin: true, mfaEnabled: true } } },
     });
     if (!session || session.revokedAt || session.expiresAt < new Date() || !session.user.active) {
       throw new UnauthorizedException({ code: 'SESSION_EXPIRED', message: 'Sessão expirada. Faça login novamente.' });
@@ -68,6 +68,7 @@ export class AuthGuard implements CanActivate {
 
     if (this.reflector.getAllAndOverride<boolean>(PLATFORM_ADMIN, targets)) {
       if (!session.user.isPlatformAdmin) throw new Forbidden('Acesso exclusivo da administração da plataforma');
+      if (!session.user.mfaEnabled) throw new Forbidden('O painel da plataforma exige verificação em duas etapas. Ative-a em Configurações › Segurança.', 'MFA_REQUIRED');
       return true;
     }
     if (this.reflector.getAllAndOverride<boolean>(AUTH_ONLY, targets)) return true;
@@ -75,12 +76,15 @@ export class AuthGuard implements CanActivate {
     if (!session.activeTenantId) throw new Forbidden('Nenhuma empresa ativa nesta sessão', 'NO_TENANT');
     const membership = await this.prisma.membership.findUnique({
       where: { tenantId_userId: { tenantId: session.activeTenantId, userId: session.userId } },
-      include: { tenant: { select: { status: true } }, role: { select: { key: true, permissions: { select: { permissionKey: true } } } } },
+      include: { tenant: { select: { status: true, settings: { select: { requireMfaForAdmins: true } } } }, role: { select: { key: true, permissions: { select: { permissionKey: true } } } } },
     });
     if (!membership || !membership.active) throw new Forbidden('Sem acesso a esta empresa', 'TENANT_FORBIDDEN');
     if (membership.tenant.status === 'CANCELLED') throw new Forbidden('Empresa cancelada', 'TENANT_CANCELLED');
     if (membership.tenant.status === 'SUSPENDED' && !SAFE_METHODS.has(req.method)) {
       throw new Forbidden('Empresa suspensa: acesso somente para consulta e exportação de dados', 'TENANT_SUSPENDED');
+    }
+    if (membership.tenant.settings?.requireMfaForAdmins && ['owner', 'admin'].includes(membership.role.key) && !session.user.mfaEnabled) {
+      throw new Forbidden('Esta empresa exige verificação em duas etapas para administradores. Ative-a para continuar.', 'MFA_REQUIRED');
     }
     ctx.tenantId = session.activeTenantId;
     ctx.roleKey = membership.role.key;

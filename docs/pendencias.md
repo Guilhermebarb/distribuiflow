@@ -9,10 +9,9 @@ Estado real em 12/11/2026. Nada aqui está implementado; o que está pronto est�
 | Pix e boleto reais | Pix só em sandbox; boleto inexistente | Contrato com PSP (ex.: Asaas) |
 | Cobrança automática das assinaturas SaaS | Faturas são registradas manualmente no painel da plataforma | PSP + regras de inadimplência |
 | Textos legais | Termos de uso, política de privacidade, contrato SaaS, política de retenção e o procedimento de atendimento ao titular (LGPD). O cadastro pede o aceite, mas os textos não existem | Advogado |
-| Publicação | Servidor, domínio, HTTPS, backups fora do servidor, monitoramento | Decisão de hospedagem |
+| Backups fora do servidor e e-mail SMTP em produção | Sistema publicado em https://app.distribuiflow.tech (VPS Hostinger); backups ficam na própria VPS e o e-mail está em modo log | Bucket externo e conta SMTP |
 
 ## Segurança e operação
-- Autenticação em dois fatores (TOTP) para administradores.
 - *Row Level Security* no PostgreSQL como segunda camada de isolamento entre empresas (hoje garantida na aplicação e coberta por testes).
 - Rastreamento de erros (Sentry ou similar) e métricas (Prometheus/OpenTelemetry).
 - CAPTCHA no link público de pedidos e no cadastro, caso haja abuso.
