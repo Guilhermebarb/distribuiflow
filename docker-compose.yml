@@ -72,8 +72,10 @@ services:
     restart: unless-stopped
     depends_on:
       - api
+    # Escuta só no host local por padrão: o proxy HTTPS (Caddy/Nginx) fica na frente.
+    # Para expor diretamente (não recomendado), defina WEB_BIND=0.0.0.0.
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
 
   # Executa a suíte de testes da API contra o PostgreSQL real (banco separado "distribuiflow_test").
   api-test:
