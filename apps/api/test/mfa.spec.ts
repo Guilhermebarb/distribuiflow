@@ -130,3 +130,53 @@ describe('Verificação em duas etapas — fluxo', () => {
     expect(audit).toEqual(expect.arrayContaining(['auth.mfa_enabled', 'user.mfa_reset']));
   });
 });
+
+describe('Painel da plataforma — e-mail do sistema', () => {
+  beforeAll(async () => { await startApp(); });
+  afterAll(async () => {
+    // Não deixa SMTP ativo para as outras suítes (que usam a caixa de saída em memória).
+    await app.get(PrismaService).platformSetting.deleteMany({ where: { key: 'email' } });
+    await app.close();
+  });
+
+  it('salva SMTP com senha cifrada, envia teste e explica falhas; só admin com 2FA', async () => {
+    const { MailService } = await import('../src/modules/auth/mail.service');
+    const prisma = app.get(PrismaService);
+    const r = await registerCompany();
+    await prisma.user.update({ where: { email: r.email }, data: { isPlatformAdmin: true } });
+    const admin = new Api((await login(r.email, r.password)).body.token);
+    expect((await admin.get('/platform/settings/email')).body.code).toBe('MFA_REQUIRED');
+    await enableMfa(admin);
+    const other = (await registerCompany()).api;
+    expect((await other.get('/platform/settings/email')).status).toBe(403);
+
+    const base = { enabled: true, host: 'smtp.hostinger.com', port: 465, secure: true, user: 'suporte@distribuiflow.tech', fromAddress: 'nao-responda@distribuiflow.tech', fromName: 'DistribuiFlow', replyTo: 'suporte@distribuiflow.tech' };
+    expect((await admin.put('/platform/settings/email', base)).body.code).toBe('EMAIL_PASSWORD');
+    const saved = await admin.put('/platform/settings/email', { ...base, password: 'Senha-Da-Caixa-123' });
+    expect(saved.body).toMatchObject({ enabled: true, hasPassword: true, user: 'suporte@distribuiflow.tech' });
+    expect(JSON.stringify(saved.body)).not.toContain('Senha-Da-Caixa-123');
+    const row = await prisma.platformSetting.findUniqueOrThrow({ where: { key: 'email' } });
+    expect(JSON.stringify(row.value)).not.toContain('Senha-Da-Caixa-123');
+
+    // Atualizar sem senha mantém a senha anterior
+    expect((await admin.put('/platform/settings/email', { ...base, fromName: 'DistribuiFlow ERP' })).body.hasPassword).toBe(true);
+
+    const mail = app.get(MailService);
+    const sent: any[] = [];
+    let auth: any = null;
+    mail['smtp'] = (c: any) => { auth = c; return { sendMail: async (m: any) => { sent.push(m); } } as any; };
+    const ok = await admin.post('/platform/settings/email/test', { to: 'destino@exemplo.com' });
+    expect(ok.body.ok).toBe(true);
+    expect(auth).toMatchObject({ host: 'smtp.hostinger.com', port: 465, user: 'suporte@distribuiflow.tech', pass: 'Senha-Da-Caixa-123' });
+    expect(sent[0]).toMatchObject({ to: 'destino@exemplo.com', from: '"DistribuiFlow ERP" <nao-responda@distribuiflow.tech>', replyTo: 'suporte@distribuiflow.tech' });
+
+    mail['smtp'] = () => ({ sendMail: async () => { throw Object.assign(new Error('Invalid login'), { responseCode: 535 }); } }) as any;
+    const fail = await admin.post('/platform/settings/email/test', { to: 'destino@exemplo.com' });
+    expect(fail.body).toMatchObject({ ok: false });
+    expect(fail.body.message).toContain('senha');
+
+    // Desativado: volta ao modo de registro (sem envio real)
+    await admin.put('/platform/settings/email', { ...base, enabled: false });
+    expect((await admin.post('/platform/settings/email/test', { to: 'x@exemplo.com' })).body.ok).toBe(false);
+  });
+});

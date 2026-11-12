@@ -4,6 +4,7 @@ import { LogOut } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { EmailSettingsCard } from '@/components/email-settings';
 import { Logo } from '@/components/logo';
 import { useMe } from '@/components/providers';
 import { Button, Card, ConfirmDialog, DataTable, Field, Input, Modal, Select, Spinner, Stat, StatusBadge } from '@/components/ui';
@@ -65,6 +66,7 @@ export default function PlatformPage() {
             ) },
           ]} />}
         </Card>
+        <EmailSettingsCard />
         <Card title="Planos comerciais (valores editáveis)">
           <DataTable rows={plans.data ?? []} columns={[
             { key: 'name', label: 'Plano' }, { key: 'priceMonthly', label: 'Preço/mês', align: 'right', render: (p: any) => brl(p.priceMonthly) },

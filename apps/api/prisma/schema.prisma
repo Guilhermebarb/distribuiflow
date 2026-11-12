@@ -1470,3 +1470,13 @@ model MfaChallenge {
   @@index([userId])
   @@map("mfa_challenges")
 }
+
+/// Configurações globais da plataforma (ex.: SMTP do sistema). Valores sensíveis são cifrados.
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("platform_settings")
+}

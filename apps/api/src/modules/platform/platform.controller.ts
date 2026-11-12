@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
@@ -7,10 +7,23 @@ import { BusinessError, NotFound } from '../../common/errors';
 import { D, money, sum } from '../../common/money';
 import { ZBody, zNonNegDecimal, zPositiveDecimal } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EMAIL_SETTINGS_KEY, EmailSettings, MailService } from '../auth/mail.service';
+import { encryptSecret } from '../auth/totp';
 
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'CANCELLED']), reason: z.string().min(5).max(300) });
 const planChange = z.object({ planCode: z.string(), reason: z.string().min(3).max(300) });
 const planSchema = z.object({ name: z.string().min(2).max(60), priceMonthly: zNonNegDecimal, maxUsers: z.number().int().min(1).nullable(), maxUnits: z.number().int().min(1).nullable(), active: z.boolean(), features: z.array(z.string().max(40)) });
+const emailSchema = z.object({
+  enabled: z.boolean(),
+  host: z.string().min(3).max(120),
+  port: z.number().int().min(1).max(65535),
+  secure: z.boolean(),
+  user: z.string().email(),
+  password: z.string().min(1).max(200).optional(),
+  fromAddress: z.string().email(),
+  fromName: z.string().max(60).default('DistribuiFlow'),
+  replyTo: z.string().email().or(z.literal('')).optional(),
+});
 const invoiceSchema = z.object({ amount: zPositiveDecimal.optional(), dueDate: z.coerce.date(), reference: z.string().max(60).optional() });
 
 /**
@@ -21,7 +34,7 @@ const invoiceSchema = z.object({ amount: zPositiveDecimal.optional(), dueDate: z
 @PlatformAdmin()
 @Controller('platform')
 export class PlatformController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService) {}
 
   @Get('metrics')
   async metrics() {
@@ -118,6 +131,77 @@ export class PlatformController {
     ]);
     for (const m of u.memberships) await this.audit.log({ tenantId: m.tenantId, userId: ctx.userId, ip: ctx.ip }, 'platform.mfa_reset', 'user', id, body);
     return { ok: true };
+  }
+
+  // ── E-mail do sistema (SMTP) ──
+
+  @Get('settings/email')
+  async getEmail() {
+    const row = await this.prisma.platformSetting.findUnique({ where: { key: EMAIL_SETTINGS_KEY } });
+    const s = row?.value as unknown as EmailSettings | undefined;
+    return {
+      configured: !!s,
+      enabled: s?.enabled ?? false,
+      host: s?.host ?? 'smtp.hostinger.com',
+      port: s?.port ?? 465,
+      secure: s?.secure ?? true,
+      user: s?.user ?? '',
+      hasPassword: !!s?.passwordEnc,
+      fromAddress: s?.fromAddress ?? '',
+      fromName: s?.fromName ?? 'DistribuiFlow',
+      replyTo: s?.replyTo ?? '',
+      updatedAt: row?.updatedAt ?? null,
+      envFallback: process.env.MAIL_PROVIDER ?? 'log',
+    };
+  }
+
+  @Put('settings/email')
+  @ZBody(emailSchema)
+  async saveEmail(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof emailSchema>) {
+    const row = await this.prisma.platformSetting.findUnique({ where: { key: EMAIL_SETTINGS_KEY } });
+    const prev = row?.value as unknown as EmailSettings | undefined;
+    const passwordEnc = body.password ? encryptSecret(body.password) : prev?.passwordEnc ?? null;
+    if (body.enabled && !passwordEnc) throw new BusinessError('EMAIL_PASSWORD', 'Informe a senha da caixa de e-mail');
+    const value: EmailSettings = {
+      enabled: body.enabled, host: body.host, port: body.port, secure: body.secure, user: body.user,
+      passwordEnc, fromAddress: body.fromAddress, fromName: body.fromName, replyTo: body.replyTo || null,
+    };
+    await this.prisma.platformSetting.upsert({
+      where: { key: EMAIL_SETTINGS_KEY },
+      update: { value: value as any, updatedById: ctx.userId },
+      create: { key: EMAIL_SETTINGS_KEY, value: value as any, updatedById: ctx.userId },
+    });
+    this.mail.invalidate();
+    const { password, ...safe } = body;
+    await this.audit.log({ tenantId: '', userId: ctx.userId, ip: ctx.ip }, 'platform.email_settings', 'platform_setting', EMAIL_SETTINGS_KEY, { ...safe, passwordChanged: !!password });
+    return this.getEmail();
+  }
+
+  @Post('settings/email/test')
+  @HttpCode(200)
+  @ZBody(z.object({ to: z.string().email() }))
+  async testEmail(@Ctx() ctx: RequestContext, @Body() body: { to: string }) {
+    try {
+      const r = await this.mail.sendOrThrow(
+        body.to,
+        'DistribuiFlow — e-mail de teste',
+        `Este é um e-mail de teste do DistribuiFlow.
+
+Se você recebeu esta mensagem, o envio de e-mails do sistema (recuperação de senha e avisos) está funcionando.
+
+Enviado em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.`,
+      );
+      await this.audit.log({ tenantId: '', userId: ctx.userId, ip: ctx.ip }, 'platform.email_test', 'platform_setting', EMAIL_SETTINGS_KEY, { to: body.to, ok: true });
+      if (r.provider === 'log') return { ok: false, message: 'Envio real desativado: ative a configuração SMTP acima para enviar de verdade.' };
+      return { ok: true, message: `E-mail enviado para ${body.to}. Confira a caixa de entrada (e o spam).` };
+    } catch (e: any) {
+      const detail = e?.responseCode === 535 || /auth/i.test(String(e?.message)) ? 'usuário ou senha da caixa recusados pelo servidor'
+        : e?.code === 'ETIMEDOUT' || e?.code === 'ECONNECTION' ? 'não foi possível conectar ao servidor SMTP (host/porta)'
+        : e?.responseCode === 553 || e?.responseCode === 550 ? 'o servidor recusou o remetente — use o endereço da caixa ou um alias dela'
+        : String(e?.response ?? e?.message ?? 'erro desconhecido').slice(0, 200);
+      await this.audit.log({ tenantId: '', userId: ctx.userId, ip: ctx.ip }, 'platform.email_test', 'platform_setting', EMAIL_SETTINGS_KEY, { to: body.to, ok: false, detail });
+      return { ok: false, message: `Falha no envio: ${detail}.` };
+    }
   }
 
   @Get('plans')
