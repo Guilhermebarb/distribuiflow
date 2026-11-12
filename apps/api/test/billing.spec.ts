@@ -202,6 +202,30 @@ describe('Assinaturas — cobrança automática pela plataforma', () => {
     expect(await prisma.subscriptionInvoice.count({ where: { tenantId: r.tenantId, status: { in: ['OPEN', 'OVERDUE'] } } })).toBe(0);
   });
 
+  it('empresa compara os planos e troca o próprio plano; limite de usuários respeitado; valor atualizado no Asaas', async () => {
+    const r = await registerCompany(undefined, fakeCnpj());
+    await r.api.post('/billing/subscribe');
+    const list = (await r.api.get('/billing/plans')).body;
+    expect(list.plans.map((p: any) => p.code)).toEqual(expect.arrayContaining(['essencial', 'pro', 'business']));
+    expect(list.plans.find((p: any) => p.current).code).toBe('essencial');
+    expect(list.plans.find((p: any) => p.code === 'pro').features).toContain('price_lists');
+
+    const up = await r.api.post('/billing/plan', { planCode: 'pro' });
+    expect(up.body).toMatchObject({ plan: { code: 'pro' } });
+    const sub = await prisma.subscription.findUniqueOrThrow({ where: { tenantId: r.tenantId }, include: { plan: true } });
+    expect(sub.priceMonthly.toString()).toBe(sub.plan.priceMonthly.toString());
+    const put = fake.calls.filter((c) => c.method === 'PUT' && c.path === `/subscriptions/${sub.providerSubscriptionId}`).pop()!;
+    expect(put.body).toMatchObject({ value: Number(sub.plan.priceMonthly), updatePendingPayments: true });
+    expect((await r.api.get('/auth/me')).body.activeTenant.plan.features).toContain('price_lists');
+
+    // Downgrade bloqueado se houver mais usuários que o plano permite (Essencial = 2)
+    for (let i = 0; i < 2; i++) await r.api.post('/users', { name: `U${i}`, email: `u${i}-${uid()}@teste.local`, temporaryPassword: 'Temp1234abc', roleKey: 'cashier' });
+    expect((await r.api.get('/billing/plans')).body.plans.find((p: any) => p.code === 'essencial').fitsUsers).toBe(false);
+    expect((await r.api.post('/billing/plan', { planCode: 'essencial' })).body.code).toBe('PLAN_DOWNGRADE');
+    const audit = (await r.api.get('/reports/audit')).body.rows.map((x: any) => x.action);
+    expect(audit).toContain('billing.plan_change');
+  });
+
   it('rotina agendada não roda nos testes e trava com lock para uma instância só', () => {
     expect(app.get(BillingService)['timer']).toBeUndefined();
   });

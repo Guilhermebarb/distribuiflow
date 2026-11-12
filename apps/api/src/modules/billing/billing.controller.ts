@@ -20,6 +20,20 @@ export class BillingController {
     return this.billing.summary(ctx.tenantId);
   }
 
+  @Get('plans')
+  @Perms('settings.manage')
+  plans(@Ctx() ctx: RequestContext) {
+    return this.billing.plans(ctx.tenantId);
+  }
+
+  @Post('plan')
+  @Perms('settings.manage')
+  @HttpCode(200)
+  @ZBody(z.object({ planCode: z.string().min(1).max(40) }))
+  changePlan(@Ctx() ctx: RequestContext, @Body() body: { planCode: string }) {
+    return this.billing.changePlan(ctx, body.planCode);
+  }
+
   /** Começa a assinatura agora (antes do fim da avaliação ou para regularizar). */
   @Post('subscribe')
   @Perms('settings.manage')

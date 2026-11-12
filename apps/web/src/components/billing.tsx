@@ -1,13 +1,13 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CreditCard, ExternalLink, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, CreditCard, ExternalLink, Minus, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { brl, date } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { useMe, usePerm } from './providers';
-import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Select, Spinner, StatusBadge, useToast } from './ui';
+import { Badge, Button, Card, ConfirmDialog, DataTable, ErrorBox, Field, Input, Select, Spinner, StatusBadge, useToast } from './ui';
 
 const INVOICE: Record<string, [string, 'green' | 'yellow' | 'red' | 'gray' | 'blue']> = {
   OPEN: ['Em aberto', 'blue'], OVERDUE: ['Vencida', 'red'], PAID: ['Paga', 'green'], CANCELLED: ['Cancelada', 'gray'], REFUNDED: ['Estornada', 'gray'],
@@ -67,6 +67,8 @@ export function SubscriptionCard() {
         <ErrorBox error={subscribe.error ?? sync.error} />
         <p className="mt-4 text-xs text-muted">Cobrança mensal processada pelo Asaas. Em caso de atraso: aviso por e-mail no 1º dia e suspensão do acesso (somente consulta, sem perda de dados) após 10 dias.</p>
       </Card>
+
+      <PlansCompare onChanged={() => refetch()} />
 
       <Card title="Faturas">
         <DataTable rows={data.invoices} empty={<p className="text-sm text-muted">Nenhuma fatura ainda.</p>} columns={[
@@ -141,6 +143,69 @@ export function PlatformAsaasCard() {
           <Button variant="secondary" loading={run.isPending} onClick={() => run.mutate(undefined)}>Executar rotina agora</Button>
         </div>
       )}
+    </Card>
+  );
+}
+
+/** Recursos por plano, na ordem de exibição. */
+const FEATURES: [string, string][] = [
+  ['sales', 'PDV, frente de caixa e vendas'],
+  ['stock', 'Estoque com embalagens, inventário e movimentações'],
+  ['purchases', 'Compras, recebimento e fornecedores'],
+  ['cash', 'Controle de caixa (abertura, sangria e fechamento)'],
+  ['finance_basic', 'Contas a pagar e receber, fluxo de caixa e DRE gerencial'],
+  ['price_lists', 'Tabelas de preço por cliente'],
+  ['advanced_permissions', 'Permissões personalizadas por usuário'],
+  ['extra_reports', 'Relatórios avançados'],
+  ['integrations', 'Integrações (Pix e boleto, notas fiscais, conciliação bancária)'],
+  ['automations', 'Automações'],
+];
+
+/** Comparação dos planos com troca pela própria empresa. */
+function PlansCompare({ onChanged }: { onChanged: () => void }) {
+  const { data } = useQuery({ queryKey: ['billing-plans'], queryFn: () => api('/billing/plans') });
+  const [target, setTarget] = useState<any>(null);
+  const change = useAction(() => api('/billing/plan', { body: { planCode: target.code } }), {
+    success: 'Plano alterado', invalidate: ['me', 'billing-plans'], onSuccess: () => { setTarget(null); onChanged(); },
+  });
+  if (!data) return null;
+  const current = data.plans.find((p: any) => p.current);
+  return (
+    <Card title="Planos">
+      <div className="grid gap-3 md:grid-cols-3">
+        {data.plans.map((p: any) => (
+          <div key={p.code} className={`flex flex-col rounded-xl border p-4 ${p.current ? 'border-brand ring-1 ring-brand' : 'border-base'}`}>
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold">{p.name}</h3>
+              {p.current && <Badge tone="blue">Plano atual</Badge>}
+            </div>
+            <p className="mt-1"><span className="text-2xl font-bold">{brl(p.priceMonthly)}</span><span className="text-sm text-muted"> /mês</span></p>
+            <ul className="mt-3 flex-1 space-y-1.5 text-sm">
+              <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />{p.maxUsers == null ? 'Usuários ilimitados' : `Até ${p.maxUsers} usuário${p.maxUsers > 1 ? 's' : ''}`}</li>
+              <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />{p.maxUnits == null ? 'Unidades ilimitadas' : `${p.maxUnits} unidade${p.maxUnits > 1 ? 's' : ''} (loja/depósito)`}</li>
+              {FEATURES.map(([k, label]) => {
+                const has = p.features.includes(k);
+                return <li key={k} className={`flex gap-2 ${has ? '' : 'text-muted line-through decoration-transparent opacity-60'}`}>{has ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <Minus className="mt-0.5 h-4 w-4 shrink-0" />}{label}</li>;
+              })}
+            </ul>
+            {!p.current && (
+              <div className="mt-4">
+                <Button className="w-full" variant={current && Number(p.priceMonthly) > Number(current.priceMonthly) ? 'primary' : 'secondary'} disabled={!p.fitsUsers} onClick={() => setTarget(p)}>
+                  {current && Number(p.priceMonthly) > Number(current.priceMonthly) ? 'Fazer upgrade' : 'Mudar para este plano'}
+                </Button>
+                {!p.fitsUsers && <p className="mt-1 text-xs text-muted">A empresa tem {data.activeUsers} usuários ativos; desative alguns para usar este plano.</p>}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <ConfirmDialog open={!!target} title={`Mudar para o plano ${target?.name ?? ''}`} confirmLabel="Confirmar troca" loading={change.isPending}
+        onClose={() => setTarget(null)} onConfirm={() => change.mutate(undefined)}
+        message={target && <div className="space-y-2 text-sm">
+          <p>A mensalidade passa de <b>{brl(current?.priceMonthly)}</b> para <b>{brl(target.priceMonthly)}</b>.</p>
+          <p>Os recursos do novo plano ficam disponíveis na hora. O novo valor vale para as faturas ainda não pagas e as próximas; não há cobrança proporcional.</p>
+        </div>} />
+      <ErrorBox error={change.error} />
     </Card>
   );
 }

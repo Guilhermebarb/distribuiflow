@@ -346,6 +346,45 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     return { ...result, configured: true };
   }
 
+  // ───────── escolha de plano pela própria empresa ─────────
+  async plans(tenantId: string) {
+    const [plans, sub, users] = await Promise.all([
+      this.prisma.plan.findMany({ where: { active: true }, include: { features: { where: { enabled: true } } }, orderBy: { priceMonthly: 'asc' } }),
+      this.prisma.subscription.findUnique({ where: { tenantId } }),
+      this.prisma.membership.count({ where: { tenantId, active: true } }),
+    ]);
+    return {
+      currentPlanId: sub?.planId ?? null, activeUsers: users,
+      plans: plans.map((p) => ({
+        code: p.code, name: p.name, priceMonthly: p.priceMonthly.toString(), maxUsers: p.maxUsers, maxUnits: p.maxUnits,
+        features: p.features.map((f) => f.featureKey), current: p.id === sub?.planId,
+        fitsUsers: p.maxUsers == null || users <= p.maxUsers,
+      })),
+    };
+  }
+
+  /** A empresa troca o próprio plano. O novo valor vale também para faturas ainda não pagas (sem cobrança proporcional). */
+  async changePlan(actor: Actor & { tenantId: string }, planCode: string) {
+    const tenantId = actor.tenantId;
+    const [plan, sub] = await Promise.all([
+      this.prisma.plan.findUnique({ where: { code: planCode } }),
+      this.prisma.subscription.findUnique({ where: { tenantId } }),
+    ]);
+    if (!plan || !plan.active) throw new NotFound('Plano');
+    if (!sub) throw new NotFound('Assinatura');
+    if (sub.status === 'CANCELLED') throw new BusinessError('SUBSCRIPTION_CANCELLED', 'Assinatura cancelada');
+    if (sub.planId === plan.id) return this.summary(tenantId);
+    const users = await this.prisma.membership.count({ where: { tenantId, active: true } });
+    if (plan.maxUsers != null && users > plan.maxUsers) {
+      throw new BusinessError('PLAN_DOWNGRADE', `O plano ${plan.name} permite ${plan.maxUsers} usuário(s) e a empresa tem ${users} ativo(s). Desative usuários em Usuários antes de trocar.`);
+    }
+    const from = await this.prisma.plan.findUniqueOrThrow({ where: { id: sub.planId } });
+    await this.prisma.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, priceMonthly: plan.priceMonthly } });
+    await this.audit.log(actor as any, 'billing.plan_change', 'subscription', sub.id, { from: from.code, to: plan.code, value: plan.priceMonthly.toString() });
+    try { await this.onPlanChanged(tenantId); } catch (e: any) { this.log.warn(`Plano trocado, mas o Asaas não atualizou: ${e?.message}`); }
+    return this.summary(tenantId);
+  }
+
   // ───────── visão da empresa ─────────
   async summary(tenantId: string) {
     const sub = await this.prisma.subscription.findUnique({ where: { tenantId }, include: { plan: true, tenant: { include: { company: true } } } });
