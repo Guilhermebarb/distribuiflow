@@ -280,24 +280,30 @@ model Company {
 }
 
 model CompanySettings {
-  id                   String   @id @default(cuid())
-  tenantId             String   @unique
-  allowNegativeStock   Boolean  @default(false)
-  maxDiscountPercent   Decimal  @default(5) @db.Decimal(5, 2)
+  id                    String    @id @default(cuid())
+  tenantId              String    @unique
+  allowNegativeStock    Boolean   @default(false)
+  maxDiscountPercent    Decimal   @default(5) @db.Decimal(5, 2)
   /// false = Pix só é aceito via cobrança integrada confirmada por webhook.
-  pixManualAllowed     Boolean  @default(true)
+  pixManualAllowed      Boolean   @default(true)
   /// Exige autenticação em dois fatores dos perfis Proprietário e Administrador
-  requireMfaForAdmins  Boolean  @default(false)
-  pdvShortcuts         Json?
-  receiptFooter        String?
+  requireMfaForAdmins   Boolean   @default(false)
+  pdvShortcuts          Json?
+  receiptFooter         String?
   /// Link público de pedidos (catálogo para o cliente pedir pelo celular)
-  orderLinkEnabled     Boolean  @default(false)
-  orderLinkDeliveryFee Decimal  @default(0) @db.Decimal(14, 2)
-  orderLinkMinValue    Decimal  @default(0) @db.Decimal(14, 2)
-  orderLinkWhatsapp    String?
-  orderLinkMessage     String?
-  updatedAt            DateTime @updatedAt
-  tenant               Tenant   @relation(fields: [tenantId], references: [id])
+  orderLinkEnabled      Boolean   @default(false)
+  orderLinkDeliveryFee  Decimal   @default(0) @db.Decimal(14, 2)
+  orderLinkMinValue     Decimal   @default(0) @db.Decimal(14, 2)
+  orderLinkWhatsapp     String?
+  orderLinkMessage      String?
+  /// Cartão "Primeiros passos" escondido pela empresa
+  onboardingDismissedAt DateTime?
+  /// Automações: { dailySummary: { enabled, hour }, lowStock: { enabled }, extraEmails: [] }
+  automations           Json?
+  /// Controle interno das automações (ex.: último dia enviado)
+  automationsState      Json?
+  updatedAt             DateTime  @updatedAt
+  tenant                Tenant    @relation(fields: [tenantId], references: [id])
 
   @@map("company_settings")
 }

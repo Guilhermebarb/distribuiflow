@@ -1,7 +1,7 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  BarChart3, Bell, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt,
+  BarChart3, Bell, HelpCircle, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt,
   Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
@@ -45,6 +45,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: '/relatorios', label: 'Relatórios', icon: BarChart3, perm: 'reports.view' },
       { href: '/usuarios', label: 'Usuários', icon: UserCog, perm: 'users.manage' },
       { href: '/configuracoes', label: 'Configurações', icon: Settings },
+      { href: '/ajuda', label: 'Ajuda', icon: HelpCircle },
     ],
   },
   // Sempre a última opção; só aparece para administradores da plataforma (a API também exige).

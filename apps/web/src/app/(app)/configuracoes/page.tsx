@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { applyCnpj, CepInput, CnpjInput } from '@/components/lookup-fields';
 import { SubscriptionCard } from '@/components/billing';
+import { AutomationsCard } from '@/components/automations';
 import { FiscalSettingsCard } from '@/components/fiscal';
 import { AsaasCard } from '@/components/integrations';
 import { MfaManager } from '@/components/mfa';
@@ -164,7 +165,7 @@ function SettingsInner() {
   const params = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') ?? 'empresa');
   const { data, isLoading } = useQuery({ queryKey: ['settings'], queryFn: () => api('/settings') });
-  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['integracoes', 'Integrações'], ['assinatura', 'Assinatura']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
+  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['integracoes', 'Integrações'], ['automacoes', 'Automações'], ['assinatura', 'Assinatura']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
   return (
     <div>
       <PageHeader title="Configurações" />
@@ -176,6 +177,7 @@ function SettingsInner() {
         {tab === 'operacao' && <Operation data={data} />}
         {tab === 'fiscal' && <Fiscal />}
         {tab === 'assinatura' && <SubscriptionCard />}
+        {tab === 'automacoes' && <AutomationsCard />}
         {tab === 'integracoes' && <div className="space-y-4"><AsaasCard /></div>}
         {tab === 'seguranca' && <Security />}
         {tab === 'auditoria' && <Audit />}

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
 import { DueBuckets, Donut, MoneyBars, MoneyLine } from '@/components/charts';
+import { OnboardingCard } from '@/components/onboarding';
 import { Card, DataTable, Empty, ErrorBox, Field, Input, PageHeader, Select, Spinner, Stat } from '@/components/ui';
 import { api } from '@/lib/api';
 import { brl, date, METHOD_LABELS, num, pct } from '@/lib/format';
@@ -37,6 +38,7 @@ export default function DashboardPage() {
           </div>
         }
       />
+      <OnboardingCard />
       <ErrorBox error={error} />
       {isLoading || !data ? <Spinner /> : (
         <div className="space-y-4">

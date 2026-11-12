@@ -163,6 +163,7 @@ const FEATURES: [string, string][] = [
   ['advanced_permissions', 'Permissões personalizadas por usuário'],
   ['extra_reports', 'Relatórios avançados'],
   ['integrations', 'Integrações (Pix e boleto, notas fiscais, conciliação bancária)'],
+  ['automations', 'Automações: resumo do dia e alerta de estoque mínimo por e-mail'],
 ];
 
 /** Comparação dos planos com troca pela própria empresa. */
