@@ -165,3 +165,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 @media (min-width: 1024px) { .df-welcome .df-belt { margin: 0 -3rem; } }
 .df-welcome :focus-visible { outline: 2px solid #F4B740; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .df-welcome-panel { animation: none; } .df-shortcut:hover, .df-cta:hover { transform: none; } }
+
+/* Fontes empacotadas (@fontsource) usadas no login e nas boas-vindas */
+.df-fonts {
+  --font-df-display: 'Bricolage Grotesque', var(--font-sans);
+  --font-df-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-df-stencil: 'Saira Stencil One', 'JetBrains Mono', monospace;
+}

@@ -1,8 +1,11 @@
-import { Bricolage_Grotesque, JetBrains_Mono, Saira_Stencil_One } from 'next/font/google';
+/**
+ * Fontes da identidade "galpão" (login e boas-vindas), empacotadas no projeto (@fontsource, versão fixa).
+ * Nenhuma chamada ao Google Fonts no build nem no navegador. Subconjunto "latin" cobre o português.
+ */
+import '@fontsource/bricolage-grotesque/latin-700.css';
+import '@fontsource/jetbrains-mono/latin-400.css';
+import '@fontsource/jetbrains-mono/latin-500.css';
+import '@fontsource/saira-stencil-one/latin-400.css';
 
-/** Fontes da identidade "galpão" (login e boas-vindas). */
-const display = Bricolage_Grotesque({ subsets: ['latin'], weight: ['700'], variable: '--font-df-display', display: 'swap' });
-const mono = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-df-mono', display: 'swap' });
-const stencil = Saira_Stencil_One({ subsets: ['latin'], weight: '400', variable: '--font-df-stencil', display: 'swap' });
-
-export const dfFonts = `${display.variable} ${mono.variable} ${stencil.variable}`;
+/** Classe que define as variáveis --font-df-* (ver globals.css). */
+export const dfFonts = 'df-fonts';
