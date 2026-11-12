@@ -26,7 +26,10 @@ const registerSchema = z.object({
     phone: z.string().max(20).optional(),
   }),
   owner: z.object({ name: z.string().min(2).max(120), email: z.string().email(), password }),
+  /** Versão dos Termos/Política que o usuário marcou como lida e aceita. */
+  termsVersion: z.string().min(1).max(20),
 });
+const termsSchema = z.object({ version: z.string().min(1).max(20) });
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1).max(128), tenantId: z.string().optional() });
 const forgotSchema = z.object({ email: z.string().email() });
 const resetSchema = z.object({ token: z.string().min(10).max(200), password });
@@ -52,7 +55,7 @@ export class AuthController {
   @Post('register')
   @ZBody(registerSchema)
   async register(@Body() body: z.infer<typeof registerSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    await this.auth.register(body);
+    await this.auth.register(body, { ip: req.ip });
     const s = await this.auth.login(body.owner.email, body.owner.password, { ip: req.ip, userAgent: req.headers['user-agent'] });
     if (s.mfaRequired) throw new Error('Conta recém-criada não pode ter 2FA');
     this.setCookies(res, s.token, s.expiresAt);
@@ -139,6 +142,14 @@ export class AuthController {
   @Get('me')
   me(@Ctx() ctx: RequestContext) {
     return this.auth.me(ctx.userId, ctx.sessionId);
+  }
+
+  @AuthOnly()
+  @Post('accept-terms')
+  @HttpCode(200)
+  @ZBody(termsSchema)
+  acceptTerms(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof termsSchema>, @Req() req: Request) {
+    return this.auth.acceptTerms(ctx.userId, body.version, { ip: req.ip, tenantId: ctx.tenantId });
   }
 
   @AuthOnly()

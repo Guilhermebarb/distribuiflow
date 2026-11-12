@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { applyCnpj, CepInput, CnpjInput } from '@/components/lookup-fields';
+import { FiscalSettingsCard } from '@/components/fiscal';
+import { AsaasCard } from '@/components/integrations';
 import { MfaManager } from '@/components/mfa';
 import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Pagination, Select, Spinner, Textarea, PageHeader } from '@/components/ui';
@@ -109,26 +111,8 @@ function Operation({ data }: { data: any }) {
 
 function Fiscal() {
   const can = usePerm();
-  const { data, error } = useQuery({ queryKey: ['fiscal-settings'], queryFn: () => api('/fiscal/settings'), enabled: can('fiscal.manage') });
-  const [env, setEnv] = useState('');
-  const [regime, setRegime] = useState('');
-  useEffect(() => { if (data) { setEnv(data.environment); setRegime(data.taxRegime ?? ''); } }, [data]);
-  const save = useAction(() => api('/fiscal/settings', { method: 'PUT', body: { environment: env, taxRegime: regime || null } }), { success: 'Configuração fiscal salva', invalidate: ['fiscal-settings'] });
   if (!can('fiscal.manage')) return <Card><p className="text-sm text-muted">Sem permissão para configurações fiscais.</p></Card>;
-  if (!data) return <><ErrorBox error={error} /><Spinner /></>;
-  return (
-    <Card title="Fiscal (NF-e / NFC-e)">
-      {data.providerIsTest && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"><b>Adaptador fiscal de TESTE ativo.</b> Documentos gerados são simulados, sem valor fiscal, e nunca marcam a venda como autorizada. Emissão em produção é bloqueada.</p>}
-      <div className="grid gap-3 md:grid-cols-3">
-        <Field label="Ambiente"><Select value={env} onChange={(e) => setEnv(e.target.value)}><option value="HOMOLOGACAO">Homologação</option><option value="PRODUCAO">Produção</option></Select></Field>
-        <Field label="Regime tributário" hint="Definir com o contador"><Select value={regime} onChange={(e) => setRegime(e.target.value)}><option value="">—</option><option value="SIMPLES">Simples Nacional</option><option value="PRESUMIDO">Lucro Presumido</option><option value="REAL">Lucro Real</option></Select></Field>
-        <Field label="Provedor"><Input disabled value={data.provider} /></Field>
-      </div>
-      <Button className="mt-3" loading={save.isPending} onClick={() => save.mutate(undefined)}>Salvar</Button>
-      <h3 className="mb-1 mt-5 text-sm font-semibold">Requisitos para emissão real</h3>
-      <ul className="list-disc pl-5 text-sm text-muted">{data.requirements.map((r: string) => <li key={r}>{r}</li>)}</ul>
-    </Card>
-  );
+  return <FiscalSettingsCard />;
 }
 
 function Security() {
@@ -179,7 +163,7 @@ function SettingsInner() {
   const params = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') ?? 'empresa');
   const { data, isLoading } = useQuery({ queryKey: ['settings'], queryFn: () => api('/settings') });
-  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
+  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['integracoes', 'Integrações']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
   return (
     <div>
       <PageHeader title="Configurações" />
@@ -190,6 +174,7 @@ function SettingsInner() {
         {tab === 'empresa' && <Company data={data} />}
         {tab === 'operacao' && <Operation data={data} />}
         {tab === 'fiscal' && <Fiscal />}
+        {tab === 'integracoes' && <div className="space-y-4"><AsaasCard /></div>}
         {tab === 'seguranca' && <Security />}
         {tab === 'auditoria' && <Audit />}
       </>}

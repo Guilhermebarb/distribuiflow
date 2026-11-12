@@ -17,7 +17,8 @@ import { CategoriesController, PriceListsController, ProductsController } from '
 import { FinanceController } from './modules/finance/finance.controller';
 import { FinanceService } from './modules/finance/finance.service';
 import { FiscalController } from './modules/fiscal/fiscal.controller';
-import { PaymentsController, WebhooksController } from './modules/payments/payments.controller';
+import { AsaasIntegrationController, PaymentsController, WebhooksController } from './modules/payments/payments.controller';
+import { AsaasService } from './modules/payments/asaas.service';
 import { PaymentsService, PIX_PROVIDER } from './modules/payments/payments.service';
 import { pixProviderFactory } from './modules/payments/pix.provider';
 import { LookupController } from './modules/integrations/lookup.controller';
@@ -65,11 +66,11 @@ class HealthController {
     ProductsController, CategoriesController, PriceListsController, CustomersController, SuppliersController,
     StockController, PurchasesController, CashController, SalesController, PaymentsController, WebhooksController,
     FinanceController, ReportsController, DashboardController, FiscalController, PlatformController,
-    LookupController, ReconciliationController, OrdersController, PublicStoreController,
+    LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController,
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
-    CashService, SalesService, PaymentsService, ReportsService, LookupService, ReconciliationService, OrdersService,
+    CashService, SalesService, PaymentsService, ReportsService, LookupService, ReconciliationService, OrdersService, AsaasService,
     { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },

@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../src/bootstrap';
+import { LEGAL_TERMS_VERSION } from '../src/modules/auth/auth.service';
 
 export let app: INestApplication;
 
@@ -50,7 +51,7 @@ export async function registerCompany(name = `Distribuidora ${uid()}`, document?
   const res = await raw()
     .post('/api/auth/register')
     .set('x-client', 'api')
-    .send({ company: { legalName: name, document }, owner: { name: 'Proprietário Teste', email, password } });
+    .send({ company: { legalName: name, document }, owner: { name: 'Proprietário Teste', email, password }, termsVersion: LEGAL_TERMS_VERSION });
   if (res.status !== 201) throw new Error(`register falhou: ${res.status} ${JSON.stringify(res.body)}`);
   return { api: new Api(res.body.token, res.body.tenantId), email, password, tenantId: res.body.tenantId as string };
 }

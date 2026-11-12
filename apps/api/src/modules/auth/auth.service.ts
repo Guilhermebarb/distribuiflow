@@ -10,6 +10,8 @@ import { MailService } from './mail.service';
 import { base32Decode, base32Encode, decryptSecret, encryptSecret, generateRecoveryCodes, generateSecret, hashRecovery, normalizeRecovery, otpauthUri, verifyTotp } from './totp';
 
 export const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+/** Versão vigente dos Termos de Uso / Política de Privacidade. Deve ser igual a LEGAL.version em apps/web/src/lib/legal.ts (há teste). */
+export const LEGAL_TERMS_VERSION = '2026-11-12';
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
 const MFA_CHALLENGE_MINUTES = 5;
@@ -36,15 +38,22 @@ export class AuthService {
   async register(input: {
     company: { legalName: string; tradeName?: string; document?: string; segment?: string; email?: string; phone?: string };
     owner: { name: string; email: string; password: string };
-  }) {
+    termsVersion: string;
+  }, meta: { ip?: string } = {}) {
+    if (input.termsVersion !== LEGAL_TERMS_VERSION) {
+      throw new BusinessError('TERMS_OUTDATED', 'Os termos de uso foram atualizados. Recarregue a página e aceite a versão vigente.');
+    }
     const email = input.owner.email.toLowerCase().trim();
     const exists = await this.prisma.user.findUnique({ where: { email } });
     if (exists) throw new BusinessError('EMAIL_IN_USE', 'Já existe um usuário com este e-mail. Faça login para acessar.');
     const passwordHash = await hashPassword(input.owner.password);
     return this.prisma.tx(async (tx) => {
-      const user = await tx.user.create({ data: { email, name: input.owner.name, passwordHash } });
+      const user = await tx.user.create({
+        data: { email, name: input.owner.name, passwordHash, termsVersion: input.termsVersion, termsAcceptedAt: new Date(), termsAcceptedIp: meta.ip?.slice(0, 64) },
+      });
       const { tenantId } = await this.provisioning.provision(tx, { company: input.company, owner: { userId: user.id } });
-      await this.audit.log({ tenantId, userId: user.id }, 'tenant.register', 'tenant', tenantId, { company: input.company.legalName }, tx);
+      await this.audit.log({ tenantId, userId: user.id, ip: meta.ip }, 'tenant.register', 'tenant', tenantId, { company: input.company.legalName }, tx);
+      await this.audit.log({ tenantId, userId: user.id, ip: meta.ip }, 'user.terms_accepted', 'user', user.id, { version: input.termsVersion }, tx);
       return { userId: user.id, tenantId };
     });
   }
@@ -241,12 +250,20 @@ export class AuthService {
     await this.prisma.userSession.update({ where: { id: sessionId }, data: { revokedAt: new Date() } });
   }
 
+  /** Aceite (ou novo aceite após atualização) dos termos por um usuário já cadastrado. */
+  async acceptTerms(userId: string, version: string, meta: { ip?: string; tenantId?: string | null }) {
+    if (version !== LEGAL_TERMS_VERSION) throw new BusinessError('TERMS_OUTDATED', 'Versão dos termos desatualizada. Recarregue a página.');
+    await this.prisma.user.update({ where: { id: userId }, data: { termsVersion: version, termsAcceptedAt: new Date(), termsAcceptedIp: meta.ip?.slice(0, 64) } });
+    await this.audit.log({ tenantId: meta.tenantId ?? '', userId, ip: meta.ip }, 'user.terms_accepted', 'user', userId, { version });
+    return { ok: true, termsVersion: version };
+  }
+
   async me(userId: string, sessionId: string) {
     const session = await this.prisma.userSession.findUniqueOrThrow({ where: { id: sessionId } });
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
-        id: true, name: true, email: true, isPlatformAdmin: true, mfaEnabled: true,
+        id: true, name: true, email: true, isPlatformAdmin: true, mfaEnabled: true, termsVersion: true, termsAcceptedAt: true,
         memberships: {
           where: { active: true },
           select: { tenantId: true, role: { select: { key: true, name: true, permissions: { select: { permissionKey: true } } } }, tenant: { select: { name: true, status: true } } },
@@ -259,7 +276,10 @@ export class AuthService {
       ? await this.prisma.subscription.findUnique({ where: { tenantId: active.tenantId }, include: { plan: { include: { features: true } } } })
       : null;
     return {
-      user: { id: user.id, name: user.name, email: user.email, isPlatformAdmin: user.isPlatformAdmin, mfaEnabled: user.mfaEnabled },
+      user: {
+        id: user.id, name: user.name, email: user.email, isPlatformAdmin: user.isPlatformAdmin, mfaEnabled: user.mfaEnabled,
+        termsVersion: user.termsVersion, termsAcceptedAt: user.termsAcceptedAt, termsCurrentVersion: LEGAL_TERMS_VERSION,
+      },
       tenants: user.memberships.map((m) => ({ id: m.tenantId, name: m.tenant.name, status: m.tenant.status, role: m.role.name })),
       activeTenant: active
         ? {

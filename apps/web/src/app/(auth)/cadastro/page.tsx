@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { CnpjInput } from '@/components/lookup-fields';
 import { Button, ErrorBox, Field, Input, Select } from '@/components/ui';
 import { api } from '@/lib/api';
+import { LEGAL } from '@/lib/legal';
 
 const SEGMENTS = ['Bebidas', 'Alimentos', 'Produtos de limpeza', 'Embalagens e descartáveis', 'Materiais elétricos', 'Materiais hidráulicos', 'Cosméticos', 'Higiene', 'Atacado diversos', 'Outros'];
 
@@ -40,6 +41,7 @@ export default function RegisterPage() {
         body: {
           company: { legalName: v.legalName, tradeName: v.tradeName || undefined, document: v.document?.replace(/\D/g, '') || undefined, segment: v.segment || undefined },
           owner: { name: v.name, email: v.email, password: v.password },
+          termsVersion: LEGAL.version,
         },
       });
       await qc.invalidateQueries();
@@ -83,7 +85,7 @@ export default function RegisterPage() {
       </fieldset>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" {...register('terms')} />
-        <span>Li e aceito os termos de uso e a política de privacidade (LGPD).{e.terms && <span className="block text-xs text-danger">{e.terms.message}</span>}</span>
+        <span>Li e aceito os <Link href="/termos" target="_blank" className="text-brand hover:underline">Termos de Uso</Link>, a <Link href="/privacidade" target="_blank" className="text-brand hover:underline">Política de Privacidade</Link> e o <Link href="/tratamento-de-dados" target="_blank" className="text-brand hover:underline">Acordo de Tratamento de Dados (LGPD)</Link>.{e.terms && <span className="block text-xs text-danger">{e.terms.message}</span>}</span>
       </label>
       <Button type="submit" className="w-full" loading={formState.isSubmitting}>Criar conta</Button>
       <p className="text-center text-sm">Já tem conta? <Link href="/login" className="text-brand hover:underline">Entrar</Link></p>

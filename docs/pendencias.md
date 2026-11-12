@@ -5,10 +5,10 @@ Estado real em 12/11/2026. Nada aqui está implementado; o que está pronto est�
 ## Bloqueiam uso comercial pleno
 | Item | Detalhe | Depende de |
 |---|---|---|
-| Emissão fiscal real | Só existe o adaptador de teste (não emite nota válida). Ver [integrações](integracoes.md#fiscal-nf-e--nfc-e) | Provedor fiscal, certificado A1, credenciamento SEFAZ, contador, homologação |
-| Pix e boleto reais | Pix só em sandbox; boleto inexistente | Contrato com PSP (ex.: Asaas) |
+| Emissão fiscal real | Integração Focus NFe pronta (NFC-e e NF-e), validada só contra API simulada. Ver [integrações](integracoes.md) | CNPJ, conta Focus, certificado A1, CSC, contador e homologação real |
+| Pix e boleto reais | Integração Asaas por empresa pronta, validada só contra API simulada | Conta Asaas (sandbox para testar ponta a ponta) |
 | Cobrança automática das assinaturas SaaS | Faturas são registradas manualmente no painel da plataforma | PSP + regras de inadimplência |
-| Textos legais | Termos de uso, política de privacidade, contrato SaaS, política de retenção e o procedimento de atendimento ao titular (LGPD). O cadastro pede o aceite, mas os textos não existem | Advogado |
+| Textos legais | Termos de Uso, Política de Privacidade e Acordo de Tratamento de Dados escritos (`apps/web/src/lib/legal.ts`), com aceite registrado (versão, data, IP). Ficam como "em finalização" até preencher razão social, CNPJ, endereço, foro e DPO e mudar `ready` para `true` | CNPJ + revisão de advogado |
 | Backups fora do servidor e e-mail SMTP em produção | Sistema publicado em https://app.distribuiflow.tech (VPS Hostinger); backups ficam na própria VPS e o e-mail está em modo log | Bucket externo e conta SMTP |
 
 ## Segurança e operação

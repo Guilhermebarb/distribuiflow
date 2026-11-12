@@ -4,6 +4,7 @@ import { Printer } from 'lucide-react';
 import { useState } from 'react';
 import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, ErrorBox, Field, Input, Modal, PageHeader, Pagination, Select, Spinner, StatusBadge } from '@/components/ui';
+import { SaleFiscalDocs } from '@/components/fiscal';
 import { api, newKey } from '@/lib/api';
 import { brl, date, METHOD_LABELS, num, parseDecimal } from '@/lib/format';
 import { useAction, useList } from '@/lib/hooks';
@@ -19,7 +20,7 @@ function SaleDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const [rk, setRk] = useState(newKey);
   const cancel = useAction((r: string) => api(`/sales/${id}/cancel`, { body: { reason: r } }), { success: 'Venda cancelada — estoque e pagamentos estornados', invalidate: ['/sales', 'cash-current'], onSuccess: () => { setCancelOpen(false); refetch(); } });
   const doReturn = useAction(() => api(`/sales/${id}/returns`, { body: { reason, refundMethod: refund, idempotencyKey: rk, items: Object.entries(ret).filter(([, v]) => Number(parseDecimal(v)) > 0).map(([saleItemId, v]) => ({ saleItemId, baseQuantity: parseDecimal(v) })) } }), { success: 'Devolução registrada', invalidate: ['/sales', 'cash-current'], onSuccess: () => { setRetOpen(false); setRet({}); setRk(newKey()); refetch(); } });
-  const issue = useAction((type: string) => api('/fiscal/documents', { body: { saleId: id, type } }), { success: 'Documento fiscal processado', onSuccess: () => refetch() });
+  const issue = useAction((type: string) => api('/fiscal/documents', { body: { saleId: id, type } }), { success: 'Documento fiscal processado', invalidate: ['fiscal-docs'], onSuccess: () => refetch() });
   async function print() {
     const r = await api(`/sales/${id}/receipt`);
     const w = window.open('', '_blank', 'width=380,height=600');
@@ -31,6 +32,7 @@ function SaleDetail({ id, onClose }: { id: string; onClose: () => void }) {
     <Modal open onClose={onClose} title={`Venda #${data.number}`} size="xl" footer={<>
       <Button variant="secondary" onClick={print}><Printer className="h-4 w-4" /> Reimprimir comprovante</Button>
       {active && can('fiscal.manage') && <Button variant="secondary" loading={issue.isPending} onClick={() => issue.mutate('NFCE')}>Emitir NFC-e</Button>}
+      {active && can('fiscal.manage') && data.customer && <Button variant="secondary" loading={issue.isPending} onClick={() => issue.mutate('NFE')}>Emitir NF-e</Button>}
       {active && can('sales.return') && <Button variant="secondary" onClick={() => setRetOpen(true)}>Devolução</Button>}
       {active && can('sales.cancel') && <Button variant="danger" onClick={() => setCancelOpen(true)}>Cancelar venda</Button>}
     </>}>
@@ -38,6 +40,7 @@ function SaleDetail({ id, onClose }: { id: string; onClose: () => void }) {
         <StatusBadge status={data.status} /><StatusBadge status={data.paymentStatus} /><StatusBadge status={data.fulfillmentStatus} /><Badge>Fiscal: {data.fiscalStatus === 'NOT_REQUESTED' ? 'não emitido' : data.fiscalStatus}</Badge>
         <span className="text-muted">{date(data.completedAt, true)} · {data.operatorName} · {data.customer?.name ?? 'Consumidor não identificado'}</span>
       </div>
+      <SaleFiscalDocs saleId={id} canManage={can('fiscal.manage')} onChange={refetch} />
       {data.cancelReason && <p className="mb-3 rounded bg-red-50 p-2 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-300">Cancelada em {date(data.cancelledAt, true)}: {data.cancelReason}</p>}
       <DataTable rows={data.items} columns={[
         { key: 'description', label: 'Produto' }, { key: 'q', label: 'Qtd', align: 'right', render: (i: any) => `${num(i.quantity)} ${i.unitCode}` },

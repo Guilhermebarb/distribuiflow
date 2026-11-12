@@ -12,6 +12,7 @@ import { api } from '@/lib/api';
 import { brl, cn } from '@/lib/format';
 import { Logo } from './logo';
 import { useMe, usePerm } from './providers';
+import { TermsGate } from './terms-gate';
 import { Modal, Spinner } from './ui';
 
 type NavItem = { href: string; label: string; icon: any; perm?: string; platformAdmin?: boolean };
@@ -256,6 +257,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">{children}</main>
       </div>
       <GlobalSearch open={search} onClose={() => setSearch(false)} />
+      <TermsGate />
     </div>
   );
 }

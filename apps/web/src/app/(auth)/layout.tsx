@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Logo } from '@/components/logo';
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
@@ -15,6 +16,11 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="w-full max-w-md">
           <div className="mb-8 lg:hidden"><Logo /></div>
           {children}
+          <p className="mt-8 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted">
+            <Link href="/termos" className="hover:text-brand">Termos de Uso</Link>
+            <Link href="/privacidade" className="hover:text-brand">Privacidade</Link>
+            <Link href="/tratamento-de-dados" className="hover:text-brand">LGPD</Link>
+          </p>
         </div>
       </div>
     </main>

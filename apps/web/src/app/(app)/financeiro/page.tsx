@@ -4,6 +4,7 @@ import { ArrowLeftRight, Plus, RotateCcw } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { MoneyBars } from '@/components/charts';
+import { ReceivableCharges } from '@/components/integrations';
 import { usePerm } from '@/components/providers';
 import { Reconciliation } from '@/components/reconciliation';
 import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, Field, Input, Modal, PageHeader, Pagination, Select, Spinner, Stat, StatusBadge, Textarea } from '@/components/ui';
@@ -73,6 +74,7 @@ function TitleDetail({ kind, id, onClose }: { kind: 'payables' | 'receivables'; 
         <div className="rounded bg-surface-2 p-2">Baixado<br /><b>{brl(paid)}</b></div>
         <div className="rounded bg-surface-2 p-2">Em aberto<br /><b className="text-danger">{brl(open)}</b></div>
       </div>
+      {kind === 'receivables' && <ReceivableCharges receivableId={id} open={['OPEN', 'PARTIAL'].includes(data.status)} canManage={can('finance.manage')} onChange={refetch} />}
       {canSettle && (
         <div className="mb-4 grid gap-3 rounded-lg border border-base p-3 md:grid-cols-2">
           <Field label="Valor principal (abate o saldo)"><Input inputMode="decimal" value={principal} placeholder={open.toFixed(2).replace('.', ',')} onChange={(e) => setPrincipal(e.target.value)} /></Field>

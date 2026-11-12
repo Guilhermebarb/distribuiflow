@@ -6,6 +6,7 @@ import { D, money } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FinanceService } from '../finance/finance.service';
 import { PixProvider } from './pix.provider';
+import { AsaasService, NormalizedEvent, normalizeAsaasEvent } from './asaas.service';
 
 export const PIX_PROVIDER = Symbol('PIX_PROVIDER');
 
@@ -27,11 +28,14 @@ export class PaymentsService {
     private readonly finance: FinanceService,
     private readonly audit: AuditService,
     @Inject(PIX_PROVIDER) readonly pix: PixProvider,
+    readonly asaas: AsaasService,
   ) {}
 
-  async createPixCharge(ctx: Ctx, amount: string) {
+  /** Usa a conta Asaas da empresa quando conectada; senão, o provedor configurado na plataforma (sandbox). */
+  async createPixCharge(ctx: Ctx, amount: string, customerId?: string | null) {
     const value = money(amount);
     if (value.lte(0)) throw new BusinessError('INVALID_AMOUNT', 'Valor deve ser maior que zero');
+    if (await this.asaas.clientFor(ctx.tenantId)) return this.asaas.createPix(ctx, value.toFixed(2), customerId);
     const charge = await this.pix.createCharge(value.toFixed(2), ctx.tenantId);
     const tx = await this.prisma.paymentTransaction.create({
       data: {
@@ -74,15 +78,35 @@ export class PaymentsService {
       throw new BusinessError('INVALID_SIGNATURE', 'Assinatura inválida');
     }
     if (!event?.eventId || !event.chargeId || !event.type) throw new BusinessError('INVALID_PAYLOAD', 'Campos obrigatórios ausentes');
+    return this.applyEvent(provider, event, event);
+  }
 
+  /** Webhook do Asaas de uma empresa: token conferido, cobrança precisa ser DESSA empresa. */
+  async handleAsaasWebhook(webhookId: string, token: string | undefined, rawBody: Buffer) {
+    const integration = await this.asaas.authenticateWebhook(webhookId, token);
+    let body: any;
+    try { body = JSON.parse(rawBody.toString('utf8')); } catch { throw new BusinessError('INVALID_PAYLOAD', 'Payload inválido'); }
+    const event = normalizeAsaasEvent(body);
+    if (!event) return { status: 'IGNORED' as const };
+    return this.applyEvent('asaas', event, body, integration.tenantId);
+  }
+
+  /**
+   * Aplica um evento já autenticado. Idempotente por (provedor, id do evento) e pela transição de status.
+   * Cobrança de título a receber (boleto) -> baixa do título; cobrança do PDV -> entrada na conta do Pix.
+   */
+  async applyEvent(provider: string, event: NormalizedEvent | PixWebhookEvent, payload: unknown, tenantId?: string) {
     return this.prisma.tx(async (tx) => {
       const existing = await tx.paymentProviderEvent.findUnique({ where: { provider_eventId: { provider, eventId: event.eventId } } });
       if (existing) return { status: 'DUPLICATE' as const };
 
-      const charge = await tx.paymentTransaction.findUnique({ where: { providerChargeId: event.chargeId } });
+      const found = await tx.paymentTransaction.findUnique({ where: { providerChargeId: event.chargeId } });
+      // Uma empresa nunca afeta cobrança de outra, mesmo com webhook autêntico.
+      const charge = found && found.provider === provider && (!tenantId || found.tenantId === tenantId) ? found : null;
+      const net = 'netAmount' in event && event.netAmount ? event.netAmount : undefined;
       const record = (status: string, message?: string) =>
         tx.paymentProviderEvent.create({
-          data: { provider, eventId: event.eventId, type: event.type, payload: event as any, signatureValid: true, status, message, tenantId: charge?.tenantId },
+          data: { provider, eventId: event.eventId, type: event.type, payload: payload as any, signatureValid: true, status, message, tenantId: charge?.tenantId ?? tenantId },
         });
 
       if (!charge) {
@@ -91,6 +115,32 @@ export class PaymentsService {
       }
       const ctx = { tenantId: charge.tenantId, userId: charge.createdById ?? '', permissions: new Set<string>() };
 
+      if (event.type === 'charge.paid' && charge.receivableId) {
+        const upd = await tx.paymentTransaction.updateMany({
+          where: { id: charge.id, status: { in: ['PENDING', 'EXPIRED'] } },
+          data: { status: 'CONFIRMED', confirmationSource: 'PROVIDER', confirmedAt: new Date(), ...(net ? { netAmount: net, feeAmount: D(event.amount).minus(net) } : {}) },
+        });
+        if (!upd.count) {
+          await record('IGNORED', `Cobrança já em status ${charge.status}`);
+          return { status: 'IGNORED' as const };
+        }
+        const title = await tx.accountReceivable.findUniqueOrThrow({ where: { id: charge.receivableId } });
+        const remaining = D(title.amount).minus(title.receivedAmount);
+        const paid = D(event.amount);
+        const principal = paid.gt(remaining) ? remaining : paid;
+        const accountId = await this.providerAccount(tx, charge.tenantId);
+        if (principal.gt(0) && title.status !== 'PAID' && title.status !== 'CANCELLED') {
+          await this.finance.settle(tx, ctx, 'receivable', {
+            titleId: title.id, accountId, principal, interest: paid.minus(principal), methodCode: charge.methodCode, idempotencyKey: `${provider}:${charge.providerChargeId}`,
+          });
+        } else {
+          await this.finance.accountMove(tx, ctx, accountId, paid, 'ADJUSTMENT', { paymentTransactionId: charge.id, description: `Recebimento sem título em aberto (${charge.providerChargeId})` });
+        }
+        await this.feeMove(tx, ctx, accountId, charge.id, event.amount, net);
+        await record('PROCESSED');
+        await this.audit.log(ctx, 'boleto.paid', 'account_receivable', title.id, { eventId: event.eventId, amount: paid.toString() }, tx);
+        return { status: 'PROCESSED' as const };
+      }
       if (event.type === 'charge.paid') {
         if (!D(event.amount).equals(charge.amount)) {
           await record('REJECTED', `Valor divergente: esperado ${charge.amount}, recebido ${event.amount}`);
@@ -99,22 +149,35 @@ export class PaymentsService {
         }
         const upd = await tx.paymentTransaction.updateMany({
           where: { id: charge.id, status: { in: ['PENDING', 'EXPIRED'] } },
-          data: { status: 'CONFIRMED', confirmationSource: 'PROVIDER', confirmedAt: new Date(), providerTransactionId: event.endToEndId },
+          data: { status: 'CONFIRMED', confirmationSource: 'PROVIDER', confirmedAt: new Date(), providerTransactionId: event.endToEndId, ...(net ? { netAmount: net, feeAmount: D(charge.amount).minus(net) } : {}) },
         });
         if (!upd.count) {
           await record('IGNORED', `Cobrança já em status ${charge.status}`);
           return { status: 'IGNORED' as const };
         }
-        const method = await tx.paymentMethod.findUnique({ where: { tenantId_code: { tenantId: charge.tenantId, code: 'PIX' } } });
-        const accountId = method?.financialAccountId ?? (await this.finance.accountByType(tx, charge.tenantId, 'BANK')).id;
+        const accountId = await this.providerAccount(tx, charge.tenantId);
         await this.finance.accountMove(tx, ctx, accountId, charge.amount, 'SALE_RECEIPT', { paymentTransactionId: charge.id, description: `Pix ${event.endToEndId ?? charge.providerChargeId}` });
+        await this.feeMove(tx, ctx, accountId, charge.id, event.amount, net);
         await record('PROCESSED');
         await this.audit.log(ctx, 'pix.confirmed', 'payment_transaction', charge.id, { eventId: event.eventId }, tx);
         return { status: 'PROCESSED' as const };
       }
       if (event.type === 'charge.expired') {
-        await tx.paymentTransaction.updateMany({ where: { id: charge.id, status: 'PENDING' }, data: { status: 'EXPIRED' } });
+        // Boleto vencido ainda pode ser pago: só cobranças Pix do PDV expiram.
+        if (!charge.receivableId) await tx.paymentTransaction.updateMany({ where: { id: charge.id, status: 'PENDING' }, data: { status: 'EXPIRED' } });
         await record('PROCESSED');
+        return { status: 'PROCESSED' as const };
+      }
+      if (event.type === 'charge.cancelled') {
+        await tx.paymentTransaction.updateMany({ where: { id: charge.id, status: { in: ['PENDING', 'EXPIRED'] } }, data: { status: 'CANCELLED' } });
+        await record('PROCESSED');
+        return { status: 'PROCESSED' as const };
+      }
+      if (event.type === 'charge.refunded' && charge.receivableId) {
+        // Devolução de cobrança de título: o estorno da baixa fica com o financeiro (decisão humana).
+        await tx.paymentTransaction.updateMany({ where: { id: charge.id, status: 'CONFIRMED' }, data: { status: 'REFUNDED', refundedAt: new Date() } });
+        await record('PROCESSED', 'Devolução registrada; estorne a baixa do título no financeiro');
+        await this.audit.log(ctx, 'boleto.refunded', 'account_receivable', charge.receivableId, { eventId: event.eventId }, tx);
         return { status: 'PROCESSED' as const };
       }
       if (event.type === 'charge.refunded') {
@@ -130,6 +193,19 @@ export class PaymentsService {
       await record('IGNORED', 'Tipo de evento não tratado');
       return { status: 'IGNORED' as const };
     });
+  }
+
+  /** Conta financeira que representa o saldo no provedor (a conta vinculada ao Pix). */
+  private async providerAccount(tx: any, tenantId: string): Promise<string> {
+    const method = await tx.paymentMethod.findUnique({ where: { tenantId_code: { tenantId, code: 'PIX' } } });
+    return method?.financialAccountId ?? (await this.finance.accountByType(tx, tenantId, 'BANK')).id;
+  }
+
+  /** Tarifa do provedor (bruto - líquido) como saída na mesma conta. */
+  private async feeMove(tx: any, ctx: any, accountId: string, chargeId: string, gross: string, net?: string) {
+    if (!net) return;
+    const fee = D(gross).minus(net);
+    if (fee.gt(0)) await this.finance.accountMove(tx, ctx, accountId, fee.negated(), 'ADJUSTMENT', { paymentTransactionId: chargeId, description: 'Tarifa do provedor de pagamento' });
   }
 
   /** Conciliação: cobranças pagas não vinculadas a venda e pendências vencidas. */

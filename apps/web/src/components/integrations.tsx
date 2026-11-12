@@ -1,0 +1,124 @@
+'use client';
+import { useQuery } from '@tanstack/react-query';
+import { Copy, CreditCard, ExternalLink } from 'lucide-react';
+import { useState } from 'react';
+import { api } from '@/lib/api';
+import { date } from '@/lib/format';
+import { useAction } from '@/lib/hooks';
+import { Badge, Button, Card, ConfirmDialog, ErrorBox, Field, Input, Select, useToast } from './ui';
+
+function CopyField({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  const toast = useToast();
+  return (
+    <Field label={label} hint={hint}>
+      <div className="flex gap-2">
+        <Input readOnly value={value} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
+        <Button type="button" variant="secondary" onClick={() => { navigator.clipboard?.writeText(value); toast.success('Copiado'); }} aria-label={`Copiar ${label}`}><Copy className="h-4 w-4" /></Button>
+      </div>
+    </Field>
+  );
+}
+
+/** Configurações › Integrações › Asaas. A chave é digitada aqui pelo responsável e nunca volta para a tela. */
+export function AsaasCard() {
+  const { data, refetch } = useQuery({ queryKey: ['asaas'], queryFn: () => api('/integrations/asaas') });
+  const [env, setEnv] = useState<'SANDBOX' | 'PRODUCTION'>('SANDBOX');
+  const [apiKey, setApiKey] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [confirmOff, setConfirmOff] = useState(false);
+  const connect = useAction(() => api('/integrations/asaas', { method: 'PUT', body: { environment: env, apiKey } }), {
+    success: 'Conta Asaas conectada', onSuccess: () => { setApiKey(''); setEditing(false); refetch(); },
+  });
+  const toggle = useAction((enabled: boolean) => api('/integrations/asaas', { method: 'PATCH', body: { enabled } }), { onSuccess: () => refetch() });
+  const remove = useAction(() => api('/integrations/asaas', { method: 'DELETE' }), { success: 'Integração removida', onSuccess: () => { setConfirmOff(false); refetch(); } });
+  if (!data) return null;
+
+  const showForm = !data.connected || editing;
+  return (
+    <Card title={<span className="flex items-center gap-2"><CreditCard className="h-4 w-4" /> Asaas — Pix e boleto</span>}
+      actions={data.connected ? (data.enabled ? <Badge tone={data.environment === 'PRODUCTION' ? 'green' : 'yellow'}>{data.environment === 'PRODUCTION' ? 'Produção' : 'Testes (sandbox)'}</Badge> : <Badge>Desativada</Badge>) : <Badge>Não conectada</Badge>}>
+      <p className="mb-3 text-sm text-muted">
+        Cobranças Pix no PDV com QR Code e boletos (com Pix) em contas a receber, com baixa automática quando o cliente paga. O dinheiro cai direto na conta Asaas <b>da sua empresa</b>; as tarifas são as do seu contrato com o Asaas.
+      </p>
+      {showForm && (
+        <div className="space-y-3">
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>Crie a conta em <a className="text-brand" href={env === 'SANDBOX' ? 'https://sandbox.asaas.com' : 'https://www.asaas.com'} target="_blank" rel="noreferrer">{env === 'SANDBOX' ? 'sandbox.asaas.com' : 'asaas.com'} <ExternalLink className="inline h-3 w-3" /></a> {env === 'SANDBOX' ? '(ambiente de testes, sem dinheiro real)' : 'e conclua a aprovação da conta'}.</li>
+            <li>No Asaas, abra <b>Integrações › Chaves de API</b> e gere uma chave.</li>
+            <li>Cole a chave abaixo. Ela fica cifrada no banco e não é exibida novamente.</li>
+          </ol>
+          <div className="grid gap-3 md:grid-cols-3">
+            <Field label="Ambiente"><Select value={env} onChange={(e) => setEnv(e.target.value as any)}><option value="SANDBOX">Testes (sandbox)</option><option value="PRODUCTION">Produção (dinheiro real)</option></Select></Field>
+            <Field label="Chave de API" hint={env === 'SANDBOX' ? 'Começa com $aact_hmlg_' : 'Começa com $aact_prod_'} className="md:col-span-2">
+              <Input type="password" autoComplete="off" spellCheck={false} value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+            </Field>
+          </div>
+          <div className="flex gap-2">
+            <Button loading={connect.isPending} disabled={apiKey.trim().length < 20} onClick={() => connect.mutate(undefined)}>Validar e conectar</Button>
+            {editing && <Button variant="ghost" onClick={() => setEditing(false)}>Cancelar</Button>}
+          </div>
+          <ErrorBox error={connect.error} />
+        </div>
+      )}
+      {data.connected && !editing && (
+        <div className="space-y-3">
+          <div className="rounded-lg border border-base p-3 text-sm">
+            <p className="mb-2 font-medium">Falta 1 passo: cadastrar o webhook no Asaas</p>
+            <p className="mb-3 text-muted">No Asaas, abra <b>Integrações › Webhooks › Adicionar</b>, ative o webhook de <b>Cobranças</b>, versão v3, envio <b>sequencial</b>, e preencha:</p>
+            <div className="grid gap-3 md:grid-cols-2">
+              <CopyField label="URL do webhook" value={data.webhookUrl} />
+              <CopyField label="Token de autenticação" value={data.webhookToken ?? ''} hint="Exclusivo da sua empresa" />
+            </div>
+            <p className="mt-2 text-xs text-muted">Sem o webhook, as cobranças são criadas mas a baixa automática não acontece.</p>
+          </div>
+          {data.lastCheckAt && <p className="text-xs text-muted">Chave validada em {date(data.lastCheckAt, true)}.</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => { setEnv(data.environment); setEditing(true); }}>Trocar chave / ambiente</Button>
+            <Button variant="secondary" loading={toggle.isPending} onClick={() => toggle.mutate(!data.enabled)}>{data.enabled ? 'Desativar' : 'Reativar'}</Button>
+            <Button variant="ghost" onClick={() => setConfirmOff(true)}>Remover integração</Button>
+          </div>
+        </div>
+      )}
+      <ConfirmDialog open={confirmOff} danger title="Remover integração Asaas" confirmLabel="Remover" loading={remove.isPending} onClose={() => setConfirmOff(false)} onConfirm={() => remove.mutate(undefined)}
+        message="A chave é apagada do DistribuiFlow. Cobranças já emitidas continuam no Asaas; revogue a chave lá também, se não for mais usá-la." />
+    </Card>
+  );
+}
+
+/** Financeiro › título a receber: boleto (com Pix) pelo Asaas da empresa, com baixa automática. */
+export function ReceivableCharges({ receivableId, open, canManage, onChange }: { receivableId: string; open: boolean; canManage: boolean; onChange: () => void }) {
+  const toast = useToast();
+  const { data, refetch } = useQuery({ queryKey: ['receivable-charges', receivableId], queryFn: () => api(`/payments/receivables/${receivableId}/charges`), refetchInterval: (q) => ((q.state.data as any)?.charges?.some((c: any) => c.status === 'PENDING') ? 10_000 : false) });
+  const after = () => { refetch(); onChange(); };
+  const create = useAction(() => api(`/payments/receivables/${receivableId}/boleto`, { body: {} }), { success: 'Boleto gerado', onSuccess: after });
+  const cancel = useAction((id: string) => api(`/payments/charges/${id}/cancel`, { body: {} }), { success: 'Cobrança cancelada', onSuccess: after });
+  const confirm = useAction((id: string) => api(`/payments/charges/${id}/sandbox-confirm`, { body: {} }), { onSuccess: (r: any) => { toast.success(r.message); setTimeout(after, 3000); } });
+  if (!data || (!data.connected && !data.charges.length)) return null;
+  const pending = data.charges.find((c: any) => c.status === 'PENDING');
+  return (
+    <div className="mb-4 rounded-lg border border-base p-3 text-sm">
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="font-semibold">Boleto / Pix (Asaas)</h3>
+        {canManage && open && !pending && data.connected && <Button size="sm" loading={create.isPending} onClick={() => create.mutate(undefined)}>Gerar boleto com Pix</Button>}
+      </div>
+      <ErrorBox error={create.error} />
+      {pending && (
+        <div className="space-y-2">
+          <p>Vencimento {date(pending.dueDate)} · {Number(pending.amount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} · <Badge tone="yellow">Aguardando pagamento</Badge></p>
+          {pending.boletoLine && <CopyField label="Linha digitável" value={pending.boletoLine} />}
+          {pending.pixPayload && <CopyField label="Pix copia e cola" value={pending.pixPayload} />}
+          <div className="flex flex-wrap gap-2">
+            {pending.invoiceUrl && <a href={pending.invoiceUrl} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary"><ExternalLink className="h-4 w-4" /> Fatura para o cliente</Button></a>}
+            {pending.boletoUrl && <a href={pending.boletoUrl} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary"><ExternalLink className="h-4 w-4" /> PDF do boleto</Button></a>}
+            {canManage && <Button size="sm" variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate(pending.id)}>Cancelar cobrança</Button>}
+            {canManage && data.sandbox && <Button size="sm" variant="ghost" loading={confirm.isPending} onClick={() => confirm.mutate(pending.id)}>Simular pagamento (sandbox)</Button>}
+          </div>
+          <p className="text-xs text-muted">A baixa do título é feita automaticamente quando o Asaas avisar o pagamento.</p>
+        </div>
+      )}
+      {data.charges.filter((c: any) => c.status !== 'PENDING').map((c: any) => (
+        <p key={c.id} className="text-xs text-muted">{c.chargeId ?? '—'} · {Number(c.amount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} · {({ CONFIRMED: 'Pago', CANCELLED: 'Cancelado', FAILED: 'Falhou', REFUNDED: 'Devolvido', EXPIRED: 'Expirado' } as Record<string, string>)[c.status] ?? c.status}</p>
+      ))}
+    </div>
+  );
+}

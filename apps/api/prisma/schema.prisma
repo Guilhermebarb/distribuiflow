@@ -127,6 +127,10 @@ model User {
   /// Último passo TOTP aceito (impede reutilizar o mesmo código)
   mfaLastUsedStep  Int?
   mfaEnabledAt     DateTime?
+  /// Versão dos Termos/Política aceita pelo usuário (registro do aceite — LGPD)
+  termsVersion     String?
+  termsAcceptedAt  DateTime?
+  termsAcceptedIp  String?
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
   memberships      Membership[]
@@ -932,6 +936,13 @@ model PaymentTransaction {
   providerTransactionId  String?
   pixPayload             String?
   expiresAt              DateTime?
+  /// Título a receber cobrado por boleto/Pix do provedor (baixa automática pelo webhook)
+  receivableId           String?
+  dueDate                DateTime?
+  invoiceUrl             String?
+  boletoUrl              String?
+  boletoLine             String?
+  pixQrImage             String?
   cardBrand              String?
   cardMode               String? // DEBIT | CREDIT_1X | CREDIT_INSTALLMENTS
   cardInstallments       Int?
@@ -949,6 +960,7 @@ model PaymentTransaction {
   allocations            PaymentAllocation[]
 
   @@index([tenantId, createdAt])
+  @@index([tenantId, receivableId])
   @@map("payment_transactions")
 }
 
@@ -963,6 +975,30 @@ model PaymentAllocation {
   transaction          PaymentTransaction @relation(fields: [paymentTransactionId], references: [id])
 
   @@map("payment_allocations")
+}
+
+/// Conta da EMPRESA em um provedor externo (Asaas, Focus NFe). Chaves sempre cifradas (AES-256-GCM).
+model TenantIntegration {
+  id              String    @id @default(cuid())
+  tenantId        String
+  provider        String // asaas | focusnfe
+  environment     String // SANDBOX | PRODUCTION
+  enabled         Boolean   @default(true)
+  apiKeyEnc       String
+  /// Identificador público usado na URL do webhook (não é segredo)
+  webhookId       String    @unique
+  /// Token que o provedor envia no cabeçalho do webhook (cifrado)
+  webhookTokenEnc String?
+  accountName     String?
+  config          Json?
+  lastCheckAt     DateTime?
+  lastError       String?
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([tenantId, provider])
+  @@map("tenant_integrations")
 }
 
 model PaymentProviderEvent {
@@ -1253,6 +1289,8 @@ model FiscalSettings {
   nfeSeries      Int      @default(1)
   nfceSeries     Int      @default(1)
   certificateRef String?
+  /// Parametrização tributária padrão definida pelo contador (CFOP, origem, CST/CSOSN, natureza)
+  rules          Json?
   updatedAt      DateTime @updatedAt
 
   @@map("fiscal_settings")
@@ -1273,6 +1311,9 @@ model FiscalDocument {
   xmlKey      String?
   provider    String
   providerRef String?
+  xmlUrl      String?
+  danfeUrl    String?
+  lastMessage String?
   createdAt   DateTime              @default(now())
   updatedAt   DateTime              @updatedAt
   events      FiscalDocumentEvent[]

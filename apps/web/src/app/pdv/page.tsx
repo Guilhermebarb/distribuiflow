@@ -38,7 +38,7 @@ function CustomerDialog({ open, onClose, onPick }: { open: boolean; onClose: () 
   );
 }
 
-function PixCharge({ amount, onConfirmed }: { amount: number; onConfirmed: (id: string) => void }) {
+function PixCharge({ amount, customerId, onConfirmed }: { amount: number; customerId?: string; onConfirmed: (id: string) => void }) {
   const toast = useToast();
   const [charge, setCharge] = useState<any>();
   const [loading, setLoading] = useState(false);
@@ -47,7 +47,7 @@ function PixCharge({ amount, onConfirmed }: { amount: number; onConfirmed: (id: 
   useEffect(() => { if (current === 'CONFIRMED' && charge) onConfirmed(charge.id); }, [current]); // eslint-disable-line
   async function create() {
     setLoading(true);
-    try { setCharge(await api('/payments/pix/charges', { body: { amount: amount.toFixed(2) } })); } catch (e) { toast.error(e); } finally { setLoading(false); }
+    try { setCharge(await api('/payments/pix/charges', { body: { amount: amount.toFixed(2), customerId } })); } catch (e) { toast.error(e); } finally { setLoading(false); }
   }
   async function simulate() {
     try { await api(`/payments/pix/charges/${charge.id}/simulate-payment`, { body: {} }); status.refetch(); } catch (e) { toast.error(e); }
@@ -56,8 +56,10 @@ function PixCharge({ amount, onConfirmed }: { amount: number; onConfirmed: (id: 
   return (
     <div className="space-y-2 rounded-lg border border-base p-3 text-sm">
       <div className="flex items-center justify-between"><span>Cobrança {brl(charge.amount)}</span><StatusBadge status={current} /></div>
+      {charge.qrCodeImage && <img src={`data:image/png;base64,${charge.qrCodeImage}`} alt="QR Code Pix" className="mx-auto h-48 w-48 rounded bg-white p-2" />}
       <code className="block break-all rounded bg-surface-2 p-2 text-xs">{charge.payload}</code>
-      {charge.sandbox && <p className="text-xs text-warning">Ambiente SANDBOX — nenhum valor real é cobrado.</p>}
+      <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard?.writeText(charge.payload); toast.success('Pix copia e cola copiado'); }}>Copiar código Pix</Button>
+      {charge.sandbox && <p className="text-xs text-warning">Ambiente de TESTES{charge.provider === 'asaas' ? ' do Asaas' : ''} — nenhum valor real é cobrado.</p>}
       {current === 'PENDING' && <p className="text-xs text-muted">Aguardando confirmação do provedor (webhook)… O pagamento só é aceito após a liquidação.</p>}
       {current === 'PENDING' && charge.sandbox && <Button size="sm" variant="ghost" onClick={simulate}>Simular pagamento (sandbox)</Button>}
     </div>
@@ -123,7 +125,7 @@ function PaymentsDialog({ open, onClose, total, payments, setPayments, customer,
             {method === 'PIX' && <Field label="Modalidade"><Select value={pixMode} onChange={(e) => setPixMode(e.target.value as any)}><option value="integrated">Cobrança integrada (confirmação automática)</option><option value="manual">Registro manual (sem conciliação)</option></Select></Field>}
           </div>
           {method === 'PIX' && pixMode === 'integrated'
-            ? value > 0 && <PixCharge key={value} amount={value} onConfirmed={(id) => add({ pixChargeId: id })} />
+            ? value > 0 && <PixCharge key={value} amount={value} customerId={customer?.id} onConfirmed={(id) => add({ pixChargeId: id })} />
             : <Button size="sm" disabled={value <= 0 || (method === 'CASH' && !!received && change < 0)} onClick={() => add()}><Plus className="h-4 w-4" /> Adicionar pagamento</Button>}
           {method === 'PIX' && pixMode === 'manual' && <p className="text-xs text-warning">O Pix manual fica marcado como registrado pelo operador, sem confirmação do provedor.</p>}
           {method.includes('CARD') && <p className="text-xs text-muted">Sem integração TEF: informe os dados do comprovante da maquininha. Dados completos de cartão nunca são armazenados.</p>}

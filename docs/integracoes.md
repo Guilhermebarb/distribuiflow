@@ -10,9 +10,9 @@ Resumo do que está **pronto**, do que roda em **modo de teste** e do que **falt
 | E-mail transacional (SMTP) | ✅ Pronta | Conta SMTP + domínio com SPF/DKIM |
 | WhatsApp por link (`wa.me`) | ✅ Pronta | Nada |
 | Link público de pedidos | ✅ Pronto | Sistema publicado com domínio e HTTPS |
-| Pix integrado | 🟡 Sandbox | Contrato com PSP + adaptador real |
-| Emissão fiscal NF-e/NFC-e | 🟡 Adaptador de teste | Provedor fiscal, certificado A1, credenciamento, parametrização com contador, homologação |
-| Boleto | ⚪ Não implementado | PSP (ex.: Asaas) |
+| Pix e boleto (Asaas, conta de cada empresa) | ✅ Pronta (testada com API simulada) | Cada empresa conecta a própria chave Asaas e cadastra o webhook |
+| Pix sandbox da plataforma | 🟡 Fallback de testes | Usado só quando a empresa não conectou o Asaas |
+| Emissão fiscal NF-e/NFC-e (Focus NFe) | ✅ Pronta (testada com API simulada) | Conta Focus, CNPJ, certificado A1, CSC, parametrização do contador e homologação |
 | iFood (pedidos automáticos) | ⚪ Não implementado | Credenciais do portal de desenvolvedores + homologação |
 | WhatsApp oficial (API Meta) | ⚪ Não implementado | Conta business verificada |
 | Armazenamento S3 / Redis-BullMQ | ⚪ Reservado | Implementar quando houver upload de arquivos / filas |
@@ -43,7 +43,16 @@ Resumo do que está **pronto**, do que roda em **modo de teste** e do que **falt
 ## WhatsApp (sem API)
 Botões abrem `https://wa.me/55<telefone>?text=<mensagem>` no WhatsApp do operador, com o resumo do pedido, o aviso de saída para entrega ou o aviso do cliente para a loja. **Nada é enviado automaticamente.** Envio automático exige a API oficial da Meta (não implementada).
 
-## Pix
+## Asaas (Pix e boleto) — conta de cada empresa
+- Cada distribuidora conecta a **própria** conta em *Configurações › Integrações*: escolhe o ambiente (sandbox `$aact_hmlg_…` ou produção `$aact_prod_…`) e cola a chave de API. A chave é validada (`GET /v3/customers?limit=1`), cifrada com AES-256-GCM (`MFA_ENCRYPTION_KEY`) e nunca volta para a tela nem para a auditoria.
+- Ao conectar, o sistema gera para a empresa uma **URL de webhook** (`/api/webhooks/asaas/<id>`) e um **token** (24 bytes aleatórios, cifrado). A empresa cadastra os dois no Asaas (*Integrações › Webhooks*, eventos de cobrança, API v3, envio sequencial). O webhook só é aceito com o cabeçalho `asaas-access-token` correto (comparação em tempo constante), e um webhook autêntico de uma empresa nunca altera cobrança de outra.
+- **PDV:** com o Asaas conectado, "Gerar cobrança Pix" cria a cobrança `billingType=PIX` no Asaas e mostra o QR Code e o copia-e-cola. Pagador: o cliente da venda (com CPF/CNPJ) ou, no balcão, "Consumidor final" com o CNPJ da própria empresa (o Asaas exige documento do pagador).
+- **Contas a receber:** no detalhe do título, "Gerar boleto com Pix" (cliente com CPF/CNPJ obrigatório). Não duplica: reaproveita a cobrança pendente. Pode ser cancelada.
+- **Baixa automática:** `PAYMENT_RECEIVED`/`PAYMENT_CONFIRMED` confirmam a cobrança uma única vez (idempotência por id do evento e pela transição de status). Pix do PDV → entrada na conta vinculada ao Pix; boleto → baixa do título (juros/multa pagos a mais vão como juros), com a mesma conta. A tarifa (valor − `netValue`) é lançada como saída. `PAYMENT_OVERDUE` expira só Pix do PDV (boleto vencido segue pagável); `PAYMENT_DELETED` cancela; `PAYMENT_REFUNDED` de título marca a devolução e o estorno da baixa fica com o financeiro.
+- **Sandbox do Asaas:** o botão "Simular pagamento (sandbox)" chama `POST /v3/sandbox/payment/{id}/confirm`; o Asaas envia o webhook real e a baixa acontece como em produção (funciona também no servidor publicado, sem dinheiro real).
+- Não implementado: assinatura recorrente da mensalidade SaaS via Asaas da plataforma; cartão de crédito pelo Asaas; divisão (split).
+
+## Pix (sandbox da plataforma)
 - Arquitetura: interface `PixProvider` (`apps/api/src/modules/payments/pix.provider.ts`) com `createCharge`, `verifySignature` e `refund`.
 - Implementado: `SandboxPixProvider`, que gera payload marcado "SANDBOX-PIX|NAO-PAGAR" e assina webhooks com HMAC-SHA256 (`PIX_WEBHOOK_SECRET`).
 - Webhook: `POST /api/webhooks/pix/:provider` com header `x-signature`. Garantias: assinatura verificada antes de qualquer efeito, evento idempotente, valor conferido, transição `PENDING→CONFIRMED` condicional, liquidação lançada uma vez só.
@@ -51,16 +60,20 @@ Botões abrem `https://wa.me/55<telefone>?text=<mensagem>` no WhatsApp do operad
 - Pix manual (operador informa) pode ser desativado por empresa (`pixManualAllowed=false`).
 - **Para produção:** contratar um PSP (Asaas, Efí, Mercado Pago, Inter, Sicredi…), implementar `PixProvider` com a API dele, registrar a URL do webhook e configurar o segredo ou certificado (mTLS, conforme o PSP).
 
-## Fiscal (NF-e / NFC-e)
+## Fiscal (NF-e / NFC-e) — Focus NFe
+- Cada empresa conecta o **token da própria empresa** na Focus NFe em *Configurações › Fiscal* (homologação e produção têm tokens e endereços diferentes; autenticação HTTP Basic). O token é validado, cifrado e nunca exibido.
+- **Parametrização do contador** (mesma tela): natureza da operação, CFOP da NFC-e e da NF-e, origem, CST/CSOSN do ICMS e, opcionalmente, CST de PIS/COFINS. O sistema **não** escolhe tributação: sem esses campos, sem CNPJ da empresa ou sem NCM nos produtos a emissão é bloqueada com a lista do que falta, e nada é enviado.
+- **NFC-e** (síncrona): montada a partir da venda — itens com NCM/CEST/unidade/quantidade/preço, desconto total rateado entre os itens, formas de pagamento (dinheiro 01, crédito 03, débito 04, crédito loja 05, Pix 17, transferência 18) e CPF/CNPJ do cliente quando houver. **NF-e** (assíncrona): exige cliente com CPF/CNPJ e endereço completo; fica "Processando" e o botão "Consultar" busca a autorização.
+- O documento usa o próprio id como `ref` na Focus: reenvio após falha de comunicação **não duplica** a nota. Venda com nota autorizada no mesmo ambiente não emite outra.
+- Homologação nunca muda o `fiscalStatus` da venda; só documentos de produção mudam. DANFE e XML ficam linkados no detalhe da venda; cancelamento com justificativa (15–255 caracteres).
+- Ainda não suportado: venda com taxa de entrega na nota (bloqueada com aviso), tributação diferente por produto, devolução/CC-e/inutilização pela tela (a Focus oferece pelo painel dela), contingência offline.
+- Sem a Focus conectada, continua valendo o adaptador de teste abaixo.
+
+### Adaptador de teste
 - Interface `FiscalProvider` em `apps/api/src/modules/fiscal/fiscal.controller.ts`.
 - Implementado: `TestFiscalProvider`, que **simula** autorização/rejeição (rejeita item sem NCM) e marca o documento com `isTest=true`, sem valor fiscal. **Nunca** altera o `fiscalStatus` da venda e é bloqueado com ambiente `PRODUCAO` ou `NODE_ENV=production`.
 - Falha de comunicação com o provedor mantém o documento pendente, com o evento registrado.
-- **Para produção:**
-  1. Contratar um provedor (Focus NFe, PlugNotas, NFE.io, eNotas…).
-  2. Certificado digital A1 da empresa e credenciamento na SEFAZ da UF.
-  3. Parametrização tributária com o contador: CFOP, CST/CSOSN, alíquotas, CEST, regras por UF. O sistema **não** calcula tributos por conta própria.
-  4. Implementar `FiscalProvider` do provedor, armazenar o XML (S3) e gerar o DANFE.
-  5. Homologar cada cenário (venda consumidor, venda PJ, devolução, cancelamento, inutilização, contingência) antes de usar em produção.
+- **Para emitir de verdade:** conta na Focus NFe, CNPJ e inscrição estadual, certificado A1 e CSC cadastrados na Focus (a Focus exige CNPJ real e certificado válido até em homologação), parametrização com o contador e testes em homologação de cada cenário antes de ativar a produção.
 - Importação de XML de NF-e de fornecedor: valida estrutura, destinatário e associa itens. **Não** valida assinatura nem situação na SEFAZ.
 
 ## Link público de pedidos
