@@ -20,7 +20,7 @@ export const ORDER_PAYMENT_LABELS: Record<string, string> = {
 };
 
 export const ORDER_STATUS: Record<string, string> = {
-  NEW: 'Novo', CONFIRMED: 'Confirmado', PREPARING: 'Em separação', OUT_FOR_DELIVERY: 'Saiu para entrega', DELIVERED: 'Entregue', CANCELLED: 'Cancelado',
+  NEW: 'Novo', CONFIRMED: 'Confirmado', PREPARING: 'Em separação', OUT_FOR_DELIVERY: 'Saiu para entrega', DELIVERED: 'Entregue', CANCELLED: 'Cancelado', EDITED: 'Alterado',
 };
 
 /** Link wa.me: abre o WhatsApp do operador com a mensagem pronta (nada é enviado automaticamente). */

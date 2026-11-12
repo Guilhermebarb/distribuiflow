@@ -137,7 +137,6 @@ export function buildFocusPayload(i: BuildInput) {
   if (cnpj.length !== 14) problems.push('CNPJ da empresa (Configurações › Empresa)');
   const missing = missingRules(i.rules, i.type);
   if (missing.length) problems.push(`Parametrização fiscal: ${missing.join(', ')} (Configurações › Fiscal, com o contador)`);
-  if (D(i.sale.deliveryFee ?? 0).gt(0)) problems.push('Venda com taxa de entrega: o tratamento do frete na nota ainda não é suportado — emita pelo emissor da Focus');
   const noNcm = i.sale.items.filter((it) => !digits(i.products.get(it.productId)?.ncm));
   if (noNcm.length) problems.push(`NCM nos produtos: ${noNcm.map((x) => x.description).slice(0, 5).join(', ')}`);
 
@@ -148,11 +147,19 @@ export function buildFocusPayload(i: BuildInput) {
   const discountTotal = grossSum.minus(productsTotal);
   if (discountTotal.isNegative()) problems.push('Total da venda maior que a soma dos itens (acréscimos não suportados)');
   let allocated = D(0);
+  // Taxa de entrega rateada pelos itens (o último absorve o arredondamento):
+  //  - NF-e: frete do emitente (modFrete 0), campo valor_frete;
+  //  - NFC-e: a nota de consumidor só aceita "sem frete" (modFrete 9) → entra como outras despesas acessórias.
+  // Confirme o tratamento com o contador e valide em homologação.
+  const fee = D(i.sale.deliveryFee ?? 0);
+  let feeAllocated = D(0);
   const items = i.sale.items.map((it, idx) => {
     const p = i.products.get(it.productId);
     const last = idx === i.sale.items.length - 1;
     const disc = last ? discountTotal.minus(allocated) : grossSum.isZero() ? D(0) : discountTotal.times(gross[idx]).dividedBy(grossSum).toDecimalPlaces(2);
     allocated = allocated.plus(disc);
+    const itemFee = !fee.gt(0) ? D(0) : last ? fee.minus(feeAllocated) : grossSum.isZero() ? D(0) : fee.times(gross[idx]).dividedBy(grossSum).toDecimalPlaces(2);
+    feeAllocated = feeAllocated.plus(itemFee);
     const qty = D(it.quantity).toFixed(4);
     return {
       numero_item: idx + 1,
@@ -169,6 +176,7 @@ export function buildFocusPayload(i: BuildInput) {
       valor_unitario_tributavel: D(it.unitPrice).toFixed(4),
       valor_bruto: gross[idx].toFixed(2),
       ...(disc.gt(0) ? { valor_desconto: disc.toFixed(2) } : {}),
+      ...(itemFee.gt(0) ? (i.type === 'NFE' ? { valor_frete: itemFee.toFixed(2) } : { valor_outras_despesas: itemFee.toFixed(2) }) : {}),
       icms_origem: i.rules.icmsOrigem,
       icms_situacao_tributaria: i.rules.icmsSituacaoTributaria,
       ...(i.rules.pisSituacaoTributaria ? { pis_situacao_tributaria: i.rules.pisSituacaoTributaria } : {}),
@@ -187,7 +195,7 @@ export function buildFocusPayload(i: BuildInput) {
     cnpj_emitente: cnpj,
     natureza_operacao: i.rules.naturezaOperacao,
     data_emissao: nowBrasilia(),
-    modalidade_frete: '9',
+    modalidade_frete: i.type === 'NFE' && fee.gt(0) ? '0' : '9',
     local_destino: '1',
     items,
     formas_pagamento: formas,

@@ -25,7 +25,7 @@ Estado real em 12/11/2026. Nada aqui está implementado; o que está pronto est�
 - **Estoque:** lotes e validade (tabela preparada), vários depósitos e transferência entre filiais (tabela preparada), sugestão de compra por estoque mínimo.
 - **Compras:** gerar o pedido de compra direto do XML da NF-e importado; crédito financeiro com fornecedor na devolução de compra.
 - **Financeiro:** conciliação de um lançamento bancário com vários movimentos (depósito de lote de cartão); centro de custo com relatório; regras de desconto por cliente/grupo além da tabela de preços.
-- **Pedidos:** editar itens de pedido já lançado (hoje: cancelar e relançar); integração automática do iFood; WhatsApp oficial (API Meta); gestão de entregadores e rotas.
+- **Pedidos:** integração automática do iFood; WhatsApp oficial (API Meta); gestão de entregadores e rotas.
 - **PDV:** TEF/integração com maquininhas, impressora térmica dedicada (hoje via impressão do navegador), balança.
 - **Plataforma:** onboarding guiado, central de ajuda, limites por plano além de usuários (unidades, volume).
 - **Futuro previsto na especificação:** app de entregadores, roteirização, vasilhames, loja B2B completa, previsão de demanda/IA, funcionamento offline.

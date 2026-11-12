@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
@@ -35,6 +35,15 @@ const createSchema = z.object({
 });
 const statusSchema = z.object({ status: z.enum(['CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY']), note: z.string().max(300).optional() });
 const cancelSchema = z.object({ reason: z.string().min(3).max(300) });
+const editSchema = z.object({
+  items: items.optional(),
+  deliveryFee: zNonNegDecimal.optional(),
+  discount: zNonNegDecimal.optional(),
+  notes: z.string().max(500).nullish(),
+  paymentMethod: z.enum(['CASH', 'PIX', 'DEBIT_CARD', 'CREDIT_CARD', 'BANK_TRANSFER', 'ON_ACCOUNT', 'PAID_IN_APP']).optional(),
+  changeFor: zNonNegDecimal.nullish(),
+  reason: z.string().min(3, 'Informe o motivo da alteração').max(300),
+});
 const deliverSchema = z.object({
   payments: z.array(z.object({
     method: z.enum(['CASH', 'PIX', 'DEBIT_CARD', 'CREDIT_CARD', 'BANK_TRANSFER']), amount: zPositiveDecimal, cashReceived: zPositiveDecimal.optional(),
@@ -103,6 +112,14 @@ export class OrdersController {
   @ZBody(statusSchema)
   status(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof statusSchema>) {
     return this.orders.advance(ctx, id, body.status, body.note);
+  }
+
+  /** Editar itens, taxa, desconto, pagamento ou observações de pedido ainda não despachado. */
+  @Patch(':id')
+  @Perms('orders.manage')
+  @ZBody(editSchema)
+  edit(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof editSchema>) {
+    return this.orders.update(ctx, id, body as any);
   }
 
   @Post(':id/cancel')

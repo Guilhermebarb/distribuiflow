@@ -7473,6 +7473,118 @@
         "tags": [
           "Central de pedidos"
         ]
+      },
+      "patch": {
+        "operationId": "OrdersController_edit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 80,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "unitCode": {
+                          "type": "string",
+                          "maxLength": 10
+                        },
+                        "quantity": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "unitCode",
+                        "quantity"
+                      ]
+                    }
+                  },
+                  "deliveryFee": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "discount": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "notes": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "enum": [
+                      "CASH",
+                      "PIX",
+                      "DEBIT_CARD",
+                      "CREDIT_CARD",
+                      "BANK_TRANSFER",
+                      "ON_ACCOUNT",
+                      "PAID_IN_APP"
+                    ]
+                  },
+                  "changeFor": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Central de pedidos"
+        ]
       }
     },
     "/api/orders/{id}/status": {

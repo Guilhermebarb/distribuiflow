@@ -187,22 +187,91 @@ export class OrdersService {
   private async confirmTx(tx: Tx, ctx: Ctx, id: string) {
     const o = await this.lock(tx, ctx.tenantId, id);
     if (o.status !== 'NEW') throw new BusinessError('INVALID_TRANSITION', 'Somente pedidos novos podem ser confirmados');
-    const w = await this.stock.defaultWarehouse(tx, ctx.tenantId);
-    await this.stock.lockBalances(tx, ctx.tenantId, w.id, o.items.map((i) => i.productId));
+    await this.reserve(tx, ctx.tenantId, o.id, o.items);
+    await tx.order.update({ where: { id }, data: { status: 'CONFIRMED', confirmedAt: new Date() } });
+    await this.event(tx, ctx.tenantId, id, 'CONFIRMED', ctx.userId, 'Estoque reservado');
+  }
+
+  /** Reserva o estoque disponível dos itens (bloqueando os saldos). Falta de estoque lança erro. */
+  private async reserve(tx: Tx, tenantId: string, orderId: string, items: { productId: string; description: string; baseQuantity: Prisma.Decimal }[]) {
+    const w = await this.stock.defaultWarehouse(tx, tenantId);
+    await this.stock.lockBalances(tx, tenantId, w.id, items.map((i) => i.productId));
     const need = new Map<string, Prisma.Decimal>();
-    for (const i of o.items) need.set(i.productId, (need.get(i.productId) ?? D(0)).plus(i.baseQuantity));
+    for (const i of items) need.set(i.productId, (need.get(i.productId) ?? D(0)).plus(i.baseQuantity));
     for (const [productId, qty] of need) {
       const b = await tx.stockBalance.findUniqueOrThrow({ where: { warehouseId_productId: { warehouseId: w.id, productId } } });
       const available = b.quantity.minus(b.reserved);
       if (available.lt(qty)) {
-        const name = o.items.find((i) => i.productId === productId)!.description;
+        const name = items.find((i) => i.productId === productId)!.description;
         throw new BusinessError('INSUFFICIENT_STOCK', `Estoque disponível insuficiente para "${name}": disponível ${available.toString()}, pedido ${qty.toString()}`, { productId, available: available.toString() });
       }
       await tx.stockBalance.update({ where: { id: b.id }, data: { reserved: b.reserved.plus(qty) } });
-      await tx.stockReservation.create({ data: { tenantId: ctx.tenantId, warehouseId: w.id, productId, quantity: qty, originType: 'ORDER', originId: o.id } });
+      await tx.stockReservation.create({ data: { tenantId, warehouseId: w.id, productId, quantity: qty, originType: 'ORDER', originId: orderId } });
     }
-    await tx.order.update({ where: { id }, data: { status: 'CONFIRMED', confirmedAt: new Date() } });
-    await this.event(tx, ctx.tenantId, id, 'CONFIRMED', ctx.userId, 'Estoque reservado');
+  }
+
+  /**
+   * Edição de pedido ainda não despachado (Novo, Confirmado ou Em preparo).
+   *  - Itens que permanecem mantêm o preço combinado; itens novos entram pelo preço atual.
+   *  - Pedido com estoque reservado: a reserva é refeita (falta de estoque impede salvar).
+   *  - Totais e limite de desconto recalculados; mudanças registradas no histórico e na auditoria.
+   */
+  async update(ctx: Ctx, id: string, input: { items?: OrderInput['items']; deliveryFee?: string; discount?: string; notes?: string | null; paymentMethod?: OrderInput['paymentMethod']; changeFor?: string | null; reason: string }) {
+    await this.prisma.tx(async (tx) => {
+      const o = await this.lock(tx, ctx.tenantId, id);
+      if (!['NEW', 'CONFIRMED', 'PREPARING'].includes(o.status)) {
+        throw new BusinessError('ORDER_NOT_EDITABLE', o.status === 'OUT_FOR_DELIVERY' ? 'Pedido já saiu para entrega: não pode mais ser editado (cancele, se necessário)' : 'Pedido finalizado não pode ser editado');
+      }
+      const customer = o.customerId ? await tx.customer.findFirst({ where: { id: o.customerId, tenantId: ctx.tenantId } }) : null;
+      let items: any[] = o.items.map(({ id: _id, orderId: _o, ...rest }) => rest);
+      if (input.items) {
+        const rebuilt = await this.buildItems(tx, ctx.tenantId, input.items, customer?.priceListId);
+        items = rebuilt.map((n) => {
+          const kept = o.items.find((x) => x.productId === n.productId && x.unitCode === n.unitCode);
+          return kept ? { ...n, unitPrice: kept.unitPrice, total: money(kept.unitPrice.times(n.quantity)) } : n;
+        });
+      }
+      const itemsTotal = sum(items.map((i) => i.total));
+      const deliveryFee = o.deliveryType === 'DELIVERY' ? money(input.deliveryFee ?? o.deliveryFee) : D(0);
+      const discount = money(input.discount ?? o.discount);
+      if (deliveryFee.isNegative() || discount.isNegative() || discount.gt(itemsTotal)) throw new BusinessError('INVALID_AMOUNT', 'Taxa ou desconto inválido');
+      if (discount.gt(0) && itemsTotal.gt(0) && !discount.equals(o.discount)) {
+        const settings = await tx.companySettings.findUniqueOrThrow({ where: { tenantId: ctx.tenantId } });
+        const pct = discount.dividedBy(itemsTotal).times(100);
+        if (pct.gt(settings.maxDiscountPercent) && !ctx.permissions.has('sales.discount.override')) {
+          throw new Forbidden(`Desconto de ${pct.toFixed(2)}% excede o limite de ${settings.maxDiscountPercent}% — requer autorização`, 'DISCOUNT_NOT_AUTHORIZED');
+        }
+      }
+      const total = itemsTotal.minus(discount).plus(deliveryFee);
+      const paymentMethod = input.paymentMethod ?? o.paymentMethod;
+      if (paymentMethod === 'ON_ACCOUNT' && !customer) throw new BusinessError('CUSTOMER_REQUIRED', 'Pedido a prazo exige cliente cadastrado');
+      if (paymentMethod === 'PAID_IN_APP' && !APP_CHANNELS.includes(o.channel)) throw new BusinessError('PAYMENT_CHANNEL', 'Pago no aplicativo só se aplica a pedidos de apps de delivery');
+      const changeFor = input.changeFor === undefined ? o.changeFor : input.changeFor ? money(input.changeFor) : null;
+      if (changeFor && changeFor.lt(total)) throw new BusinessError('CHANGE_FOR', 'Valor para troco menor que o total do pedido');
+
+      const reserved = o.status !== 'NEW';
+      if (reserved && input.items) await this.releaseReservations(tx, ctx.tenantId, id, 'RELEASED');
+      if (input.items) {
+        await tx.orderItem.deleteMany({ where: { orderId: id } });
+        await tx.orderItem.createMany({ data: items.map((i) => ({ ...i, orderId: id })) });
+        if (reserved) await this.reserve(tx, ctx.tenantId, id, items);
+      }
+      await tx.order.update({ where: { id }, data: { itemsTotal, deliveryFee, discount, total, paymentMethod, changeFor, ...(input.notes !== undefined ? { notes: input.notes } : {}) } });
+
+      const fmt = (v: any) => `R$ ${D(v).toFixed(2).replace('.', ',')}`;
+      const changes: string[] = [];
+      if (input.items) {
+        const desc = (list: any[]) => list.map((i) => `${D(i.quantity).toString()} ${i.unitCode} ${i.description}`).join(', ');
+        const before = desc(o.items);
+        const after = desc(items);
+        if (before !== after) changes.push(`Itens: ${before} → ${after}`);
+      }
+      if (!total.equals(o.total)) changes.push(`Total: ${fmt(o.total)} → ${fmt(total)}`);
+      if (paymentMethod !== o.paymentMethod) changes.push(`Pagamento: ${o.paymentMethod} → ${paymentMethod}`);
+      await this.event(tx, ctx.tenantId, id, 'EDITED', ctx.userId, `${input.reason}${changes.length ? ` — ${changes.join('; ')}` : ''}`.slice(0, 1000));
+      await this.audit.log(ctx, 'order.edit', 'order', id, { reason: input.reason, before: { total: o.total.toString(), items: o.items.length }, after: { total: total.toString(), items: items.length } }, tx);
+    });
+    return this.get(ctx.tenantId, id);
   }
 
   private async releaseReservations(tx: Tx, tenantId: string, orderId: string, status: 'RELEASED' | 'CONSUMED') {

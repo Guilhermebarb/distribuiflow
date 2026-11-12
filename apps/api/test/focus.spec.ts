@@ -4,7 +4,7 @@
  * A API da Focus é simulada (nenhuma chamada externa).
  */
 import { PrismaService } from '../src/prisma/prisma.service';
-import { FocusClient } from '../src/modules/fiscal/focus';
+import { buildFocusPayload, FocusClient } from '../src/modules/fiscal/focus';
 import { app, fakeCnpj, key, registerCompany, setupStore, startApp } from './helpers';
 
 const TOKEN = 'token-focus-homologacao-123';
@@ -119,5 +119,35 @@ describe('Focus NFe por empresa', () => {
     const q = await s.api.post(`/fiscal/documents/${r.body.id}/refresh`);
     expect(q.body.status).toBe('AUTHORIZED');
     expect((await s.api.get(`/sales/${saleId}`)).body.fiscalStatus).toBe('AUTHORIZED');
+  });
+});
+
+describe('Nota com taxa de entrega (montagem do JSON)', () => {
+  const RULES = { naturezaOperacao: 'Venda de mercadoria', cfopNfce: '5102', cfopNfe: '5102', icmsOrigem: '0', icmsSituacaoTributaria: '102' };
+  const products = new Map([['a', { ncm: '22021000', cest: null, sku: 'A' }], ['b', { ncm: '22021000', cest: null, sku: 'B' }]]);
+  const sale = {
+    total: '35.00', deliveryFee: '10.00',
+    items: [
+      { productId: 'a', description: 'Refri', unitCode: 'UN', quantity: '3', unitPrice: '5.00', discount: '0', total: '15.00' },
+      { productId: 'b', description: 'Água', unitCode: 'UN', quantity: '2', unitPrice: '5.00', discount: '0', total: '10.00' },
+    ],
+    payments: [{ methodCode: 'CASH', amount: '35.00', status: 'CONFIRMED' }],
+  };
+  const customer = { name: 'Mercado', document: '11222333000181', stateRegistration: null, email: null, street: 'Rua A', number: '1', district: 'Centro', city: 'BH', state: 'MG', zipCode: '30110000' };
+  const sumOf = (items: any[], k: string) => items.reduce((a, x) => a + Number(x[k] ?? 0), 0).toFixed(2);
+
+  it('NFC-e: taxa rateada como outras despesas e sem frete (modFrete 9)', () => {
+    const p: any = buildFocusPayload({ type: 'NFCE', rules: RULES, company: { document: '11222333000181' }, sale, products });
+    expect(p.modalidade_frete).toBe('9');
+    expect(sumOf(p.items, 'valor_outras_despesas')).toBe('10.00');
+    expect(p.items[0].valor_outras_despesas).toBe('6.00'); // 15/25 da taxa
+    expect(p.items.some((x: any) => x.valor_frete)).toBe(false);
+    expect(p.items.some((x: any) => x.valor_desconto)).toBe(false); // taxa não vira desconto negativo
+  });
+
+  it('NF-e: taxa rateada como frete do emitente (modFrete 0)', () => {
+    const p: any = buildFocusPayload({ type: 'NFE', rules: RULES, company: { document: '11222333000181' }, sale, products, customer });
+    expect(p.modalidade_frete).toBe('0');
+    expect(sumOf(p.items, 'valor_frete')).toBe('10.00');
   });
 });

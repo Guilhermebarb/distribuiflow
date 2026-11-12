@@ -63,6 +63,37 @@ describe('Central de pedidos', () => {
     expect(dre.deliveryFees).toBe('5');
   });
 
+  it('editar pedido: mantém o preço combinado, refaz a reserva, bloqueia falta de estoque e pedido despachado', async () => {
+    const r = await registerCompany(undefined, undefined, 'pro');
+    const { productId: pid } = await setupStore(r.api, { boxes: 1 }); // 24 UN a R$ 4,00
+    const bal = async () => (await r.api.get('/stock/balances')).body.items[0];
+    const o = (await r.api.post('/orders', { channel: 'PHONE', customerName: 'Mercearia', deliveryType: 'DELIVERY', address: addr, items: [{ productId: pid, unitCode: 'UN', quantity: '10' }], deliveryFee: '5', paymentMethod: 'PIX', idempotencyKey: key() })).body;
+    await r.api.post(`/orders/${o.id}/status`, { status: 'CONFIRMED' });
+    expect((await bal()).reserved).toBe('10');
+
+    // Preço sobe depois do pedido: quem já estava no pedido mantém o combinado
+    await app.get(PrismaService).product.update({ where: { id: pid }, data: { salePrice: '9.00' } });
+    expect((await r.api.patch(`/orders/${o.id}`, { items: [{ productId: pid, unitCode: 'UN', quantity: '15' }] })).body.code).toBe('VALIDATION_ERROR'); // motivo obrigatório
+    const e = await r.api.patch(`/orders/${o.id}`, { items: [{ productId: pid, unitCode: 'UN', quantity: '15' }], deliveryFee: '7', reason: 'Cliente pediu mais 5' });
+    expect(e.status).toBe(200);
+    expect(e.body).toMatchObject({ itemsTotal: '60', deliveryFee: '7', total: '67' });
+    expect(e.body.items[0]).toMatchObject({ quantity: '15', unitPrice: '4' });
+    expect((await bal()).reserved).toBe('15');
+    expect(e.body.events.some((ev: any) => ev.status === 'EDITED' && ev.note.includes('Cliente pediu mais 5') && ev.note.includes('Total: R$ 45,00 → R$ 67,00'))).toBe(true);
+
+    // Falta de estoque: nada muda
+    const bad = await r.api.patch(`/orders/${o.id}`, { items: [{ productId: pid, unitCode: 'UN', quantity: '30' }], reason: 'Teste de estoque' });
+    expect(bad.body.code).toBe('INSUFFICIENT_STOCK');
+    expect((await bal()).reserved).toBe('15');
+    expect((await r.api.get(`/orders/${o.id}`)).body.total).toBe('67');
+
+    // Saiu para entrega: não edita mais
+    await r.api.post(`/orders/${o.id}/status`, { status: 'OUT_FOR_DELIVERY' });
+    expect((await r.api.patch(`/orders/${o.id}`, { deliveryFee: '0', reason: 'Tentativa tardia' })).body.code).toBe('ORDER_NOT_EDITABLE');
+    const audit = (await r.api.get('/reports/audit')).body.rows.map((x: any) => x.action);
+    expect(audit).toContain('order.edit');
+  });
+
   it('cancelamento libera a reserva; pedido entregue não é cancelado por aqui', async () => {
     const o = await api.post('/orders', { channel: 'PHONE', customerName: 'Cliente X', deliveryType: 'PICKUP', items: [{ productId, unitCode: 'UN', quantity: '3' }], paymentMethod: 'PIX', confirm: true });
     expect(o.body.status).toBe('CONFIRMED');

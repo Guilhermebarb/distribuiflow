@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bike, Bell, BellOff, MapPin, MessageCircle, Phone, Plus, Printer, RotateCcw, Store, Trash2 } from 'lucide-react';
+import { Bike, Bell, BellOff, MapPin, MessageCircle, Pencil, Phone, Plus, Printer, RotateCcw, Store, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CepInput } from '@/components/lookup-fields';
@@ -180,12 +180,77 @@ function printOrder(o: any, store: string) {
   w.print();
 }
 
+/** Editar pedido ainda não despachado: itens, taxa, desconto, pagamento e observações (com motivo). */
+function EditOrder({ order, onClose, onSaved }: { order: any; onClose: () => void; onSaved: () => void }) {
+  const [lines, setLines] = useState<{ productId: string; description: string; unitCode: string; quantity: string; unitPrice: number; units: any[] }[]>(
+    () => order.items.map((i: any) => ({ productId: i.productId, description: i.description, unitCode: i.unitCode, quantity: String(Number(i.quantity)), unitPrice: Number(i.unitPrice), units: [{ code: i.unitCode, name: i.unitCode }] })),
+  );
+  const [fee, setFee] = useState(Number(order.deliveryFee) ? String(order.deliveryFee).replace('.', ',') : '');
+  const [discount, setDiscount] = useState(Number(order.discount) ? String(order.discount).replace('.', ',') : '');
+  const [payment, setPayment] = useState(order.paymentMethod);
+  const [notes, setNotes] = useState(order.notes ?? '');
+  const [reason, setReason] = useState('');
+  const itemsTotal = lines.reduce((a, l) => a + l.unitPrice * Number(parseDecimal(l.quantity) || 0), 0);
+  const total = itemsTotal - Number(parseDecimal(discount) || 0) + (order.deliveryType === 'DELIVERY' ? Number(parseDecimal(fee) || 0) : 0);
+  const save = useAction(() => api(`/orders/${order.id}`, {
+    method: 'PATCH',
+    body: {
+      items: lines.map((l) => ({ productId: l.productId, unitCode: l.unitCode, quantity: parseDecimal(l.quantity) })),
+      ...(order.deliveryType === 'DELIVERY' ? { deliveryFee: parseDecimal(fee) || '0' } : {}),
+      discount: parseDecimal(discount) || '0', paymentMethod: payment, notes: notes || null, reason,
+    },
+  }), { success: 'Pedido alterado', invalidate: ['orders', 'orders-summary', '/stock/balances'], onSuccess: onSaved });
+  const add = (p: any) => {
+    const unit = p.units?.find((u: any) => u.code === p.baseUnit && u.forSale) ?? p.units?.find((u: any) => u.forSale);
+    if (!unit) return;
+    setLines((ls) => {
+      const i = ls.findIndex((l) => l.productId === p.id && l.unitCode === unit.code);
+      if (i >= 0) return ls.map((l, k) => (k === i ? { ...l, quantity: String(Number(parseDecimal(l.quantity)) + 1) } : l));
+      return [...ls, { productId: p.id, description: p.description, unitCode: unit.code, quantity: '1', unitPrice: unitPrice(p, unit.code), units: p.units.filter((u: any) => u.forSale) }];
+    });
+  };
+  return (
+    <Modal open onClose={onClose} title={`Editar pedido #${order.number}`} size="xl" footer={<>
+      <Button variant="ghost" onClick={onClose}>Voltar</Button>
+      <Button loading={save.isPending} disabled={!lines.length || reason.trim().length < 3} onClick={() => save.mutate(undefined)}>Salvar alterações</Button>
+    </>}>
+      <div className="space-y-3">
+        <ProductPicker onPick={add} placeholder="Adicionar produto…" />
+        <div className="divide-y divide-[var(--border)] rounded-lg border border-base">
+          {lines.map((l, i) => (
+            <div key={`${l.productId}-${l.unitCode}`} className="flex items-center gap-2 p-2 text-sm">
+              <span className="min-w-0 flex-1 truncate">{l.description}</span>
+              {l.units.length > 1 ? (
+                <Select className="w-24" value={l.unitCode} onChange={(e) => setLines((ls) => ls.map((x, k) => (k === i ? { ...x, unitCode: e.target.value } : x)))}>{l.units.map((u: any) => <option key={u.code} value={u.code}>{u.code}</option>)}</Select>
+              ) : <span className="w-12 text-muted">{l.unitCode}</span>}
+              <Input className="w-20 text-right" inputMode="decimal" value={l.quantity} onChange={(e) => setLines((ls) => ls.map((x, k) => (k === i ? { ...x, quantity: e.target.value } : x)))} aria-label={`Quantidade de ${l.description}`} />
+              <span className="w-24 text-right">{brl(l.unitPrice * Number(parseDecimal(l.quantity) || 0))}</span>
+              <Button size="sm" variant="ghost" onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))} aria-label="Remover item"><Trash2 className="h-4 w-4" /></Button>
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-muted">Itens que já estavam no pedido mantêm o preço combinado; itens novos entram pelo preço atual (valores aqui são estimativa até salvar).{order.status !== 'NEW' ? ' A reserva de estoque é refeita com as novas quantidades.' : ''}</p>
+        <div className="grid gap-3 md:grid-cols-3">
+          {order.deliveryType === 'DELIVERY' && <Field label="Taxa de entrega (R$)"><Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></Field>}
+          <Field label="Desconto (R$)"><Input inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
+          <Field label="Pagamento"><Select value={payment} onChange={(e) => setPayment(e.target.value)}>{Object.entries(ORDER_PAYMENT_LABELS).filter(([k2]) => (k2 === 'PAID_IN_APP' ? APP_CHANNELS.includes(order.channel) : true)).map(([k2, v]) => <option key={k2} value={k2}>{v}</option>)}</Select></Field>
+        </div>
+        <Field label="Observações"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+        <Field label="Motivo da alteração" hint="Fica no histórico do pedido"><Input value={reason} placeholder="Ex.: cliente pediu mais 2 caixas" onChange={(e) => setReason(e.target.value)} /></Field>
+        <p className="text-right text-sm">Total estimado: <b>{brl(total)}</b> <span className="text-muted">(antes: {brl(order.total)})</span></p>
+        <ErrorBox error={save.error} />
+      </div>
+    </Modal>
+  );
+}
+
 function OrderDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const can = usePerm();
   const { data: o, refetch } = useQuery({ queryKey: ['order', id], queryFn: () => api(`/orders/${id}`) });
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api('/settings') });
   const [cancelOpen, setCancelOpen] = useState(false);
   const [deliverOpen, setDeliverOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [cashReceived, setCashReceived] = useState('');
   const [payMethod, setPayMethod] = useState('');
   const inv = ['orders', 'orders-summary', '/stock/balances'];
@@ -210,6 +275,7 @@ function OrderDetail({ id, onClose }: { id: string; onClose: () => void }) {
     <Modal open onClose={onClose} title={`Pedido #${o.number}`} size="xl" footer={<>
       <Button variant="secondary" onClick={() => printOrder(o, store)}><Printer className="h-4 w-4" /> Imprimir</Button>
       {active && can('orders.manage') && <Button variant="ghost" onClick={() => setCancelOpen(true)}>Cancelar</Button>}
+      {['NEW', 'CONFIRMED', 'PREPARING'].includes(o.status) && can('orders.manage') && <Button variant="secondary" onClick={() => setEditOpen(true)}><Pencil className="h-4 w-4" /> Editar</Button>}
       {next && can('orders.manage') && <Button loading={advance.isPending} onClick={() => advance.mutate(next.status)}>{next.label}</Button>}
       {canRoute && can('orders.manage') && <Button variant="secondary" loading={advance.isPending} onClick={() => advance.mutate('OUT_FOR_DELIVERY')}><Bike className="h-4 w-4" /> Saiu para entrega</Button>}
       {['CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY'].includes(o.status) && can('sales.create') && <Button variant="success" onClick={() => setDeliverOpen(true)}>Finalizar (entregue)</Button>}
@@ -252,6 +318,7 @@ function OrderDetail({ id, onClose }: { id: string; onClose: () => void }) {
         ]} />
         <div className="mt-2 flex justify-end gap-5 text-sm"><span>Itens {brl(o.itemsTotal)}</span>{Number(o.discount) > 0 && <span>Desconto -{brl(o.discount)}</span>}{Number(o.deliveryFee) > 0 && <span>Entrega {brl(o.deliveryFee)}</span>}<b>Total {brl(o.total)}</b></div>
       </div>
+      {editOpen && <EditOrder order={o} onClose={() => setEditOpen(false)} onSaved={() => { setEditOpen(false); refetch(); }} />}
       <ConfirmDialog open={cancelOpen} danger requireReason title="Cancelar pedido" confirmLabel="Cancelar pedido" loading={cancel.isPending} onClose={() => setCancelOpen(false)} onConfirm={(r) => cancel.mutate(r)} message="A reserva de estoque será liberada. O pedido fica no histórico como cancelado." />
       <Modal open={deliverOpen} onClose={() => setDeliverOpen(false)} title="Finalizar pedido (entregue)" footer={<Button variant="success" loading={deliver.isPending} onClick={() => deliver.mutate(undefined)}>Confirmar entrega e registrar venda</Button>}>
         <div className="space-y-3 text-sm">
