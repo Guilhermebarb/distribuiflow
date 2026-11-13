@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { MoneyBars } from '@/components/charts';
 import { ReceivableCharges } from '@/components/integrations';
+import { AccountantButton } from '@/components/accountant';
 import { SendCollectionButton } from '@/components/collection';
 import { usePerm } from '@/components/providers';
 import { Reconciliation } from '@/components/reconciliation';
@@ -259,7 +260,7 @@ function FinanceInner() {
   const tabs = [['accounts', 'Contas e saldos'], ['payables', 'Contas a pagar'], ['receivables', 'Contas a receber'], ['reconciliation', 'Conciliação bancária'], ['results', 'Fluxo e resultado']];
   return (
     <div>
-      <PageHeader title="Financeiro" description="Faturamento, recebimentos, despesas e transferências são tratados separadamente." />
+      <PageHeader title="Financeiro" description="Faturamento, recebimentos, despesas e transferências são tratados separadamente." actions={<AccountantButton />} />
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-base">
         {tabs.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={cn('whitespace-nowrap border-b-2 px-4 py-2 text-sm', tab === k ? 'border-brand font-medium text-brand' : 'border-transparent text-muted')}>{l}</button>)}
       </div>

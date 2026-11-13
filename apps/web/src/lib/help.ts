@@ -180,6 +180,17 @@ export const HELP: HelpArticle[] = [
     link: { href: '/configuracoes?tab=automacoes', label: 'Abrir Automações' },
   },
   {
+    slug: 'contador', category: 'Financeiro', title: 'Arquivos do mês para o contador',
+    summary: 'Um .zip com os XMLs das notas emitidas e recebidas e a planilha de vendas, por download ou enviado direto ao contador.',
+    steps: [
+      'No Financeiro, clique em Contador.',
+      'Escolha o mês e clique em Baixar .zip, ou informe o e-mail do contador e clique em Enviar ao contador (ele recebe um link válido por 30 dias).',
+      'Para não esquecer: escolha um dia do mês para o envio automático do mês anterior.',
+      'Importe em Compras o XML das notas dos fornecedores para que elas entrem no arquivo.',
+    ],
+    link: { href: '/financeiro', label: 'Abrir Financeiro' },
+  },
+  {
     slug: 'automacoes', category: 'Relatórios', title: 'Resumo do dia e alerta de estoque por e-mail',
     summary: 'Receba todo dia as vendas de ontem e os produtos abaixo do mínimo.',
     steps: ['Em Configurações › Automações, ligue o resumo diário e/ou o alerta de estoque mínimo.', 'Escolha o horário de envio e, se quiser, e-mails extras.', 'Use Enviar teste para ver como fica.'],

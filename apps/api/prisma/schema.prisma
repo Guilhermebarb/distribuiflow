@@ -306,6 +306,8 @@ model CompanySettings {
   collection            Json?
   /// Módulos do negócio (balcão, delivery, atacado, vendedores): adaptam menu e atalhos
   modules               Json?
+  /// Contador: e-mail e envio automático mensal dos arquivos
+  accounting            Json?
   collectionState       Json?
   updatedAt             DateTime  @updatedAt
   tenant                Tenant    @relation(fields: [tenantId], references: [id])
@@ -844,6 +846,8 @@ model SupplierInvoiceImport {
   supplierId String?
   status     String   @default("PARSED") // PARSED | LINKED | DISCARDED
   parsed     Json
+  /// XML original da NF-e do fornecedor (para o contador)
+  xml        String?
   createdAt  DateTime @default(now())
 
   @@unique([tenantId, accessKey])
@@ -1405,6 +1409,8 @@ model FiscalDocument {
   provider    String
   providerRef String?
   xmlUrl      String?
+  /// XML autorizado guardado (baixado da Focus) para o envio mensal ao contador
+  xmlContent  String?
   danfeUrl    String?
   lastMessage String?
   createdAt   DateTime              @default(now())
@@ -1825,4 +1831,20 @@ model SellerGoal {
 
   @@unique([tenantId, sellerId, month])
   @@map("seller_goals")
+}
+
+/// Link de download dos arquivos do mês enviado ao contador (token guardado só como hash).
+model AccountingExport {
+  id          String   @id @default(cuid())
+  tenantId    String
+  month       String
+  tokenHash   String   @unique
+  sentTo      String?
+  expiresAt   DateTime
+  downloads   Int      @default(0)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@map("accounting_exports")
 }

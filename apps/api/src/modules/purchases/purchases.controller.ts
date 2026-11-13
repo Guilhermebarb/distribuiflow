@@ -276,9 +276,13 @@ export class PurchasesController {
       warning: 'Pré-conferência estrutural. A validade fiscal (assinatura e situação na SEFAZ) não foi verificada.',
     };
     try {
-      await this.prisma.supplierInvoiceImport.create({ data: { tenantId: ctx.tenantId, accessKey, supplierId: supplier?.id, parsed: parsed as any } });
+      await this.prisma.supplierInvoiceImport.create({ data: { tenantId: ctx.tenantId, accessKey, supplierId: supplier?.id, parsed: parsed as any, xml: body.xml } });
     } catch (e: any) {
-      if (e?.code === 'P2002') throw new BusinessError('XML_DUPLICATE', 'Esta NF-e já foi importada');
+      if (e?.code === 'P2002') {
+        // Importada antes do arquivamento do XML: guarda o arquivo agora (para o contador) e avisa a duplicidade.
+        await this.prisma.supplierInvoiceImport.updateMany({ where: { tenantId: ctx.tenantId, accessKey, xml: null }, data: { xml: body.xml } });
+        throw new BusinessError('XML_DUPLICATE', 'Esta NF-e já foi importada');
+      }
       throw e;
     }
     await this.audit.log(ctx, 'purchase.nfe_import', 'supplier_invoice_import', accessKey, { items: items.length });
