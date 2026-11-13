@@ -188,14 +188,20 @@ export function Pagination({ page, pageSize, total, onPage }: { page: number; pa
 /* ─────────── Modal ─────────── */
 export function Modal({ open, onClose, title, children, footer, size = 'md' }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' | 'xl' }) {
   const ref = useRef<HTMLDivElement>(null);
+  // onClose costuma ser uma função nova a cada render: guardada em ref para o foco inicial rodar só ao abrir
+  // (senão, a cada tecla digitada o foco voltava para o primeiro campo).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); } };
     window.addEventListener('keydown', onKey, true);
-    const first = ref.current?.querySelector<HTMLElement>('input,select,textarea,button:not([data-close])');
-    first?.focus();
+    if (!ref.current?.contains(document.activeElement)) {
+      const first = ref.current?.querySelector<HTMLElement>('input,select,textarea,button:not([data-close])');
+      first?.focus();
+    }
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-[8vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
