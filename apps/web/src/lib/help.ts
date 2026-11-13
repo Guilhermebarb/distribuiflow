@@ -120,6 +120,19 @@ export const HELP: HelpArticle[] = [
     link: { href: '/configuracoes?tab=integracoes', label: 'Abrir Integrações' },
   },
   {
+    slug: 'entregas', category: 'Pedidos', title: 'Entregas, rotas e acerto do entregador',
+    summary: 'Junte os pedidos confirmados numa rota, acompanhe as entregas ao vivo e faça o acerto na volta.',
+    steps: [
+      'Cadastre cada entregador em Usuários com o perfil Entregador: ele entra pelo celular e vê só as próprias entregas.',
+      'Em Entregas › Montar rota, marque os pedidos (agrupados por bairro), escolha o entregador e monte a rota.',
+      'Ajuste a ordem das paradas, imprima o romaneio (carga somada e paradas) e clique em Dar saída.',
+      'Na rua, o entregador abre o mapa, liga ou chama no WhatsApp e marca cada parada: Entregue (como o cliente pagou) ou Não entregue (motivo).',
+      'Na volta, com seu caixa aberto, abra a rota e faça o acerto: informe o dinheiro entregue; cada entrega vira venda e os não entregues voltam para a fila.',
+    ],
+    tips: ['A diferença de dinheiro (falta ou sobra) fica registrada na rota.'],
+    link: { href: '/entregas', label: 'Abrir Entregas' },
+  },
+  {
     slug: 'notas', category: 'Notas fiscais', title: 'Emitir NFC-e e NF-e',
     summary: 'Emissão pela Focus NFe, com a tributação definida pelo seu contador.',
     steps: [

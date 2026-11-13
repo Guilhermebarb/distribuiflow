@@ -1726,3 +1726,57 @@ model CollectionNotice {
   @@index([tenantId, createdAt])
   @@map("collection_notices")
 }
+
+/// Rota de entrega (romaneio): pedidos confirmados saem juntos com um entregador e voltam para o acerto.
+model DeliveryRoute {
+  id             String         @id @default(cuid())
+  tenantId       String
+  number         Int
+  /// PLANNED (montando) | IN_PROGRESS (na rua) | RETURNED (todas as paradas resolvidas) | SETTLED (acerto feito) | CANCELLED
+  status         String         @default("PLANNED")
+  driverId       String?
+  vehicle        String?
+  notes          String?
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  settledAt      DateTime?
+  settledById    String?
+  cashExpected   Decimal?       @db.Decimal(14, 2)
+  cashReceived   Decimal?       @db.Decimal(14, 2)
+  cashDifference Decimal?       @db.Decimal(14, 2)
+  createdById    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  stops          DeliveryStop[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, status])
+  @@index([tenantId, driverId, status])
+  @@map("delivery_routes")
+}
+
+/// Parada da rota (um pedido). O entregador registra o resultado; a venda nasce no acerto.
+model DeliveryStop {
+  id           String        @id @default(cuid())
+  tenantId     String
+  routeId      String
+  orderId      String
+  sequence     Int
+  /// PENDING | DELIVERED | FAILED
+  status       String        @default("PENDING")
+  deliveredAt  DateTime?
+  failReason   String?
+  /// Como o cliente pagou na entrega: [{ method, amount, cashReceived? }]
+  payments     Json?
+  onAccount    Boolean       @default(false)
+  receiverName String?
+  latitude     Float?
+  longitude    Float?
+  notes        String?
+  settled      Boolean       @default(false)
+  route        DeliveryRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@unique([routeId, orderId])
+  @@index([tenantId, orderId])
+  @@map("delivery_stops")
+}

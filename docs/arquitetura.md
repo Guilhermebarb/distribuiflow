@@ -131,3 +131,9 @@ Checkout, recebimento de compra, baixas, ajustes, sangria e pedidos aceitam `ide
 - O sistema conecta com o usuário **`distribuiflow_app`** (sem superusuário e sem BYPASSRLS; `scripts/db-app-role.sh`, senha `APP_DB_PASSWORD` no `.env.docker`). Migrações (na subida da API) e backup usam o dono do banco. Sem `APP_DB_PASSWORD`, a API usa o dono (as regras deixam de valer — superusuário ignora RLS).
 - A suíte de testes com PostgreSQL real roda inteira com um usuário restrito; `rls.spec.ts` confere que toda tabela com `tenantId` tem a regra e tenta ler/alterar/gravar dados de outra empresa direto no banco.
 - Cuidados: tabelas novas com `tenantId` precisam da mesma política (o teste acusa); `$transaction([...])` em lote não deve ser usado em rotas de empresa (use `prisma.tx`); com RLS o PostgreSQL não informa os campos de um erro de duplicidade (`meta.target` vem vazio).
+
+## Entregas e rotas
+- `delivery_routes` (romaneio) e `delivery_stops` (uma parada por pedido), com RLS. Perfil de sistema **Entregador** (`deliveries.driver`); montagem e acerto exigem `deliveries.manage` (dono, administrador, gerente).
+- Fluxo: PLANNED (montando) → IN_PROGRESS (saída: pedidos em OUT_FOR_DELIVERY, iFood/WhatsApp avisados) → RETURNED (todas as paradas registradas pelo entregador) → SETTLED (acerto).
+- O entregador registra só as próprias paradas (`/entregador`, celular): forma de pagamento, valor recebido em dinheiro, quem recebeu e GPS. A venda NÃO nasce na rua: nasce no acerto, no caixa aberto de quem recebe o dinheiro (`orders.deliver`, mesmas regras do PDV), parada a parada (idempotente).
+- Não entregues: voltam para a fila (CONFIRMED, reserva mantida) ou são cancelados. Diferença de dinheiro (esperado x entregue) fica na rota.

@@ -298,6 +298,18 @@ export class OrdersService {
     return this.get(ctx.tenantId, id);
   }
 
+  /** Entrega não realizada: o pedido volta para a fila (Confirmado), mantendo a reserva de estoque. */
+  async returnToQueue(ctx: Ctx, id: string, note: string) {
+    await this.prisma.tx(async (tx) => {
+      const o = await this.lock(tx, ctx.tenantId, id);
+      if (o.status !== 'OUT_FOR_DELIVERY') throw new BusinessError('INVALID_TRANSITION', 'Só pedidos que saíram para entrega podem voltar para a fila');
+      await tx.order.update({ where: { id }, data: { status: 'CONFIRMED' } });
+      await this.event(tx, ctx.tenantId, id, 'CONFIRMED', ctx.userId, note);
+    });
+    await this.audit.log(ctx, 'order.requeue', 'order', id, { note });
+    return this.get(ctx.tenantId, id);
+  }
+
   async cancel(ctx: Ctx, id: string, reason: string) {
     await this.prisma.tx(async (tx) => {
       const o = await this.lock(tx, ctx.tenantId, id);

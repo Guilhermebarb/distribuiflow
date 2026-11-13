@@ -29,6 +29,8 @@ export const PERMISSIONS = {
   'sales.credit.override': 'Autorizar venda acima do limite de crédito',
   'orders.view': 'Consultar a central de pedidos',
   'orders.manage': 'Lançar, confirmar e despachar pedidos',
+  'deliveries.manage': 'Montar rotas de entrega e fazer o acerto dos entregadores',
+  'deliveries.driver': 'Ver e registrar as próprias entregas (entregador)',
   'cash.operate': 'Abrir, operar e fechar o próprio caixa',
   'cash.manage': 'Sangrias, suprimentos e retiradas',
   'cash.view_all': 'Consultar caixas de todos os operadores',
@@ -48,7 +50,7 @@ export const PERMISSIONS = {
 export type PermissionKey = keyof typeof PERMISSIONS;
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as PermissionKey[];
 
-export type SystemRoleKey = 'owner' | 'admin' | 'manager' | 'cashier' | 'stockist' | 'finance';
+export type SystemRoleKey = 'owner' | 'admin' | 'manager' | 'cashier' | 'stockist' | 'finance' | 'driver';
 
 const without = (...keys: PermissionKey[]) => ALL_PERMISSIONS.filter((p) => !keys.includes(p));
 
@@ -61,7 +63,7 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, { name: string; permissions: Pe
       'dashboard.view', 'products.view', 'products.manage', 'customers.view', 'customers.manage',
       'suppliers.view', 'stock.view', 'stock.adjust', 'stock.inventory', 'stock.inventory.approve',
       'purchases.view', 'purchases.receive', 'sales.view', 'sales.create', 'sales.cancel', 'sales.return',
-      'sales.discount.override', 'sales.credit.override', 'orders.view', 'orders.manage', 'cash.operate', 'cash.manage', 'cash.view_all',
+      'sales.discount.override', 'sales.credit.override', 'orders.view', 'orders.manage', 'deliveries.manage', 'cash.operate', 'cash.manage', 'cash.view_all',
       'cash.review', 'reports.view',
     ],
   },
@@ -83,5 +85,9 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, { name: string; permissions: Pe
       'cash.view_all', 'cash.review', 'finance.view', 'finance.manage', 'finance.transfer',
       'reports.view', 'reports.financial',
     ],
+  },
+  driver: {
+    name: 'Entregador',
+    permissions: ['deliveries.driver'],
   },
 };
