@@ -312,6 +312,32 @@ describe('Canais e maquininha (Etapa F)', () => {
       expect(o.changeFor?.toString()).toBe('10');
     });
 
+    it('vínculo manual: item sem código fica parado; vincular ao produto reprocessa e vale para os próximos pedidos', async () => {
+      const items = () => [{ name: 'PRODUTO 1 - NÃO ENTREGAR', externalCode: String(Math.floor(Math.random() * 9000) + 1000), quantity: 1, unitPrice: 5, totalPrice: 5 }];
+      details[`${R}ord-L1`] = detail(`${R}ord-L1`, items());
+      queue = [{ id: `${R}evt-L1`, code: 'PLC', orderId: `${R}ord-L1`, merchantId: MERCHANT, createdAt: new Date().toISOString() }];
+      await ifood().pollOnce();
+      await ifood().processPending();
+      let st = (await api.get('/integrations/ifood')).body;
+      const err = st.errors.find((e: any) => e.id === `${R}evt-L1`);
+      expect(err.missing).toEqual([expect.objectContaining({ key: 'produto 1 - nao entregar', name: 'PRODUTO 1 - NÃO ENTREGAR' })]);
+      // Outra empresa não consegue vincular produto que não é dela
+      const other = await registerCompany(undefined, undefined, 'pro');
+      expect((await other.api.post('/integrations/ifood/links', { itemName: 'PRODUTO 1 - NÃO ENTREGAR', productId })).status).toBe(404);
+      st = (await api.post('/integrations/ifood/links', { itemName: 'Produto 1 - Nao  Entregar', productId })).body;
+      expect(st.links).toEqual([expect.objectContaining({ itemName: 'Produto 1 - Nao  Entregar', product: expect.objectContaining({ id: productId }) })]);
+      expect(st.errors.find((e: any) => e.id === `${R}evt-L1`)).toBeUndefined();
+      expect(await prisma.order.findFirst({ where: { tenantId, externalRef: `${R}ord-L1` } })).not.toBeNull();
+      // Próximo pedido com outro código entra direto
+      details[`${R}ord-L2`] = detail(`${R}ord-L2`, items());
+      queue = [{ id: `${R}evt-L2`, code: 'PLC', orderId: `${R}ord-L2`, merchantId: MERCHANT, createdAt: new Date().toISOString() }];
+      await ifood().pollOnce();
+      await ifood().processPending();
+      expect(await prisma.order.findFirst({ where: { tenantId, externalRef: `${R}ord-L2` } })).not.toBeNull();
+      // Remover o vínculo
+      expect((await api.delete(`/integrations/ifood/links/${st.links[0].id}`)).body.links).toEqual([]);
+    });
+
     it('cancelado no iFood cancela na central e libera o estoque; cancelar na central pede cancelamento ao iFood', async () => {
       queue = [{ id: `${R}evt-3`, code: 'CAN', orderId: `${R}ord-2`, merchantId: MERCHANT, createdAt: new Date().toISOString() }];
       await ifood().pollOnce();

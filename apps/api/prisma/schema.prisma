@@ -1678,6 +1678,8 @@ model IfoodEvent {
   error        String?
   attempts     Int       @default(0)
   localOrderId String?
+  /// Itens não reconhecidos (para vincular na tela): [{ key, name, code }]
+  details      Json?
   eventAt      DateTime
   receivedAt   DateTime  @default(now())
   processedAt  DateTime?
@@ -1685,4 +1687,19 @@ model IfoodEvent {
   @@index([tenantId, status])
   @@index([status, eventAt])
   @@map("ifood_events")
+}
+
+/// Vínculo (de-para) de um item do cardápio do iFood com um produto, feito pela empresa na tela de integrações.
+model IfoodItemLink {
+  id        String   @id @default(cuid())
+  tenantId  String
+  /// Nome do item normalizado (minúsculas, sem acento e espaços extras)
+  itemKey   String
+  itemName  String
+  productId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, itemKey])
+  @@map("ifood_item_links")
 }

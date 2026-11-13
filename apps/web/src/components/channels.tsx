@@ -7,6 +7,7 @@ import { brl, cn, date, maskPhone } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Field, Input, Modal, Select, Spinner, StatusBadge, Textarea, useToast } from './ui';
 import { CopyField } from './integrations';
+import { ProductPicker } from './product-picker';
 
 function Steps({ children }: { children: React.ReactNode }) {
   return <ol className="list-decimal space-y-1 pl-5 text-sm">{children}</ol>;
@@ -291,6 +292,8 @@ export function IfoodCard() {
   const connect = useAction(() => api('/integrations/ifood', { method: 'PUT', body: { merchantId, autoConfirm: true } }), { success: 'Loja do iFood conectada', onSuccess: () => { setMerchantId(''); refetch(); } });
   const save = useAction((body: any) => api('/integrations/ifood', { method: 'PATCH', body }), { success: 'Configuração salva', onSuccess: () => refetch() });
   const reprocess = useAction((id: string) => api(`/integrations/ifood/events/${id}/reprocess`, { body: {} }), { success: 'Reprocessado', invalidate: ['orders'], onSuccess: () => refetch() });
+  const link = useAction((v: { itemName: string; productId: string }) => api('/integrations/ifood/links', { body: v }), { success: 'Item vinculado', invalidate: ['orders'], onSuccess: () => refetch() });
+  const unlink = useAction((id: string) => api(`/integrations/ifood/links/${id}`, { method: 'DELETE' }), { success: 'Vínculo removido', onSuccess: () => refetch() });
   const remove = useAction(() => api('/integrations/ifood', { method: 'DELETE' }), { success: 'Integração removida', onSuccess: () => { setConfirmOff(false); refetch(); } });
   if (!data) return null;
   return (
@@ -305,7 +308,7 @@ export function IfoodCard() {
           <Steps>
             <li>No <a className="text-brand" href="https://portal.ifood.com.br" target="_blank" rel="noreferrer">Portal do Parceiro <ExternalLink className="inline h-3 w-3" /></a>, abra <b>Apps</b> e autorize o aplicativo <b>DistribuiFlow</b> para a sua loja.</li>
             <li>Copie o <b>ID da loja</b> (Perfil › Loja; código de 36 caracteres) e cole abaixo.</li>
-            <li>No cardápio do iFood, preencha o <b>código PDV</b> de cada item com o <b>SKU</b> do produto no DistribuiFlow (ou use o código de barras/EAN). É assim que os itens são reconhecidos.</li>
+            <li>Os itens são reconhecidos pelo <b>código PDV</b> do cardápio (igual ao SKU) ou pelo código de barras. Item não reconhecido aparece aqui para você <b>vincular a um produto</b> uma única vez.</li>
           </Steps>
           <div className="flex flex-wrap items-end gap-2">
             <Field label="ID da loja no iFood"><Input className="w-96 font-mono text-xs" value={merchantId} onChange={(e) => setMerchantId(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" /></Field>
@@ -324,9 +327,31 @@ export function IfoodCard() {
               <p className="mb-2 font-medium text-danger">Pedidos que não entraram na central</p>
               <ul className="space-y-2">
                 {data.errors.map((e: any) => (
-                  <li key={e.id} className="flex flex-wrap items-start justify-between gap-2 text-xs">
-                    <span className="flex-1">{date(e.eventAt, true)} · {e.error}</span>
-                    <Button size="sm" variant="secondary" loading={reprocess.isPending} onClick={() => reprocess.mutate(e.id)}>Reprocessar</Button>
+                  <li key={e.id} className="space-y-2 text-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <span className="flex-1">{date(e.eventAt, true)} · {e.missing?.length ? 'Itens sem produto vinculado:' : e.error}</span>
+                      <Button size="sm" variant="secondary" loading={reprocess.isPending} onClick={() => reprocess.mutate(e.id)}>Reprocessar</Button>
+                    </div>
+                    {e.missing?.map((m: any) => (
+                      <div key={m.key} className="grid items-center gap-2 rounded bg-surface-2 p-2 md:grid-cols-2">
+                        <span><b>{m.name}</b>{m.code && <span className="text-muted"> · código {m.code}</span>}</span>
+                        <ProductPicker placeholder="Vincular a qual produto?" onPick={(p) => link.mutate({ itemName: m.name, productId: p.id })} />
+                      </div>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {data.links?.length > 0 && (
+            <div className="rounded-lg border border-base p-3">
+              <p className="mb-2 font-medium">Itens do iFood vinculados a produtos</p>
+              <p className="mb-2 text-xs text-muted">O item é reconhecido pelo nome. Antes do vínculo, vale o código PDV do cardápio (igual ao SKU) ou o código de barras.</p>
+              <ul className="space-y-1 text-xs">
+                {data.links.map((l: any) => (
+                  <li key={l.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{l.itemName} → <b>{l.product ? `${l.product.sku} · ${l.product.description}` : 'produto removido'}</b></span>
+                    <Button size="sm" variant="ghost" loading={unlink.isPending} onClick={() => unlink.mutate(l.id)}>Remover</Button>
                   </li>
                 ))}
               </ul>

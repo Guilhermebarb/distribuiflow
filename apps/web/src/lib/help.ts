@@ -115,7 +115,7 @@ export const HELP: HelpArticle[] = [
       'No Portal do Parceiro do iFood, autorize o aplicativo DistribuiFlow para a sua loja.',
       'Em Configurações › Integrações › iFood, cole o ID da loja.',
       'No cardápio do iFood, preencha o código PDV de cada item com o SKU do produto (ou use o EAN).',
-      'Se um item não for reconhecido, o pedido aparece em Integrações › iFood com o motivo: corrija o código e clique em Reprocessar.',
+      'Se um item não for reconhecido, o pedido aparece em Integrações › iFood: escolha o produto ao lado do item. O vínculo fica memorizado e o pedido entra na central.',
     ],
     link: { href: '/configuracoes?tab=integracoes', label: 'Abrir Integrações' },
   },

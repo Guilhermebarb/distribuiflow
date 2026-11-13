@@ -99,6 +99,11 @@ export class IfoodClient {
   requestCancellation(id: string, reason: string) { return this.ok('POST', `/order/v1.0/orders/${encodeURIComponent(id)}/requestCancellation`, { reason }); }
 }
 
+/** Chave do vínculo (de-para): nome do item em minúsculas, sem acentos e sem espaços repetidos. */
+export function itemKey(name: string) {
+  return String(name ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+
 const OFFLINE_METHOD: Record<string, OrderInput['paymentMethod']> = { CASH: 'CASH', CREDIT: 'CREDIT_CARD', DEBIT: 'DEBIT_CARD', PIX: 'PIX' };
 
 /** Converte os detalhes do pedido do iFood no pedido da central (sem os produtos, que são casados à parte). */
@@ -213,7 +218,8 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
     ]);
     return {
       connected: true, available, enabled: i.enabled, merchantId: c.merchantId, autoConfirm: c.autoConfirm, lastCheckAt: i.lastCheckAt, lastError: i.lastError,
-      pending, errors: errors.map((e) => ({ id: e.id, code: e.code, ifoodOrderId: e.ifoodOrderId, error: e.error, eventAt: e.eventAt })),
+      pending, errors: errors.map((e) => ({ id: e.id, code: e.code, ifoodOrderId: e.ifoodOrderId, error: e.error, eventAt: e.eventAt, missing: ((e.details as any)?.missing ?? []) as { key: string; name: string; code: string | null }[] })),
+      links: await this.links(ctx.tenantId),
     };
   }
 
@@ -245,6 +251,43 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.tenantIntegration.deleteMany({ where: { tenantId: ctx.tenantId, provider: IFOOD } });
     await this.audit.log(ctx, 'integration.disconnect', 'tenant_integration', IFOOD, { provider: IFOOD });
     return { connected: false };
+  }
+
+  async links(tenantId: string) {
+    const rows = await this.prisma.ifoodItemLink.findMany({ where: { tenantId }, orderBy: { itemName: 'asc' } });
+    const products = await this.prisma.product.findMany({ where: { tenantId, id: { in: rows.map((r) => r.productId) } }, select: { id: true, sku: true, description: true } });
+    const byId = new Map(products.map((p) => [p.id, p]));
+    return rows.map((r) => ({ id: r.id, itemName: r.itemName, product: byId.get(r.productId) ?? null }));
+  }
+
+  /** Vincula um item do iFood a um produto e reprocessa os pedidos que estavam parados por falta de vínculo. */
+  async link(ctx: Pick<RequestContext, 'tenantId' | 'userId' | 'ip'>, input: { itemName: string; productId: string }) {
+    const product = await this.prisma.product.findFirst({ where: { id: input.productId, tenantId: ctx.tenantId, active: true } });
+    if (!product) throw new NotFound('Produto');
+    const key = itemKey(input.itemName);
+    if (!key) throw new BusinessError('IFOOD_ITEM', 'Informe o nome do item do iFood.');
+    await this.prisma.ifoodItemLink.upsert({
+      where: { tenantId_itemKey: { tenantId: ctx.tenantId, itemKey: key } },
+      update: { productId: product.id, itemName: input.itemName.trim().slice(0, 300) },
+      create: { tenantId: ctx.tenantId, itemKey: key, itemName: input.itemName.trim().slice(0, 300), productId: product.id },
+    });
+    await this.audit.log(ctx, 'ifood.item_link', 'ifood_item_link', key, { itemName: input.itemName, productId: product.id, sku: product.sku });
+    // Reprocessa só os pedidos que ficaram com TODOS os itens agora vinculados.
+    const stuck = await this.prisma.ifoodEvent.findMany({ where: { tenantId: ctx.tenantId, status: 'ERROR', code: 'PLC' } });
+    const linked = new Set((await this.prisma.ifoodItemLink.findMany({ where: { tenantId: ctx.tenantId }, select: { itemKey: true } })).map((l) => l.itemKey));
+    const ready = stuck.filter((e) => { const m = ((e.details as any)?.missing ?? []) as { key: string }[]; return m.length > 0 && m.every((x) => linked.has(x.key)); });
+    if (ready.length) {
+      await this.prisma.ifoodEvent.updateMany({ where: { id: { in: ready.map((e) => e.id) } }, data: { status: 'PENDING', attempts: 0, error: null } });
+      await this.processPending(ctx.tenantId);
+    }
+    return this.status(ctx);
+  }
+
+  async unlink(ctx: Pick<RequestContext, 'tenantId' | 'userId' | 'ip'>, id: string) {
+    const r = await this.prisma.ifoodItemLink.deleteMany({ where: { id, tenantId: ctx.tenantId } });
+    if (!r.count) throw new NotFound('Vínculo');
+    await this.audit.log(ctx, 'ifood.item_unlink', 'ifood_item_link', id, {});
+    return this.status(ctx);
   }
 
   async reprocess(ctx: Pick<RequestContext, 'tenantId'>, eventId: string) {
@@ -308,7 +351,7 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
       await tenantContext.run({ tenantId: e.tenantId }, async () => {
         try {
           const r = await this.processEvent(client, e);
-          await this.prisma.ifoodEvent.update({ where: { id: e.id }, data: { status: r.status, error: r.error ?? null, localOrderId: r.localOrderId ?? undefined, processedAt: new Date(), attempts: { increment: 1 } } });
+          await this.prisma.ifoodEvent.update({ where: { id: e.id }, data: { status: r.status, error: r.error ?? null, details: r.details ?? undefined, localOrderId: r.localOrderId ?? undefined, processedAt: new Date(), attempts: { increment: 1 } } });
         } catch (err: any) {
           const msg = String(err?.response?.message ?? err?.message ?? 'falha').slice(0, 500);
           const final = e.attempts + 1 >= MAX_ATTEMPTS;
@@ -328,7 +371,7 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
     return this.prisma.order.findUnique({ where: { tenantId_channel_externalRef: { tenantId, channel: 'IFOOD', externalRef: ifoodOrderId } } });
   }
 
-  private async processEvent(client: IfoodClient, e: { id: string; tenantId: string; ifoodOrderId: string; code: string }): Promise<{ status: string; error?: string; localOrderId?: string }> {
+  private async processEvent(client: IfoodClient, e: { id: string; tenantId: string; ifoodOrderId: string; code: string }): Promise<{ status: string; error?: string; localOrderId?: string; details?: any }> {
     const ctx = this.sysCtx(e.tenantId);
     const local = await this.localOrder(e.tenantId, e.ifoodOrderId);
     if (e.code === 'CAN') {
@@ -351,15 +394,20 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
     const mapped = mapIfoodOrder(d);
     const items: OrderInput['items'] = [];
     const missing: string[] = [];
+    const missingItems: { key: string; name: string; code: string | null }[] = [];
     for (const it of d.items ?? []) {
       const product = await this.matchProduct(e.tenantId, it);
       const qty = D(it.quantity ?? 1);
-      if (!product || qty.lte(0)) { missing.push(`${it.name ?? 'item'}${it.externalCode ? ` (código ${it.externalCode})` : ''}`); continue; }
+      if (!product || qty.lte(0)) {
+        missing.push(`${it.name ?? 'item'}${it.externalCode ? ` (código ${it.externalCode})` : ''}`);
+        if (!missingItems.some((m) => m.key === itemKey(it.name))) missingItems.push({ key: itemKey(it.name), name: String(it.name ?? 'item').slice(0, 300), code: it.externalCode ? String(it.externalCode) : null });
+        continue;
+      }
       const lineTotal = D(it.totalPrice ?? D(it.unitPrice ?? 0).times(qty));
       items.push({ productId: product.productId, unitCode: product.unitCode, quantity: qty.toString(), unitPrice: money(lineTotal.dividedBy(qty)).toFixed(2) });
     }
     if (missing.length) {
-      return { status: 'ERROR', error: `Itens sem vínculo com produtos: ${missing.join('; ')}. Cadastre no iFood o "código PDV" igual ao SKU do produto (ou o EAN) e clique em Reprocessar.`.slice(0, 500) };
+      return { status: 'ERROR', details: { missing: missingItems }, error: `Itens sem vínculo com produtos: ${missing.join('; ')}. Vincule cada item a um produto abaixo, ou cadastre no iFood o "código PDV" igual ao SKU (ou o EAN).`.slice(0, 500) };
     }
     const created = await this.orders.create(ctx as any, {
       channel: 'IFOOD', externalRef: e.ifoodOrderId, customerName: mapped.customerName, customerPhone: mapped.customerPhone, deliveryType: mapped.deliveryType,
@@ -386,6 +434,12 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
       if (bySku) return { productId: bySku.id, unitCode: bySku.baseUnit };
       const bc = await this.prisma.productBarcode.findUnique({ where: { tenantId_code: { tenantId, code } }, include: { unit: true, product: { select: { id: true, baseUnit: true, active: true } } } });
       if (bc?.product.active) return { productId: bc.product.id, unitCode: bc.unit?.code ?? bc.product.baseUnit };
+    }
+    // Vínculo feito pela empresa na tela (de-para pelo nome do item).
+    const link = it.name ? await this.prisma.ifoodItemLink.findUnique({ where: { tenantId_itemKey: { tenantId, itemKey: itemKey(it.name) } } }) : null;
+    if (link) {
+      const p = await this.prisma.product.findFirst({ where: { id: link.productId, tenantId, active: true }, select: { id: true, baseUnit: true } });
+      if (p) return { productId: p.id, unitCode: p.baseUnit };
     }
     return null;
   }
@@ -424,6 +478,7 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
 
 const connectSchema = z.object({ merchantId: z.string().trim().regex(/^[0-9a-fA-F-]{36}$/, 'ID da loja: código de 36 caracteres do Portal do Parceiro'), autoConfirm: z.boolean().default(true) });
 const settingsSchema = z.object({ autoConfirm: z.boolean().optional(), enabled: z.boolean().optional() });
+const linkSchema = z.object({ itemName: z.string().trim().min(1).max(300), productId: z.string().min(5).max(64) });
 const platformSchema = z.object({ clientId: z.string().trim().min(8).max(100), clientSecret: z.string().trim().min(8).max(300) });
 
 @ApiTags('Integrações')
@@ -456,6 +511,20 @@ export class IfoodIntegrationController {
   @Perms('settings.manage')
   disconnect(@Ctx() ctx: RequestContext) {
     return this.ifood.disconnect(ctx);
+  }
+
+  @Post('links')
+  @HttpCode(200)
+  @Perms('settings.manage')
+  @ZBody(linkSchema)
+  link(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof linkSchema>) {
+    return this.ifood.link(ctx, body);
+  }
+
+  @Delete('links/:id')
+  @Perms('settings.manage')
+  unlink(@Ctx() ctx: RequestContext, @Param('id') id: string) {
+    return this.ifood.unlink(ctx, id);
   }
 
   @Post('events/:id/reprocess')
