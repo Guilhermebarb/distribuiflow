@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banknote, Camera, CreditCard, Minus, Plus, Printer, QrCode, ScanBarcode, Trash2, User, X } from 'lucide-react';
+import { Banknote, Camera, Gift, CreditCard, Minus, Plus, Printer, QrCode, ScanBarcode, Trash2, User, X } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Logo } from '@/components/logo';
@@ -194,6 +194,7 @@ function PdvTerminal() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customer, setCustomer] = useState<any>(null);
   const [saleDiscount, setSaleDiscount] = useState('');
+  const [cashback, setCashback] = useState(0);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [onAccount, setOnAccount] = useState<any>(null);
   const [dialog, setDialog] = useState<null | 'customer' | 'discount' | 'payments' | 'history'>(null);
@@ -221,10 +222,16 @@ function PdvTerminal() {
   const lineGross = (i: number) => Number(quote.data?.lines?.[i]?.gross ?? 0);
   const subtotal = cart.reduce((a, _, i) => a + lineGross(i), 0);
   const itemDiscounts = cart.reduce((a, l) => a + Number(parseDecimal(l.discount) || 0), 0);
-  const total = r2(subtotal - itemDiscounts - Number(parseDecimal(saleDiscount) || 0));
+  const loyalty = useQuery({ queryKey: ['loyalty', customer?.id], queryFn: () => api(`/loyalty/customers/${customer.id}`), enabled: !!customer?.id && can('customers.view') });
+  const cashbackBalance = Number(loyalty.data?.balance ?? 0);
+  const afterDiscounts = r2(subtotal - itemDiscounts - Number(parseDecimal(saleDiscount) || 0));
+  const cashbackMax = loyalty.data?.enabled ? Math.min(cashbackBalance, Math.floor(afterDiscounts * Number(loyalty.data.maxRedeemPercent)) / 100) : 0;
+  const total = r2(afterDiscounts - cashback);
   const paid = payments.reduce((a, p) => a + Number(p.amount), 0);
   const remaining = r2(total - paid);
   const discountPct = subtotal > 0 ? ((itemDiscounts + Number(parseDecimal(saleDiscount) || 0)) / subtotal) * 100 : 0;
+  useEffect(() => { if (cashback > cashbackMax + 0.0001) setCashback(cashbackMax > 0 ? cashbackMax : 0); }, [cashback, cashbackMax]);
+  useEffect(() => { setCashback(0); }, [customer?.id]);
   const discountBlocked = quote.data && !quote.data.canOverrideDiscount && discountPct > Number(quote.data.maxDiscountPercent);
   const ready = cart.length > 0 && !quote.isFetching && total >= 0 && (remaining <= 0.0001 || (!!onAccount && !!customer)) && remaining >= -0.0001 && !discountBlocked;
 
@@ -268,7 +275,7 @@ function PdvTerminal() {
     }
   }
 
-  const reset = () => { setCart([]); setCustomer(null); setSaleDiscount(''); setPayments([]); setOnAccount(null); setError(undefined); setIdemKey(newKey()); searchRef.current?.focus(); };
+  const reset = () => { setCart([]); setCustomer(null); setSaleDiscount(''); setCashback(0); setPayments([]); setOnAccount(null); setError(undefined); setIdemKey(newKey()); searchRef.current?.focus(); };
 
   const finish = useCallback(async () => {
     if (!ready || finishing) return;
@@ -280,6 +287,7 @@ function PdvTerminal() {
           idempotencyKey: idemKey, customerId: customer?.id,
           items: cart.map((l) => ({ productId: l.product.id, unitCode: l.unitCode, quantity: parseDecimal(l.quantity), ...(l.discount ? { discount: parseDecimal(l.discount) } : {}) })),
           saleDiscount: saleDiscount ? parseDecimal(saleDiscount) : undefined,
+          cashbackAmount: cashback > 0 ? cashback.toFixed(2) : undefined,
           payments, onAccount: remaining > 0 ? onAccount : undefined,
         },
       });
@@ -298,7 +306,7 @@ function PdvTerminal() {
     } finally {
       setFinishing(false);
     }
-  }, [ready, finishing, idemKey, customer, cart, saleDiscount, payments, remaining, onAccount, qc]); // eslint-disable-line
+  }, [ready, finishing, idemKey, customer, cart, saleDiscount, cashback, payments, remaining, onAccount, qc]); // eslint-disable-line
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -389,12 +397,21 @@ function PdvTerminal() {
         <Card className="p-3">
           <div className="flex items-center justify-between text-sm">
             <span className="flex items-center gap-2"><User className="h-4 w-4" /> {customer ? <b>{customer.name}</b> : <span className="text-muted">Consumidor não identificado</span>}</span>
-            <div className="flex gap-1">{customer && <Button size="sm" variant="ghost" onClick={() => { setCustomer(null); setOnAccount(null); }}>Remover</Button>}<Button size="sm" variant="secondary" onClick={() => setDialog('customer')}>{keys.customer}</Button></div>
+            <div className="flex gap-1">{customer && <Button size="sm" variant="ghost" onClick={() => { setCustomer(null); setOnAccount(null); setCashback(0); setPayments([]); }}>Remover</Button>}<Button size="sm" variant="secondary" onClick={() => setDialog('customer')}>{keys.customer}</Button></div>
           </div>
+          {customer && loyalty.data?.enabled && (
+            <div className="mt-2 flex items-center justify-between rounded-lg bg-surface-2 px-2 py-1.5 text-sm">
+              <span className="flex items-center gap-1.5"><Gift className="h-4 w-4 text-primary" /> Cashback: <b>{brl(cashbackBalance)}</b></span>
+              {cashback > 0
+                ? <Button size="sm" variant="ghost" onClick={() => { setCashback(0); setPayments([]); }}>Não usar</Button>
+                : cashbackMax >= 0.01 && <Button size="sm" variant="secondary" onClick={() => { setCashback(cashbackMax); setPayments([]); }}>Usar {brl(cashbackMax)}</Button>}
+            </div>
+          )}
         </Card>
         <Card className="space-y-2 p-4">
           <div className="flex justify-between text-sm"><span>Subtotal</span><span className="tabular-nums">{brl(subtotal)}</span></div>
           <div className="flex justify-between text-sm"><span>Descontos</span><span className="tabular-nums text-danger">- {brl(itemDiscounts + Number(parseDecimal(saleDiscount) || 0))}</span></div>
+          {cashback > 0 && <div className="flex justify-between text-sm"><span>Cashback usado</span><span className="tabular-nums text-danger">- {brl(cashback)}</span></div>}
           {discountBlocked && <p className="text-xs text-danger">Desconto de {discountPct.toFixed(2)}% acima do limite ({quote.data.maxDiscountPercent}%) — requer autorização de um gerente.</p>}
           <div className="flex items-end justify-between border-t border-base pt-2"><span className="font-semibold">TOTAL</span><span className="text-3xl font-bold tabular-nums">{brl(total)}</span></div>
           {payments.map((p, i) => <div key={i} className="flex justify-between text-xs text-muted"><span>{METHOD_LABELS[p.method]}</span><span>{brl(p.amount)}</span></div>)}

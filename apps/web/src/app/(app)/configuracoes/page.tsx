@@ -12,6 +12,7 @@ import { CollectionCard } from '@/components/collection';
 import { ModulesCard } from '@/components/modules';
 import { DeliveryZonesCard } from '@/components/delivery-zones';
 import { PrinterSettingsCard } from '@/components/printer-settings';
+import { LoyaltyCard } from '@/components/loyalty';
 import { MfaManager } from '@/components/mfa';
 import { useModules, usePerm } from '@/components/providers';
 import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Pagination, Select, Spinner, Textarea, PageHeader } from '@/components/ui';
@@ -112,6 +113,7 @@ function Operation({ data }: { data: any }) {
         <p className="mt-2 text-xs text-muted">Compartilhe o link no WhatsApp, Instagram ou Google. O cliente vê apenas produtos com estoque disponível e preços de venda; os pedidos caem na Central de pedidos como “Link de pedidos”.</p>
       </Card>
       <DeliveryZonesCard />
+      <LoyaltyCard />
       <PrinterSettingsCard />
       {!ro && <div><Button disabled={dup} loading={save.isPending} onClick={() => save.mutate(undefined)}>Salvar configurações</Button></div>}
     </div>

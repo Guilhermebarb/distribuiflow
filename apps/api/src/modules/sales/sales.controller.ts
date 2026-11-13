@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { Ctx, Perms, RequestContext } from '../../common/context';
 import { ZBody, ZQuery, zNonNegDecimal, zPage, zPositiveDecimal } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
+import { LoyaltyService } from '../finance/loyalty';
 import { SalesService } from './sales.service';
 
 const checkoutSchema = z.object({
@@ -12,6 +13,7 @@ const checkoutSchema = z.object({
   customerId: z.string().optional(),
   items: z.array(z.object({ productId: z.string(), unitCode: z.string(), quantity: zPositiveDecimal, discount: zNonNegDecimal.optional() })).min(1).max(500),
   saleDiscount: zNonNegDecimal.optional(),
+  cashbackAmount: zNonNegDecimal.optional(),
   discountReason: z.string().max(200).optional(),
   payments: z
     .array(
@@ -54,7 +56,17 @@ const listQuery = zPage.extend({
 @ApiTags('Vendas / PDV')
 @Controller('sales')
 export class SalesController {
-  constructor(private readonly sales: SalesService, private readonly prisma: PrismaService) {}
+  constructor(private readonly sales: SalesService, private readonly prisma: PrismaService, private readonly loyalty: LoyaltyService) {}
+
+  /** Linhas de cashback do comprovante: quanto o cliente ganhou nesta venda e o saldo atual. */
+  private async loyaltyLines(tenantId: string, s: { id: string; customerId: string | null; status: string }, brl: (v: any) => string) {
+    if (!s.customerId || s.status === 'CANCELLED') return [];
+    const entries = await this.prisma.loyaltyEntry.findMany({ where: { tenantId, saleId: s.id } });
+    if (!entries.length && !(await this.loyalty.config(tenantId)).enabled) return [];
+    const earned = entries.filter((e) => e.type === 'EARN').reduce((a, e) => a.plus(e.amount), new Prisma.Decimal(0));
+    const balance = await this.prisma.tx((tx) => this.loyalty.balance(tx, tenantId, s.customerId!));
+    return ['----------------------------------------', earned.gt(0) ? `Cashback ganho: ${brl(earned)}` : '', `Saldo de cashback: ${brl(balance)}`].filter(Boolean);
+  }
 
   @Post('checkout')
   @Perms('sales.create')
@@ -129,6 +141,7 @@ export class SalesController {
       ...s.payments.filter((p) => p.status === 'CONFIRMED' || p.status === 'REFUNDED').map((p) => `${p.methodCode}: ${brl(p.amount)}${p.changeGiven?.gt(0) ? ` (troco ${brl(p.changeGiven)})` : ''}${p.status === 'REFUNDED' ? ' [ESTORNADO]' : ''}`),
       s.creditTotal.gt(0) ? `A prazo: ${brl(s.creditTotal)}` : '',
       ...s.receivables.map((r) => `  Venc. ${r.dueDate.toLocaleDateString('pt-BR')}: ${brl(r.amount)}`),
+      ...(await this.loyaltyLines(ctx.tenantId, s, brl)),
       s.status === 'CANCELLED' ? '*** VENDA CANCELADA ***' : '',
       settings?.receiptFooter ?? '',
     ].filter(Boolean);

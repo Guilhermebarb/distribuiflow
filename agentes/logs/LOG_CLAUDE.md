@@ -2,6 +2,21 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-13 (Brasília) — Publicações G4 (app instalável, impressora e gaveta) e G5 (comissão)
+- **Pedido:** etapas G4 e G5 da lista de melhorias.
+- **Pré-checagem:** suíte completa local verde; typecheck da API e da web.
+- **Execução:**
+  - G4, commit e459213: manifest, service worker e página offline; impressão ESC/POS (USB/serial) e modo navegador 58/80mm; abertura de gaveta;
+  - G5, commit fc4a075: percentuais por vendedor e por categoria, cálculo sobre o vendido líquido, pagamento como conta a pagar sem repetir período;
+  - **incidente G4:** a imagem da web não copiava `public/` e `sw.js`, ícones e `offline.html` respondiam 404 em produção. O Dockerfile foi corrigido no commit da G5.
+- **Pós-checagem:**
+  - backup antes de cada publicação;
+  - migração `20261114400000_commissions` com RLS forçado nas três tabelas `commission_*`;
+  - `sw.js`, ícone, `offline.html` e `/comissoes` respondendo 200;
+  - renova 200, radar 401;
+  - CI verde em e459213 e fc4a075.
+- **Pendências/riscos:** impressão física e gaveta não foram testadas com equipamento real.
+
 ## 2026-11-13 (Brasília) — Publicações G2 (taxa por bairro e acompanhamento) e G3 (promoções e combos)
 - **Pedido:** etapas G2 e G3 da lista de melhorias.
 - **Pré-checagem:**

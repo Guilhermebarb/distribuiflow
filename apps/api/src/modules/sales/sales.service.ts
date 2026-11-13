@@ -8,6 +8,7 @@ import { D, Dec, money, sum, unitCost as roundCost, ZERO } from '../../common/mo
 import { PrismaService, Tx } from '../../prisma/prisma.service';
 import { assertNotOverdue } from '../finance/collection';
 import { KitsService } from '../catalog/promotions';
+import { LoyaltyService } from '../finance/loyalty';
 import { PricingService } from '../catalog/pricing.service';
 import { CashService } from '../cash/cash.service';
 import { FinanceService } from '../finance/finance.service';
@@ -20,6 +21,8 @@ export interface CheckoutInput {
   customerId?: string;
   items: { productId: string; unitCode: string; quantity: string; discount?: string }[];
   saleDiscount?: string;
+  /** Cashback do cliente usado como desconto da venda. */
+  cashbackAmount?: string;
   discountReason?: string;
   payments: {
     method: 'CASH' | 'PIX' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'BANK_TRANSFER';
@@ -72,6 +75,7 @@ export class SalesService {
     private readonly audit: AuditService,
     private readonly seq: SequenceService,
     private readonly kits: KitsService,
+    private readonly loyalty: LoyaltyService,
   ) {}
 
   private paymentStatus(total: Dec, paid: Dec) {
@@ -157,23 +161,28 @@ export class SalesService {
     const itemDiscounts = sum(lines.map((l) => l.discount));
     const saleDiscount = money(input.saleDiscount ?? 0);
     if (saleDiscount.isNegative() || saleDiscount.gt(subtotal.minus(itemDiscounts))) throw new BusinessError('INVALID_DISCOUNT', 'Desconto geral inválido');
-    const discountTotal = itemDiscounts.plus(saleDiscount);
+    // Cashback usado: entra como desconto da venda (não conta no limite de desconto do operador).
+    const cashback = money(input.cashbackAmount ?? 0);
+    if (cashback.isNegative()) throw new BusinessError('INVALID_DISCOUNT', 'Cashback inválido');
+    if (cashback.gt(0)) await this.loyalty.validateRedeem(tx, tenantId, customer?.id, cashback, subtotal.minus(itemDiscounts).minus(saleDiscount));
+    const allSaleDiscount = saleDiscount.plus(cashback);
+    const discountTotal = itemDiscounts.plus(allSaleDiscount);
     const deliveryFee = money(input.deliveryFee ?? 0);
     if (deliveryFee.isNegative()) throw new BusinessError('INVALID_FEE', 'Taxa de entrega inválida');
     const total = subtotal.minus(discountTotal).plus(deliveryFee);
     if (subtotal.gt(0)) {
-      const pct = discountTotal.dividedBy(subtotal).times(100);
+      const pct = discountTotal.minus(cashback).dividedBy(subtotal).times(100);
       if (pct.gt(settings.maxDiscountPercent) && !ctx.permissions.has('sales.discount.override') && !opts.discountPreAuthorized) {
         throw new Forbidden(`Desconto de ${pct.toFixed(2)}% excede o limite de ${settings.maxDiscountPercent}% — requer autorização`, 'DISCOUNT_NOT_AUTHORIZED');
       }
     }
     // Rateio do desconto geral nos itens (mantém devoluções proporcionais e exatas).
-    let remainingSaleDiscount = saleDiscount;
+    let remainingSaleDiscount = allSaleDiscount;
     const netBeforeSale = subtotal.minus(itemDiscounts);
     lines.forEach((l, idx) => {
-      if (saleDiscount.isZero()) return;
+      if (allSaleDiscount.isZero()) return;
       const lineNet = l.gross.minus(l.discount);
-      const share = idx === lines.length - 1 ? remainingSaleDiscount : money(saleDiscount.times(lineNet).dividedBy(netBeforeSale));
+      const share = idx === lines.length - 1 ? remainingSaleDiscount : money(allSaleDiscount.times(lineNet).dividedBy(netBeforeSale));
       remainingSaleDiscount = remainingSaleDiscount.minus(share);
       l.discount = l.discount.plus(share);
     });
@@ -298,6 +307,9 @@ export class SalesService {
       }
     }
     if (saleDiscount.gt(0)) await tx.saleDiscount.create({ data: { tenantId, saleId: sale.id, scope: 'SALE', amount: saleDiscount, reason: input.discountReason, authorizedById: ctx.userId } });
+    if (cashback.gt(0)) await tx.saleDiscount.create({ data: { tenantId, saleId: sale.id, scope: 'SALE', amount: cashback, reason: 'Cashback do cliente', authorizedById: ctx.userId } });
+    // Fidelidade: uso e ganho de cashback (pedidos de marketplace não geram).
+    await this.loyalty.onSale(tx, tenantId, { id: sale.id, number, customerId: customer?.id ?? null, total, deliveryFee }, cashback, !!opts.intermediaryCredit);
     await tx.sale.update({ where: { id: sale.id }, data: { costTotal } });
 
     // 6. Registros financeiros dos pagamentos.
@@ -391,6 +403,7 @@ export class SalesService {
         where: { id: saleId },
         data: { status: 'CANCELLED', paymentStatus: 'REFUNDED', fulfillmentStatus: 'RETURNED', cancelledAt: new Date(), cancelledById: ctx.userId, cancelReason: reason },
       });
+      await this.loyalty.reverse(tx, ctx.tenantId, sale, D(1), 'Cancelamento');
       await this.audit.log(ctx, 'sale.cancel', 'sale', saleId, { number: sale.number, reason }, tx);
       return { ok: true };
     });
@@ -494,6 +507,9 @@ export class SalesService {
           paymentStatus: fullyReturned ? 'REFUNDED' : this.paymentStatus(net, paidTotal.plus(sum([]))),
         },
       });
+      // Fidelidade: estorna o cashback na proporção devolvida (sobre o valor dos itens).
+      const itemsTotal = sum(sale.items.map((i) => i.total));
+      if (itemsTotal.gt(0)) await this.loyalty.reverse(tx, ctx.tenantId, sale, fullyReturned ? D(1) : total.dividedBy(itemsTotal), 'Devolução');
       await this.audit.log(ctx, 'sale.return', 'sales_return', ret.id, { sale: sale.number, total: total.toString(), method: input.refundMethod }, tx);
       return ret;
     });

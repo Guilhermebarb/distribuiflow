@@ -311,6 +311,8 @@ model CompanySettings {
   /// Contador: e-mail e envio automático mensal dos arquivos
   accounting            Json?
   collectionState       Json?
+  /// Fidelidade (cashback): { enabled, percent, maxRedeemPercent, expiryDays }
+  loyalty               Json?
   updatedAt             DateTime  @updatedAt
   tenant                Tenant    @relation(fields: [tenantId], references: [id])
 
@@ -1929,4 +1931,29 @@ model CommissionPayment {
 
   @@index([tenantId, userId, periodFrom])
   @@map("commission_payments")
+}
+
+enum LoyaltyEntryType {
+  EARN
+  REDEEM
+  EXPIRE
+  REVERSAL
+  ADJUST
+}
+
+/// Extrato de cashback do cliente (o saldo é a soma dos valores).
+model LoyaltyEntry {
+  id          String           @id @default(cuid())
+  tenantId    String
+  customerId  String
+  type        LoyaltyEntryType
+  amount      Decimal          @db.Decimal(14, 2)
+  saleId      String?
+  note        String?
+  createdById String?
+  createdAt   DateTime         @default(now())
+
+  @@index([tenantId, customerId, createdAt])
+  @@index([tenantId, saleId])
+  @@map("loyalty_entries")
 }

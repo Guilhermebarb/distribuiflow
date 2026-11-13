@@ -10,6 +10,7 @@ import { ExportButtons, SpreadsheetImport } from '@/components/spreadsheet';
 import { api } from '@/lib/api';
 import { brl, date, maskCpfCnpj, maskPhone, parseDecimal } from '@/lib/format';
 import { useAction, useList } from '@/lib/hooks';
+import { LoyaltyStatement } from '@/components/loyalty';
 
 const CUSTOMER_MAP: Record<string, (d: CnpjResult) => string | null> = {
   name: (d) => d.legalName, tradeName: (d) => d.tradeName, phone: (d) => (d.phone ? maskPhone(d.phone) : null), email: (d) => d.email,
@@ -94,6 +95,7 @@ function CustomerDetail({ id, onClose, onEdit }: { id: string; onClose: () => vo
                 { key: 'total', label: 'Total', align: 'right', render: (s: any) => brl(s.total) }, { key: 'paymentStatus', label: 'Pagamento', render: (s: any) => <StatusBadge status={s.status === 'CANCELLED' ? 'CANCELLED' : s.paymentStatus} /> },
               ]} /></div>
           </div>
+          <LoyaltyStatement customerId={id} />
           <div><h3 className="mb-2 text-sm font-semibold">Histórico de pagamentos (crediário)</h3>
             <DataTable rows={data.payments} empty={<p className="text-sm text-muted">Nenhum recebimento.</p>} columns={[
               { key: 'settledAt', label: 'Data', render: (s: any) => date(s.settledAt) }, { key: 'principal', label: 'Valor', align: 'right', render: (s: any) => brl(s.principal) },
