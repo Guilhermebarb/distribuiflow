@@ -119,3 +119,11 @@ Botões abrem `https://wa.me/55<telefone>?text=<mensagem>` no WhatsApp do operad
   - Na central: Confirmar → `/confirm`; Saiu para entrega → `/readyToPickup` + `/dispatch` (entrega própria); Cancelar → `/requestCancellation` com o primeiro motivo de `/cancellationReasons`. Falhas viram anotação no histórico do pedido.
   - Variável `IFOOD_SCHEDULER=off` desliga o polling. Pendências de homologação: o iFood exige CNPJ, aplicativo de teste homologado (eventos e pedidos) e, para Food, vídeos do fluxo. A documentação do iFood mostra dois caminhos de polling (`/events/v1.0/events:polling` e `/order/v1.0/orders:polling`); usamos o do módulo de eventos, citado nos critérios de homologação — confirmar no teste com a loja de testes.
 - Zé Delivery, Rappi, Aiqfome: verificar com cada plataforma a existência de API ou integrador antes de prometer a integração.
+
+## Régua de cobrança (Configurações › Automações)
+- Avisos automáticos por título a receber (cliente vinculado), nos dias escolhidos em relação ao vencimento (-7 a +30), uma vez por passo e canal (`collection_notices`, único por título/passo/canal).
+- Canais: e-mail (resposta vai para o e-mail da empresa) e WhatsApp oficial — texto livre dentro da janela de 24 h; fora dela, modelo aprovado com 5 variáveis ({{1}} nome, {{2}} descrição, {{3}} valor, {{4}} vencimento, {{5}} link).
+- Link de pagamento: reaproveita ou cria a cobrança do Asaas do título (fatura com Pix e boleto); a baixa continua pelo webhook. Sem CPF/CNPJ do cliente o aviso vai sem link.
+- Rotina a cada 15 min (lock no banco), roda uma vez por dia por empresa a partir do horário escolhido. `COLLECTION_SCHEDULER=off` desliga.
+- Bloqueio opcional: venda/pedido a prazo recusado (`CUSTOMER_OVERDUE`) se o cliente tem título vencido há mais de N dias; a permissão "liberar crédito" autoriza.
+- Planos Pro e Business (recurso `integrations`). Envio manual pelo título em Financeiro › Contas a receber.

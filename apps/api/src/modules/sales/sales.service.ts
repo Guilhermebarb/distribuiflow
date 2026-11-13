@@ -6,6 +6,7 @@ import { RequestContext } from '../../common/context';
 import { BusinessError, Forbidden, NotFound } from '../../common/errors';
 import { D, Dec, money, sum, unitCost as roundCost, ZERO } from '../../common/money';
 import { PrismaService, Tx } from '../../prisma/prisma.service';
+import { assertNotOverdue } from '../finance/collection';
 import { PricingService } from '../catalog/pricing.service';
 import { CashService } from '../cash/cash.service';
 import { FinanceService } from '../finance/finance.service';
@@ -232,6 +233,7 @@ export class SalesService {
     if (remainder.gt(0) && !opts.intermediaryCredit) {
       if (!customer) throw new BusinessError('CUSTOMER_REQUIRED', 'Venda a prazo exige cliente identificado');
       if (customer.status === 'BLOCKED') throw new BusinessError('CUSTOMER_BLOCKED', 'Cliente bloqueado para vendas a prazo');
+      await assertNotOverdue(tx, tenantId, customer.id, ctx.permissions);
       const open = await tx.accountReceivable.findMany({ where: { tenantId, customerId: customer.id, status: { in: ['OPEN', 'PARTIAL'] } } });
       const exposure = sum(open.map((r) => r.amount.minus(r.receivedAmount))).plus(remainder);
       if (exposure.gt(customer.creditLimit) && !ctx.permissions.has('sales.credit.override')) {

@@ -142,6 +142,18 @@ export const HELP: HelpArticle[] = [
     link: { href: '/financeiro', label: 'Abrir Financeiro' },
   },
   {
+    slug: 'regua-cobranca', category: 'Financeiro', title: 'Régua de cobrança automática',
+    summary: 'O sistema avisa os clientes antes e depois do vencimento, com link de Pix e boleto, e a baixa é automática.',
+    steps: [
+      'Em Configurações › Automações › Régua de cobrança, escolha quando avisar (ex.: 3 dias antes, no dia, 1 e 7 dias depois).',
+      'Escolha os canais: e-mail e/ou WhatsApp oficial (para WhatsApp, cadastre o modelo aprovado de cobrança).',
+      'Deixe ligado o link de pagamento: com o Asaas conectado, o aviso leva Pix e boleto e a baixa acontece sozinha.',
+      'Opcional: bloqueie venda a prazo para quem atrasar mais de alguns dias.',
+      'Para cobrar na hora, abra a conta a receber no Financeiro e clique em Enviar cobrança.',
+    ],
+    link: { href: '/configuracoes?tab=automacoes', label: 'Abrir Automações' },
+  },
+  {
     slug: 'automacoes', category: 'Relatórios', title: 'Resumo do dia e alerta de estoque por e-mail',
     summary: 'Receba todo dia as vendas de ontem e os produtos abaixo do mínimo.',
     steps: ['Em Configurações › Automações, ligue o resumo diário e/ou o alerta de estoque mínimo.', 'Escolha o horário de envio e, se quiser, e-mails extras.', 'Use Enviar teste para ver como fica.'],

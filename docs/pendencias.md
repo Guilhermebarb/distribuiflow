@@ -22,7 +22,7 @@ Estado real em 12/11/2026. Nada aqui está implementado; o que está pronto est�
 - **Arquivos:** comprovantes anexados a contas e vendas; armazenamento em S3 quando houver mais de um servidor (fotos de produto já existem, em disco).
 - **Estoque:** sugestão de compra por estoque mínimo; transferência em duas etapas (envio e recebimento conferido); pedidos da Central saindo de outro depósito; inventário por lote.
 - **Compras:** gerar o pedido de compra direto do XML da NF-e importado; crédito financeiro com fornecedor na devolução de compra.
-- **Financeiro:** conciliação de um lançamento bancário com vários movimentos (depósito de lote de cartão); centro de custo com relatório; regras de desconto por cliente/grupo além da tabela de preços.
+- **Financeiro:** (régua de cobrança automática já entregue) conciliação de um lançamento bancário com vários movimentos (depósito de lote de cartão); centro de custo com relatório; regras de desconto por cliente/grupo além da tabela de preços.
 - **Pedidos:** gestão de entregadores e rotas; mídia (imagens/áudios) nas conversas do WhatsApp; webhook do iFood (hoje polling a cada 30 s).
 - **PDV:** outras maquininhas além da Point (Stone, Cielo, PagSeguro — TEF dedicado), estorno no cartão direto pelo sistema, impressora térmica dedicada (hoje via impressão do navegador), balança.
 - **Plataforma:** limites por plano além de usuários (unidades, volume); vídeos na central de ajuda.

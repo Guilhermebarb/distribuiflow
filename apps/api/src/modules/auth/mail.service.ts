@@ -95,7 +95,7 @@ export class MailService {
   }
 
   /** Envia lançando erro em caso de falha (usado pelo teste do painel). */
-  async sendOrThrow(to: string, subject: string, body: string, meta?: Record<string, string>) {
+  async sendOrThrow(to: string, subject: string, body: string, meta?: Record<string, string>, opts: { replyTo?: string | null } = {}) {
     const c = await this.resolve();
     if (c.provider === 'log') {
       this.outbox.push({ to, subject, body, meta });
@@ -104,7 +104,7 @@ export class MailService {
       else this.log.log(`E-mail "${subject}" registrado (provider=log, nenhum envio real)`);
       return { provider: 'log' as const };
     }
-    await this.smtp(c).sendMail({ from: c.from, to, subject, text: body, replyTo: c.replyTo });
+    await this.smtp(c).sendMail({ from: c.from, to, subject, text: body, replyTo: opts.replyTo || c.replyTo });
     this.log.log(`E-mail "${subject}" enviado (${c.source})`);
     return { provider: 'smtp' as const, source: c.source };
   }

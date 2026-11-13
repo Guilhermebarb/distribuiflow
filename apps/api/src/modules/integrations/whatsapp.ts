@@ -312,6 +312,18 @@ export class WhatsappService {
     return this.prisma.whatsappMessage.findFirst({ where: { tenantId, waId, direction: 'IN' }, orderBy: { createdAt: 'desc' } });
   }
 
+  /**
+   * Aviso para o cliente (cobrança etc.): texto livre se ele escreveu nas últimas 24 h; senão o modelo aprovado.
+   */
+  async sendNotice(ctx: Pick<Ctx, 'tenantId' | 'userId'>, phone: string, text: string, template: { name: string; lang: string; params: string[] } | null, customerId?: string | null) {
+    const waId = toWaId(phone);
+    const { client } = await this.client(ctx.tenantId);
+    const last = await this.lastInbound(ctx.tenantId, waId);
+    if (last && Date.now() - last.createdAt.getTime() < WINDOW_MS) return this.deliver(ctx, waId, 'text', text, () => client.sendText(waId, text), null, customerId ?? last.customerId);
+    if (!template?.name) throw new BusinessError('WHATSAPP_TEMPLATE_REQUIRED', 'Cliente sem conversa nas últimas 24 h: cadastre o modelo aprovado de cobrança na régua.');
+    return this.deliver(ctx, waId, 'template', `[modelo ${template.name}] ${text}`, () => client.sendTemplate(waId, template.name, template.lang, template.params), null, customerId);
+  }
+
   /** Texto livre (dentro da janela de 24 h). */
   async sendText(ctx: Ctx, waIdRaw: string, text: string, orderId?: string | null) {
     const waId = toWaId(waIdRaw);

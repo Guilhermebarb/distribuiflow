@@ -25,6 +25,7 @@ import { BillingService } from './modules/billing/billing.service';
 import { MonitorService } from './modules/platform/monitor.service';
 import { FilesController, FilesService } from './modules/files/files';
 import { WarehousesController } from './modules/stock/warehouses.controller';
+import { CollectionController, CollectionService } from './modules/finance/collection';
 import { AutomationsController, AutomationsService, OnboardingController, OnboardingService } from './modules/automations/automations';
 import { PaymentsService, PIX_PROVIDER } from './modules/payments/payments.service';
 import { pixProviderFactory } from './modules/payments/pix.provider';
@@ -76,13 +77,13 @@ class HealthController {
     ProductsController, CategoriesController, PriceListsController, CustomersController, SuppliersController,
     StockController, PurchasesController, CashController, SalesController, PaymentsController, WebhooksController,
     FinanceController, ReportsController, DashboardController, FiscalController, PlatformController,
-    LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, FilesController, OnboardingController, AutomationsController, WarehousesController,
+    LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, FilesController, OnboardingController, AutomationsController, WarehousesController, CollectionController,
     WhatsappIntegrationController, WhatsappController, WhatsappWebhookController, MercadoPagoIntegrationController, MercadoPagoOAuthController, MercadoPagoPlatformController, CardTerminalController, MercadoPagoWebhookController, IfoodIntegrationController, IfoodPlatformController, IfoodWebhookController,
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
     CashService, SalesService, PaymentsService, ReportsService, LookupService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, FilesService, OnboardingService, AutomationsService,
-    WhatsappService, MercadoPagoService, IfoodService,
+    WhatsappService, MercadoPagoService, IfoodService, CollectionService,
     { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },

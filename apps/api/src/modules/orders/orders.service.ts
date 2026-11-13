@@ -7,6 +7,7 @@ import { RequestContext } from '../../common/context';
 import { BusinessError, Forbidden, NotFound } from '../../common/errors';
 import { D, money, sum } from '../../common/money';
 import { PrismaService, Tx } from '../../prisma/prisma.service';
+import { assertNotOverdue } from '../finance/collection';
 import { PricingService } from '../catalog/pricing.service';
 import { SalesService } from '../sales/sales.service';
 import { StockService } from '../stock/stock.service';
@@ -102,6 +103,7 @@ export class OrdersService {
       if (input.paymentMethod === 'ON_ACCOUNT') {
         if (!customer) throw new BusinessError('CUSTOMER_REQUIRED', 'Pedido a prazo exige cliente cadastrado');
         if (customer.status !== 'ACTIVE') throw new BusinessError('CUSTOMER_BLOCKED', 'Cliente bloqueado ou inativo para vendas a prazo');
+        await assertNotOverdue(tx, tenantId, customer.id, ctx.permissions);
       }
       if (input.paymentMethod === 'PAID_IN_APP' && !APP_CHANNELS.includes(input.channel)) {
         throw new BusinessError('PAYMENT_CHANNEL', '"Pago no aplicativo" só se aplica a pedidos de apps de delivery');

@@ -302,6 +302,9 @@ model CompanySettings {
   automations           Json?
   /// Controle interno das automações (ex.: último dia enviado)
   automationsState      Json?
+  /// Régua de cobrança: dias de aviso, canais, link de pagamento, bloqueio por atraso
+  collection            Json?
+  collectionState       Json?
   updatedAt             DateTime  @updatedAt
   tenant                Tenant    @relation(fields: [tenantId], references: [id])
 
@@ -1702,4 +1705,24 @@ model IfoodItemLink {
 
   @@unique([tenantId, itemKey])
   @@map("ifood_item_links")
+}
+
+/// Aviso de cobrança enviado ao cliente (régua automática ou envio manual).
+model CollectionNotice {
+  id           String   @id @default(cuid())
+  tenantId     String
+  receivableId String
+  customerId   String?
+  /// Dias em relação ao vencimento (-3 = 3 dias antes); vazio = envio manual
+  step         Int?
+  channel      String // whatsapp | email
+  status       String // SENT | FAILED | SKIPPED
+  destination  String?
+  error        String?
+  createdById  String?
+  createdAt    DateTime @default(now())
+
+  @@unique([receivableId, step, channel])
+  @@index([tenantId, createdAt])
+  @@map("collection_notices")
 }
