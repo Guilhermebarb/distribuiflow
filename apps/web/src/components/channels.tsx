@@ -181,6 +181,9 @@ export function MercadoPagoCard() {
     success: 'Mercado Pago conectado', onSuccess: () => { setToken(''); setSecret(''); setEditing(false); refetch(); },
   });
   const save = useAction((body: any) => api('/integrations/mercadopago', { method: 'PATCH', body }), { success: 'Configuração salva', onSuccess: () => { setSecret(''); refetch(); } });
+  const refreshTerminals = useAction(() => api('/integrations/mercadopago/terminals/refresh', { body: {} }), {
+    onSuccess: (r: any) => { refetch(); toast[r.terminals?.length ? 'success' : 'error'](r.terminals?.length ? `${r.terminals.length} maquininha(s) encontrada(s)` : 'Ainda nenhuma maquininha vinculada a esta conta'); },
+  });
   const remove = useAction(() => api('/integrations/mercadopago', { method: 'DELETE' }), { success: 'Integração removida', onSuccess: () => { setConfirmOff(false); refetch(); } });
   const toast = useToast();
   const [advanced, setAdvanced] = useState(false);
@@ -253,9 +256,13 @@ export function MercadoPagoCard() {
                 {data.terminals.map((t: any) => <option key={t.id} value={t.id}>{t.id}{t.id.includes('__SBX') ? ' — terminal virtual de teste' : t.mode ? ` (${t.mode === 'PDV' ? 'modo PDV' : t.mode})` : ''}</option>)}
               </Select>
             </Field>
-            {!data.terminals.length && <p className="text-sm text-warning">Nenhuma maquininha encontrada nesta conta. Vincule a Point pelo app do Mercado Pago e clique em “Trocar token” para recarregar.</p>}
+            <Button variant="secondary" loading={refreshTerminals.isPending} onClick={() => refreshTerminals.mutate(undefined)}>Atualizar lista</Button>
+            {!data.terminals.length && <p className="text-sm text-warning">Nenhuma maquininha encontrada nesta conta. Vincule a Point à conta pelo app do Mercado Pago (Seu negócio › Maquininhas) e clique em “Atualizar lista”.</p>}
           </div>
           <p className="text-xs text-muted">Ao escolher, o terminal é colocado no <b>modo PDV</b> (passa a receber as cobranças do sistema). Para voltar ao uso avulso, altere o modo no app do Mercado Pago.</p>
+          {data.oauth ? (
+            <p className="text-xs text-muted">A confirmação do pagamento é automática: o PDV acompanha a maquininha a cada 2 segundos.</p>
+          ) : (
           <div className="rounded-lg border border-base p-3 text-sm">
             <p className="mb-2 font-medium">Webhook (opcional, deixa a confirmação mais rápida)</p>
             <p className="mb-3 text-muted">Em Suas integrações › Webhooks › Configurar notificação, cole a URL abaixo, marque o evento <b>Order (Mercado Pago)</b>, salve e copie a chave secreta gerada para cá. Sem o webhook, o PDV consulta o pagamento a cada 2 segundos.</p>
@@ -265,6 +272,7 @@ export function MercadoPagoCard() {
               <Button variant="secondary" disabled={!secret} loading={save.isPending} onClick={() => save.mutate({ webhookSecret: secret })}>Salvar chave</Button>
             </div>
           </div>
+          )}
           <ErrorBox error={save.error} />
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setEditing(true)}>{data.oauth ? 'Reconectar / trocar conta' : 'Trocar token'}</Button>

@@ -252,6 +252,11 @@ Acompanhe: `)).toBe(true);
         const after = await prisma.tenantIntegration.findUniqueOrThrow({ where: { id: integ.id } });
         expect(new Date((after.config as any).expiresAt).getTime()).toBeGreaterThan(Date.now() + 100 * 86400_000);
         expect(after.apiKeyEnc).not.toBe(integ.apiKeyEnc);
+        // "Atualizar lista": relê as maquininhas com o acesso renovado
+        const rf = await r.api.post('/integrations/mercadopago/terminals/refresh', {});
+        expect(rf.status).toBe(200);
+        expect(rf.body.terminals.map((t: any) => t.id)).toEqual(expect.arrayContaining(['NEWLAND_N950__SBX0000001', 'GERTEC_MP35P__SBX0000002']));
+        expect(JSON.stringify(rf.body)).not.toContain('TEST-refreshed');
         // Plataforma valida o app ao salvar
         expect(oauthCalls.length).toBeGreaterThan(1);
       } finally {

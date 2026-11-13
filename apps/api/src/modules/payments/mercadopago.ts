@@ -356,6 +356,21 @@ export class MercadoPagoService implements OnModuleInit, OnModuleDestroy {
     return this.status(ctx);
   }
 
+  /** Relê as maquininhas da conta (ex.: Point vinculada depois de conectar). */
+  async refreshTerminals(ctx: Ctx) {
+    const i = await this.find(ctx.tenantId);
+    if (!i) throw new NotFound('Integração Mercado Pago');
+    const c = (i.config ?? {}) as MpConfig;
+    const terminals = await new MercadoPagoClient(await this.accessToken(i)).terminals();
+    if (i.environment === 'SANDBOX' && !terminals.some((t) => t.id === MP_VIRTUAL_TERMINAL)) terminals.push({ id: MP_VIRTUAL_TERMINAL, mode: 'PDV', storeId: null, posId: null });
+    const config: MpConfig = {
+      ...c, terminals: terminals.map((t) => ({ id: t.id, mode: t.mode ?? undefined })),
+      terminalId: c.terminalId && terminals.some((t) => t.id === c.terminalId) ? c.terminalId : null,
+    };
+    await this.prisma.tenantIntegration.update({ where: { id: i.id }, data: { config: config as any, lastCheckAt: new Date() } });
+    return this.status(ctx);
+  }
+
   async disconnect(ctx: Ctx) {
     await this.prisma.tenantIntegration.deleteMany({ where: { tenantId: ctx.tenantId, provider: MP } });
     await this.audit.log(ctx, 'integration.disconnect', 'tenant_integration', MP, { provider: MP });
@@ -512,6 +527,13 @@ export class MercadoPagoIntegrationController {
   @ZBody(settingsSchema)
   settings(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof settingsSchema>) {
     return this.mp.settings(ctx, body);
+  }
+
+  @Post('terminals/refresh')
+  @HttpCode(200)
+  @Perms('settings.manage')
+  refreshTerminals(@Ctx() ctx: RequestContext) {
+    return this.mp.refreshTerminals(ctx);
   }
 
   /** Botão "Conectar com Mercado Pago": devolve o link de autorização. */
