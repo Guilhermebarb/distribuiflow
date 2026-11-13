@@ -2,6 +2,30 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-13 (Brasília) — Publicação G8 (etiquetas) e correção do foco das janelas
+- **Pedido:**
+  - o usuário relatou que, ao digitar no segundo campo de uma janela, o cursor voltava para o primeiro;
+  - etapa G8 da lista de melhorias.
+- **Pré-checagem:** suíte completa local com 188 testes verdes (2 novos); typecheck e build da web ok.
+- **Execução:**
+  - correção, commit 5de4f8c: o `Modal` refazia o foco inicial a cada render, porque `onClose` muda a cada render; agora o foco é dado só ao abrir. Vale para todas as janelas.
+  - G8, commit c93747d: sem migração.
+    - Dados vêm de `/labels/data` (mesma regra de preço do PDV, promoção de/por, preço por embalagem, atacado).
+    - Origem dos produtos: "preço ou promoção mudou desde" (histórico de preços e promoções) ou itens de um recebimento de compra.
+    - EAN-13 e Code 128 gerados em SVG no navegador.
+    - Folhas A4 e Pimaco (Carta) e rolos térmicos de 40×25 a 100×50 mm.
+    - O tamanho do preço se ajusta à largura da etiqueta.
+- **Pós-checagem:**
+  - amostras das etiquetas conferidas visualmente no navegador;
+  - EAN-13 conferido contra vetor de referência; tabela do Code 128 validada;
+  - backup feito antes de cada publicação;
+  - `/etiquetas` 200 e `/api/labels/receipts` 401 sem login;
+  - renova 200, radar 401;
+  - CI verde nos dois commits.
+- **Pendências/riscos:**
+  - ainda não houve impressão física em impressora térmica nem em folha Pimaco; as margens das folhas são as nominais e podem pedir ajuste fino;
+  - leitura dos códigos por leitor real não testada.
+
 ## 2026-11-13 (Brasília) — Publicação G7 (vasilhames e comodato)
 - **Pedido:** etapa G7 da lista de melhorias.
 - **Pré-checagem:** suíte completa local com 186 testes verdes (4 novos); typecheck da API e build da web ok.
