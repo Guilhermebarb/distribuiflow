@@ -313,6 +313,8 @@ model CompanySettings {
   collectionState       Json?
   /// Fidelidade (cashback): { enabled, percent, maxRedeemPercent, expiryDays }
   loyalty               Json?
+  /// Comandas e mesas: { serviceFeePercent, tables }
+  tabs                  Json?
   updatedAt             DateTime  @updatedAt
   tenant                Tenant    @relation(fields: [tenantId], references: [id])
 
@@ -911,6 +913,10 @@ model Sale {
   paidTotal         Decimal               @default(0) @db.Decimal(14, 2)
   creditTotal       Decimal               @default(0) @db.Decimal(14, 2)
   deliveryFee       Decimal               @default(0) @db.Decimal(14, 2)
+  /// Taxa de serviço (comandas) — opcional para o cliente; na nota sai como outras despesas
+  serviceFee        Decimal               @default(0) @db.Decimal(14, 2)
+  /// Comanda/mesa que originou a venda
+  tabId             String?
   orderId           String?
   costTotal         Decimal               @default(0) @db.Decimal(14, 2)
   returnedTotal     Decimal               @default(0) @db.Decimal(14, 2)
@@ -2063,4 +2069,53 @@ model InventoryCountEntry {
   @@unique([tenantId, clientRef])
   @@index([tenantId, inventoryId, createdAt])
   @@map("inventory_count_entries")
+}
+
+enum TabStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+/// Comanda ou mesa: consumo lançado aos poucos e fechado no PDV.
+model Tab {
+  id         String    @id @default(cuid())
+  tenantId   String
+  number     Int
+  label      String
+  customerId String?
+  people     Int       @default(1)
+  status     TabStatus @default(OPEN)
+  notes      String?
+  openedById String
+  openedAt   DateTime  @default(now())
+  closedAt   DateTime?
+  saleId     String?
+  items      TabItem[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, status])
+  @@map("tabs")
+}
+
+model TabItem {
+  id           String    @id @default(cuid())
+  tenantId     String
+  tabId        String
+  productId    String
+  description  String
+  unitCode     String
+  quantity     Decimal   @db.Decimal(18, 3)
+  unitPrice    Decimal   @db.Decimal(14, 2)
+  total        Decimal   @db.Decimal(14, 2)
+  notes        String?
+  addedById    String
+  createdAt    DateTime  @default(now())
+  cancelledAt  DateTime?
+  cancelledById String?
+  cancelReason String?
+  tab          Tab       @relation(fields: [tabId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, tabId])
+  @@map("tab_items")
 }

@@ -25,6 +25,10 @@ export interface CheckoutInput {
   /** Cashback do cliente usado como desconto da venda. */
   cashbackAmount?: string;
   /** Vasilhames vazios entregues pelo cliente (ausente = troca completa). */
+  /** Fechamento de comanda: os itens vêm da comanda (os do pedido são ignorados). */
+  tabId?: string;
+  /** Cobrar a taxa de serviço da comanda (o cliente pode recusar). */
+  withServiceFee?: boolean;
   containerReturns?: ContainerReturn[];
   discountReason?: string;
   payments: {
@@ -126,6 +130,19 @@ export class SalesService {
   /** Conclui a venda dentro de uma transação existente (usado pelo PDV e pela central de pedidos). */
   async checkoutInTx(tx: Tx, ctx: Ctx, input: CheckoutInput, opts: CheckoutOptions = {}): Promise<string> {
     const tenantId = ctx.tenantId;
+    // Comanda: itens e preços lançados nela (travada até o fim da transação).
+    let tab: { id: string; number: number; label: string; customerId: string | null } | null = null;
+    if (input.tabId) {
+      const locked = await tx.$queryRaw<{ id: string; number: number; label: string; customerId: string | null; status: string }[]>`
+        SELECT "id", "number", "label", "customerId", "status" FROM tabs WHERE "id" = ${input.tabId} AND "tenantId" = ${tenantId} FOR UPDATE`;
+      if (!locked.length) throw new NotFound('Comanda');
+      if (locked[0].status !== 'OPEN') throw new BusinessError('TAB_CLOSED', 'Esta comanda já foi fechada');
+      tab = locked[0];
+      const tabItems = await tx.tabItem.findMany({ where: { tenantId, tabId: tab.id, cancelledAt: null }, orderBy: { createdAt: 'asc' } });
+      if (!tabItems.length) throw new BusinessError('EMPTY_CART', 'Comanda sem itens');
+      input = { ...input, customerId: input.customerId ?? tab.customerId ?? undefined, items: tabItems.map((t) => ({ productId: t.productId, unitCode: t.unitCode, quantity: t.quantity.toString() })) };
+      opts = { ...opts, unitPrices: tabItems.map((t) => t.unitPrice.toString()) };
+    } else if (input.withServiceFee) throw new BusinessError('SERVICE_FEE_TAB_ONLY', 'Taxa de serviço só no fechamento de comanda');
     if (!input.items.length) throw new BusinessError('EMPTY_CART', 'Carrinho vazio');
 
     // 1. Caixa aberto do operador (bloqueado até o fim da transação).
@@ -173,7 +190,10 @@ export class SalesService {
     const discountTotal = itemDiscounts.plus(allSaleDiscount);
     const deliveryFee = money(input.deliveryFee ?? 0);
     if (deliveryFee.isNegative()) throw new BusinessError('INVALID_FEE', 'Taxa de entrega inválida');
-    const total = subtotal.minus(discountTotal).plus(deliveryFee);
+    // Taxa de serviço: % sobre o consumo (já com descontos), só em comanda e se o cliente aceitou.
+    const tabCfg = (tab && input.withServiceFee ? ((await tx.companySettings.findUnique({ where: { tenantId }, select: { tabs: true } }))?.tabs as any) : null) ?? {};
+    const serviceFee = tab && input.withServiceFee ? money(subtotal.minus(discountTotal).times(Number(tabCfg.serviceFeePercent ?? 10)).dividedBy(100)) : ZERO;
+    const total = subtotal.minus(discountTotal).plus(deliveryFee).plus(serviceFee);
     if (subtotal.gt(0)) {
       const pct = discountTotal.minus(cashback).dividedBy(subtotal).times(100);
       if (pct.gt(settings.maxDiscountPercent) && !ctx.permissions.has('sales.discount.override') && !opts.discountPreAuthorized) {
@@ -265,7 +285,7 @@ export class SalesService {
       data: {
         tenantId, number, customerId: customer?.id, operatorId: ctx.userId, cashSessionId: session.id, subtotal, discountTotal, total,
         paidTotal: confirmedTotal, creditTotal: remainder, paymentStatus: this.paymentStatus(total, confirmedTotal), notes: input.notes, idempotencyKey: input.idempotencyKey,
-        deliveryFee, orderId: opts.orderId,
+        deliveryFee, serviceFee, tabId: tab?.id, orderId: opts.orderId,
       },
     });
     let costTotal = ZERO;
@@ -313,7 +333,11 @@ export class SalesService {
     if (saleDiscount.gt(0)) await tx.saleDiscount.create({ data: { tenantId, saleId: sale.id, scope: 'SALE', amount: saleDiscount, reason: input.discountReason, authorizedById: ctx.userId } });
     if (cashback.gt(0)) await tx.saleDiscount.create({ data: { tenantId, saleId: sale.id, scope: 'SALE', amount: cashback, reason: 'Cashback do cliente', authorizedById: ctx.userId } });
     // Fidelidade: uso e ganho de cashback (pedidos de marketplace não geram).
-    await this.loyalty.onSale(tx, tenantId, { id: sale.id, number, customerId: customer?.id ?? null, total, deliveryFee }, cashback, !!opts.intermediaryCredit);
+    await this.loyalty.onSale(tx, tenantId, { id: sale.id, number, customerId: customer?.id ?? null, total, deliveryFee: deliveryFee.plus(serviceFee) }, cashback, !!opts.intermediaryCredit);
+    if (tab) {
+      const closed = await tx.tab.updateMany({ where: { id: tab.id, tenantId, status: 'OPEN' }, data: { status: 'CLOSED', closedAt: new Date(), saleId: sale.id } });
+      if (!closed.count) throw new BusinessError('TAB_CLOSED', 'Esta comanda já foi fechada');
+    }
     // Vasilhames: cascos levados x vazios devolvidos.
     await this.containers.onSale(tx, ctx, { id: sale.id, number, customerId: customer?.id ?? null }, await this.containers.needed(tx, tenantId, lines), input.containerReturns);
     await tx.sale.update({ where: { id: sale.id }, data: { costTotal } });

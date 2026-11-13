@@ -122,7 +122,7 @@ interface BuildInput {
   type: 'NFE' | 'NFCE';
   rules: FiscalRules;
   company: { document: string | null; stateRegistration?: string | null };
-  sale: { total: any; deliveryFee: any; creditTotal?: any; items: { productId: string; description: string; unitCode: string; quantity: any; unitPrice: any; discount: any; total: any }[]; payments: { methodCode: string; amount: any; status: string }[] };
+  sale: { total: any; deliveryFee: any; serviceFee?: any; creditTotal?: any; items: { productId: string; description: string; unitCode: string; quantity: any; unitPrice: any; discount: any; total: any }[]; payments: { methodCode: string; amount: any; status: string }[] };
   products: Map<string, { ncm: string | null; cest: string | null; sku?: string | null }>;
   customer?: { type?: string; name: string; document: string | null; stateRegistration: string | null; email: string | null; phone?: string | null; street: string | null; number: string | null; district: string | null; city: string | null; state: string | null; zipCode: string | null } | null;
 }
@@ -143,7 +143,7 @@ export function buildFocusPayload(i: BuildInput) {
   // Desconto total (itens + venda) rateado proporcionalmente; o último item absorve o arredondamento.
   const gross = i.sale.items.map((it) => D(it.quantity).times(it.unitPrice).toDecimalPlaces(2));
   const grossSum = gross.reduce((a, b) => a.plus(b), D(0));
-  const productsTotal = D(i.sale.total).minus(i.sale.deliveryFee ?? 0);
+  const productsTotal = D(i.sale.total).minus(i.sale.deliveryFee ?? 0).minus(i.sale.serviceFee ?? 0);
   const discountTotal = grossSum.minus(productsTotal);
   if (discountTotal.isNegative()) problems.push('Total da venda maior que a soma dos itens (acréscimos não suportados)');
   let allocated = D(0);
@@ -153,6 +153,9 @@ export function buildFocusPayload(i: BuildInput) {
   // Confirme o tratamento com o contador e valide em homologação.
   const fee = D(i.sale.deliveryFee ?? 0);
   let feeAllocated = D(0);
+  // Taxa de serviço (comandas): outras despesas acessórias, nos dois modelos.
+  const svc = D(i.sale.serviceFee ?? 0);
+  let svcAllocated = D(0);
   const items = i.sale.items.map((it, idx) => {
     const p = i.products.get(it.productId);
     const last = idx === i.sale.items.length - 1;
@@ -160,6 +163,9 @@ export function buildFocusPayload(i: BuildInput) {
     allocated = allocated.plus(disc);
     const itemFee = !fee.gt(0) ? D(0) : last ? fee.minus(feeAllocated) : grossSum.isZero() ? D(0) : fee.times(gross[idx]).dividedBy(grossSum).toDecimalPlaces(2);
     feeAllocated = feeAllocated.plus(itemFee);
+    const itemSvc = !svc.gt(0) ? D(0) : last ? svc.minus(svcAllocated) : grossSum.isZero() ? D(0) : svc.times(gross[idx]).dividedBy(grossSum).toDecimalPlaces(2);
+    svcAllocated = svcAllocated.plus(itemSvc);
+    const outras = (i.type === 'NFE' ? D(0) : itemFee).plus(itemSvc);
     const qty = D(it.quantity).toFixed(4);
     return {
       numero_item: idx + 1,
@@ -176,7 +182,8 @@ export function buildFocusPayload(i: BuildInput) {
       valor_unitario_tributavel: D(it.unitPrice).toFixed(4),
       valor_bruto: gross[idx].toFixed(2),
       ...(disc.gt(0) ? { valor_desconto: disc.toFixed(2) } : {}),
-      ...(itemFee.gt(0) ? (i.type === 'NFE' ? { valor_frete: itemFee.toFixed(2) } : { valor_outras_despesas: itemFee.toFixed(2) }) : {}),
+      ...(i.type === 'NFE' && itemFee.gt(0) ? { valor_frete: itemFee.toFixed(2) } : {}),
+      ...(outras.gt(0) ? { valor_outras_despesas: outras.toFixed(2) } : {}),
       icms_origem: i.rules.icmsOrigem,
       icms_situacao_tributaria: i.rules.icmsSituacaoTributaria,
       ...(i.rules.pisSituacaoTributaria ? { pis_situacao_tributaria: i.rules.pisSituacaoTributaria } : {}),

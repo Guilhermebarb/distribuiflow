@@ -25,6 +25,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: '/entregas', label: 'Entregas e rotas', icon: Bike, perm: 'deliveries.manage', mod: (m) => m.delivery || m.wholesale },
       { href: '/equipe-vendas', label: 'Equipe de vendas', icon: Target, perm: 'field.manage', mod: (m) => m.field },
       { href: '/pdv', label: 'PDV — Tela de vendas', icon: ShoppingCart, perm: 'sales.create', mod: (m) => m.counter },
+      { href: '/comandas', label: 'Comandas e mesas', icon: ClipboardList, perm: 'tabs.operate', mod: (m) => m.counter },
       { href: '/caixa', label: 'Caixa (abertura/fechamento)', icon: Wallet, perm: 'cash.operate' },
       { href: '/vendas', label: 'Vendas', icon: Receipt, perm: 'sales.view' },
     ],

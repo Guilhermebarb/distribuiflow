@@ -35,6 +35,7 @@ import { CommissionsController, CommissionsService } from './modules/finance/com
 import { LoyaltyController, LoyaltyService } from './modules/finance/loyalty';
 import { LabelsController, LabelsService } from './modules/catalog/labels';
 import { InventoryCountController, InventoryCountService } from './modules/stock/inventory-count';
+import { TabsController, TabsService } from './modules/sales/tabs';
 import { AssetsController, AssetsService } from './modules/returnables/assets';
 import { ContainersController, ContainersService } from './modules/returnables/containers';
 import { AutomationsController, AutomationsService, OnboardingController, OnboardingService } from './modules/automations/automations';
@@ -88,13 +89,13 @@ class HealthController {
     ProductsController, CategoriesController, PriceListsController, CustomersController, SuppliersController,
     StockController, PurchasesController, CashController, SalesController, PaymentsController, WebhooksController,
     FinanceController, ReportsController, DashboardController, FiscalController, PlatformController,
-    LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, FilesController, OnboardingController, AutomationsController, WarehousesController, CollectionController, DeliveriesController, FieldSalesController, AccountingController, DeliveryZonesController, PromotionsController, CommissionsController, LoyaltyController, ContainersController, AssetsController, LabelsController, InventoryCountController,
+    LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, FilesController, OnboardingController, AutomationsController, WarehousesController, CollectionController, DeliveriesController, FieldSalesController, AccountingController, DeliveryZonesController, PromotionsController, CommissionsController, LoyaltyController, ContainersController, AssetsController, LabelsController, InventoryCountController, TabsController,
     WhatsappIntegrationController, WhatsappController, WhatsappWebhookController, MercadoPagoIntegrationController, MercadoPagoOAuthController, MercadoPagoPlatformController, CardTerminalController, MercadoPagoWebhookController, IfoodIntegrationController, IfoodPlatformController, IfoodWebhookController,
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
     CashService, SalesService, PaymentsService, ReportsService, LookupService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, FilesService, OnboardingService, AutomationsService,
-    WhatsappService, MercadoPagoService, IfoodService, CollectionService, DeliveriesService, FieldSalesService, AccountingService, DeliveryZonesService, PromotionsService, KitsService, CommissionsService, LoyaltyService, ContainersService, AssetsService, LabelsService, InventoryCountService,
+    WhatsappService, MercadoPagoService, IfoodService, CollectionService, DeliveriesService, FieldSalesService, AccountingService, DeliveryZonesService, PromotionsService, KitsService, CommissionsService, LoyaltyService, ContainersService, AssetsService, LabelsService, InventoryCountService, TabsService,
     { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },

@@ -9,12 +9,17 @@ import { LoyaltyService } from '../finance/loyalty';
 import { ContainersService } from '../returnables/containers';
 import { SalesService } from './sales.service';
 
+const METHOD_PT: Record<string, string> = { CASH: 'Dinheiro', PIX: 'Pix', DEBIT_CARD: 'Cartão de débito', CREDIT_CARD: 'Cartão de crédito', BANK_TRANSFER: 'Transferência' };
+
 const checkoutSchema = z.object({
   idempotencyKey: z.string().min(8).max(80),
   customerId: z.string().optional(),
-  items: z.array(z.object({ productId: z.string(), unitCode: z.string(), quantity: zPositiveDecimal, discount: zNonNegDecimal.optional() })).min(1).max(500),
+  // Vazio só no fechamento de comanda (os itens vêm da comanda).
+  items: z.array(z.object({ productId: z.string(), unitCode: z.string(), quantity: zPositiveDecimal, discount: zNonNegDecimal.optional() })).max(500),
   saleDiscount: zNonNegDecimal.optional(),
   cashbackAmount: zNonNegDecimal.optional(),
+  tabId: z.string().max(64).optional(),
+  withServiceFee: z.boolean().optional(),
   containerReturns: z.array(z.object({ containerTypeId: z.string().max(64), quantity: zNonNegDecimal })).max(20).optional(),
   discountReason: z.string().max(200).optional(),
   payments: z
@@ -33,7 +38,7 @@ const checkoutSchema = z.object({
     .max(10),
   onAccount: z.object({ installments: z.number().int().min(1).max(24), firstDueDays: z.number().int().min(0).max(365), intervalDays: z.number().int().min(1).max(365) }).optional(),
   notes: z.string().max(500).optional(),
-});
+}).refine((b) => b.items.length > 0 || !!b.tabId, { message: 'Carrinho vazio', path: ['items'] });
 const quoteSchema = z.object({
   customerId: z.string().optional(),
   items: z.array(z.object({ productId: z.string(), unitCode: z.string(), quantity: zPositiveDecimal })).max(500),
@@ -139,8 +144,9 @@ export class SalesController {
       '----------------------------------------',
       `Subtotal: ${brl(s.subtotal)}`,
       s.discountTotal.gt(0) ? `Descontos: -${brl(s.discountTotal)}` : '',
+      s.serviceFee.gt(0) ? `Taxa de serviço: ${brl(s.serviceFee)}` : '',
       `TOTAL: ${brl(s.total)}`,
-      ...s.payments.filter((p) => p.status === 'CONFIRMED' || p.status === 'REFUNDED').map((p) => `${p.methodCode}: ${brl(p.amount)}${p.changeGiven?.gt(0) ? ` (troco ${brl(p.changeGiven)})` : ''}${p.status === 'REFUNDED' ? ' [ESTORNADO]' : ''}`),
+      ...s.payments.filter((p) => p.status === 'CONFIRMED' || p.status === 'REFUNDED').map((p) => `${METHOD_PT[p.methodCode] ?? p.methodCode}: ${brl(p.amount)}${p.changeGiven?.gt(0) ? ` (troco ${brl(p.changeGiven)})` : ''}${p.status === 'REFUNDED' ? ' [ESTORNADO]' : ''}`),
       s.creditTotal.gt(0) ? `A prazo: ${brl(s.creditTotal)}` : '',
       ...s.receivables.map((r) => `  Venc. ${r.dueDate.toLocaleDateString('pt-BR')}: ${brl(r.amount)}`),
       ...(await this.loyaltyLines(ctx.tenantId, s, brl)),

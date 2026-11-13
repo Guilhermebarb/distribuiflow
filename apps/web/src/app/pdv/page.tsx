@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banknote, Camera, Gift, Recycle, CreditCard, Minus, Plus, Printer, QrCode, ScanBarcode, Trash2, User, X } from 'lucide-react';
+import { Banknote, Camera, ClipboardList, Gift, Recycle, CreditCard, Minus, Plus, Printer, QrCode, ScanBarcode, Trash2, User, X } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Logo } from '@/components/logo';
@@ -35,6 +35,25 @@ function CustomerDialog({ open, onClose, onPick }: { open: boolean; onClose: () 
             </button>
           ))}
           {!data?.items?.length && <p className="p-3 text-sm text-muted">Nenhum cliente ativo encontrado.</p>}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function TabsDialog({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (id: string) => void }) {
+  const { data, isLoading } = useQuery({ queryKey: ['tabs-open'], queryFn: () => api('/tabs'), enabled: open, refetchOnMount: 'always' });
+  return (
+    <Modal open={open} onClose={onClose} title="Fechar comanda">
+      {isLoading ? <Spinner /> : !data?.tabs?.length ? <p className="p-3 text-sm text-muted">Nenhuma comanda aberta.</p> : (
+        <div className="grid max-h-96 gap-2 overflow-y-auto sm:grid-cols-2">
+          {data.tabs.map((t: any) => (
+            <button key={t.id} onClick={() => onPick(t.id)} disabled={!t.itemCount} className="rounded-lg border border-base p-3 text-left hover:bg-surface-2 disabled:opacity-50">
+              <p className="font-semibold">{t.label}</p>
+              <p className="text-xs text-muted">{t.itemCount} item(ns) · aberta {date(t.openedAt, true)}</p>
+              <p className="mt-1 font-medium tabular-nums">{brl(t.subtotal)}</p>
+            </button>
+          ))}
         </div>
       )}
     </Modal>
@@ -196,9 +215,26 @@ function PdvTerminal() {
   const [saleDiscount, setSaleDiscount] = useState('');
   const [cashback, setCashback] = useState(0);
   const [returned, setReturned] = useState<Record<string, string>>({});
+  // Fechamento de comanda: os itens vêm da comanda (só leitura).
+  const [tab, setTab] = useState<any>(null);
+  const [withFee, setWithFee] = useState(true);
+  const tabRef = useRef<any>(null);
+  tabRef.current = tab;
+  const loadTab = useCallback(async (id: string) => {
+    try {
+      const t = await api(`/tabs/${id}`);
+      if (t.status !== 'OPEN') { toast.error('Esta comanda já foi fechada'); return; }
+      setCart([]); setPayments([]); setTab(t); setWithFee(true);
+      if (t.customer) setCustomer(t.customer);
+    } catch (e) { toast.error(e); }
+  }, []); // eslint-disable-line
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('tab');
+    if (id) loadTab(id);
+  }, [loadTab]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [onAccount, setOnAccount] = useState<any>(null);
-  const [dialog, setDialog] = useState<null | 'customer' | 'discount' | 'payments' | 'history'>(null);
+  const [dialog, setDialog] = useState<null | 'customer' | 'discount' | 'payments' | 'history' | 'tabs'>(null);
   const [code, setCode] = useState('');
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [finishing, setFinishing] = useState(false);
@@ -221,13 +257,15 @@ function PdvTerminal() {
     placeholderData: (p) => p,
   });
   const lineGross = (i: number) => Number(quote.data?.lines?.[i]?.gross ?? 0);
-  const subtotal = cart.reduce((a, _, i) => a + lineGross(i), 0);
+  const subtotal = tab ? Number(tab.subtotal) : cart.reduce((a, _, i) => a + lineGross(i), 0);
   const itemDiscounts = cart.reduce((a, l) => a + Number(parseDecimal(l.discount) || 0), 0);
   const loyalty = useQuery({ queryKey: ['loyalty', customer?.id], queryFn: () => api(`/loyalty/customers/${customer.id}`), enabled: !!customer?.id && can('customers.view') });
   const cashbackBalance = Number(loyalty.data?.balance ?? 0);
   const afterDiscounts = r2(subtotal - itemDiscounts - Number(parseDecimal(saleDiscount) || 0));
   const cashbackMax = loyalty.data?.enabled ? Math.min(cashbackBalance, Math.floor(afterDiscounts * Number(loyalty.data.maxRedeemPercent)) / 100) : 0;
-  const total = r2(afterDiscounts - cashback);
+  // Taxa de serviço: mesma regra do servidor (sobre o consumo já com descontos e cashback).
+  const serviceFee = tab && withFee ? r2(((afterDiscounts - cashback) * Number(tab.serviceFeePercent)) / 100) : 0;
+  const total = r2(afterDiscounts - cashback + serviceFee);
   // Vasilhames: cascos que o carrinho leva, por tipo (troca é o padrão).
   const containerTypes = useQuery({ queryKey: ['container-types'], queryFn: () => api('/containers/types'), enabled: can('customers.view'), staleTime: 60_000 });
   const containers = useMemo(() => {
@@ -246,9 +284,10 @@ function PdvTerminal() {
   useEffect(() => { if (cashback > cashbackMax + 0.0001) setCashback(cashbackMax > 0 ? cashbackMax : 0); }, [cashback, cashbackMax]);
   useEffect(() => { setCashback(0); }, [customer?.id]);
   const discountBlocked = quote.data && !quote.data.canOverrideDiscount && discountPct > Number(quote.data.maxDiscountPercent);
-  const ready = cart.length > 0 && !quote.isFetching && total >= 0 && (remaining <= 0.0001 || (!!onAccount && !!customer)) && remaining >= -0.0001 && !discountBlocked && !(containerShort && !customer);
+  const ready = (cart.length > 0 || !!tab) && !quote.isFetching && total >= 0 && (remaining <= 0.0001 || (!!onAccount && !!customer)) && remaining >= -0.0001 && !discountBlocked && !(containerShort && !customer);
 
   const addProduct = useCallback((product: any, unitCode?: string) => {
+    if (tabRef.current) { toast.error('Fechando comanda: lance novos itens na comanda (tela Comandas) ou solte a comanda'); return; }
     const unit = unitCode ?? product.units.find((u: any) => u.code === product.baseUnit && u.forSale)?.code ?? product.units.find((u: any) => u.forSale)?.code;
     setCart((c) => {
       const idx = c.findIndex((l) => l.product.id === product.id && l.unitCode === unit);
@@ -288,7 +327,7 @@ function PdvTerminal() {
     }
   }
 
-  const reset = () => { setCart([]); setCustomer(null); setSaleDiscount(''); setCashback(0); setReturned({}); setPayments([]); setOnAccount(null); setError(undefined); setIdemKey(newKey()); searchRef.current?.focus(); };
+  const reset = () => { setTab(null); setWithFee(true); try { if (window.location.search.includes('tab=')) window.history.replaceState(null, '', '/pdv'); } catch { /* sem histórico */ } setCart([]); setCustomer(null); setSaleDiscount(''); setCashback(0); setReturned({}); setPayments([]); setOnAccount(null); setError(undefined); setIdemKey(newKey()); searchRef.current?.focus(); };
 
   const finish = useCallback(async () => {
     if (!ready || finishing) return;
@@ -298,7 +337,8 @@ function PdvTerminal() {
       const sale = await api('/sales/checkout', {
         body: {
           idempotencyKey: idemKey, customerId: customer?.id,
-          items: cart.map((l) => ({ productId: l.product.id, unitCode: l.unitCode, quantity: parseDecimal(l.quantity), ...(l.discount ? { discount: parseDecimal(l.discount) } : {}) })),
+          items: tab ? [] : cart.map((l) => ({ productId: l.product.id, unitCode: l.unitCode, quantity: parseDecimal(l.quantity), ...(l.discount ? { discount: parseDecimal(l.discount) } : {}) })),
+          ...(tab ? { tabId: tab.id, withServiceFee: withFee } : {}),
           saleDiscount: saleDiscount ? parseDecimal(saleDiscount) : undefined,
           cashbackAmount: cashback > 0 ? cashback.toFixed(2) : undefined,
           containerReturns: containers.length ? containers.map((c) => ({ containerTypeId: c.id, quantity: String(Number(parseDecimal(c.given) || 0)) })) : undefined,
@@ -320,7 +360,7 @@ function PdvTerminal() {
     } finally {
       setFinishing(false);
     }
-  }, [ready, finishing, idemKey, customer, cart, saleDiscount, cashback, containers, payments, remaining, onAccount, qc]); // eslint-disable-line
+  }, [ready, finishing, idemKey, customer, cart, tab, withFee, saleDiscount, cashback, containers, payments, remaining, onAccount, qc]); // eslint-disable-line
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -328,7 +368,7 @@ function PdvTerminal() {
         [keys.search]: () => { setDialog(null); searchRef.current?.focus(); searchRef.current?.select(); },
         [keys.customer]: () => setDialog('customer'),
         [keys.discount]: () => setDialog('discount'),
-        [keys.payments]: () => cart.length && setDialog('payments'),
+        [keys.payments]: () => (cart.length || tabRef.current) && setDialog('payments'),
         [keys.history]: () => setDialog('history'),
         [keys.finish]: () => finish(),
       };
@@ -375,7 +415,26 @@ function PdvTerminal() {
           </form>
         </Card>
         <Card className="max-h-[50vh] min-h-[240px] overflow-y-auto p-0 lg:max-h-none lg:flex-1">
-          {!cart.length ? (
+          {tab ? (
+            <div>
+              <div className="flex items-center justify-between border-b border-base bg-surface-2 px-3 py-2">
+                <span className="flex items-center gap-2 font-medium"><ClipboardList className="h-4 w-4" /> Comanda: {tab.label} <span className="text-xs text-muted">#{tab.number} · {tab.people} pessoa(s)</span></span>
+                <Button size="sm" variant="ghost" onClick={reset}>Soltar comanda</Button>
+              </div>
+              <table className="w-full text-sm">
+                <tbody>
+                  {tab.items.filter((i: any) => !i.cancelledAt).map((i: any) => (
+                    <tr key={i.id} className="border-b border-base">
+                      <td className="p-2"><p className="font-medium">{i.description}</p>{i.notes && <p className="text-xs text-muted">{i.notes}</p>}</td>
+                      <td className="p-2 text-center">{num(i.quantity)} {i.unitCode}</td>
+                      <td className="p-2 text-right tabular-nums">{brl(i.unitPrice)}</td>
+                      <td className="p-2 text-right font-medium tabular-nums">{brl(i.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : !cart.length ? (
             <div className="flex h-full min-h-60 flex-col items-center justify-center text-muted"><ScanBarcode className="h-12 w-12" /><p className="mt-2 text-sm">Leia um código de barras ou pesquise um produto para começar.</p></div>
           ) : (
             <table className="w-full text-sm">
@@ -438,6 +497,12 @@ function PdvTerminal() {
         <Card className="space-y-2 p-4">
           <div className="flex justify-between text-sm"><span>Subtotal</span><span className="tabular-nums">{brl(subtotal)}</span></div>
           <div className="flex justify-between text-sm"><span>Descontos</span><span className="tabular-nums text-danger">- {brl(itemDiscounts + Number(parseDecimal(saleDiscount) || 0))}</span></div>
+          {tab && (
+            <label className="flex items-center justify-between text-sm">
+              <span className="flex items-center gap-2"><input type="checkbox" checked={withFee} onChange={(e) => { setWithFee(e.target.checked); setPayments([]); }} /> Taxa de serviço ({num(tab.serviceFeePercent)}%)</span>
+              <span className="tabular-nums">{brl(serviceFee)}</span>
+            </label>
+          )}
           {cashback > 0 && <div className="flex justify-between text-sm"><span>Cashback usado</span><span className="tabular-nums text-danger">- {brl(cashback)}</span></div>}
           {discountBlocked && <p className="text-xs text-danger">Desconto de {discountPct.toFixed(2)}% acima do limite ({quote.data.maxDiscountPercent}%) — requer autorização de um gerente.</p>}
           <div className="flex items-end justify-between border-t border-base pt-2"><span className="font-semibold">TOTAL</span><span className="text-3xl font-bold tabular-nums">{brl(total)}</span></div>
@@ -446,10 +511,11 @@ function PdvTerminal() {
           {remaining > 0 && !onAccount && <div className="flex justify-between text-sm font-medium text-danger"><span>Falta pagar</span><span>{brl(remaining)}</span></div>}
         </Card>
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" onClick={() => setDialog('discount')} disabled={!cart.length}>Desconto ({keys.discount})</Button>
-          <Button variant="secondary" onClick={() => setDialog('payments')} disabled={!cart.length}>Pagamentos ({keys.payments})</Button>
+          <Button variant="secondary" onClick={() => setDialog('discount')} disabled={!cart.length && !tab}>Desconto ({keys.discount})</Button>
+          <Button variant="secondary" onClick={() => setDialog('payments')} disabled={!cart.length && !tab}>Pagamentos ({keys.payments})</Button>
           <Button variant="secondary" onClick={() => setDialog('history')}>Consultar ({keys.history})</Button>
-          <Button variant="ghost" onClick={reset} disabled={!cart.length}>Limpar venda</Button>
+          {can('tabs.operate') && <Button variant="secondary" onClick={() => setDialog('tabs')} disabled={cart.length > 0}><ClipboardList className="h-4 w-4" /> Fechar comanda</Button>}
+          <Button variant="ghost" onClick={reset} disabled={!cart.length && !tab}>Limpar venda</Button>
         </div>
         <ErrorBox error={error} />
         <Button size="lg" variant="success" className="h-14 text-lg" disabled={!ready || !can('sales.create')} loading={finishing} onClick={finish}>FINALIZAR VENDA ({keys.finish})</Button>
@@ -461,6 +527,7 @@ function PdvTerminal() {
         <Field label="Desconto sobre o total (R$)" hint={quote.data ? `Limite sem autorização: ${quote.data.maxDiscountPercent}% do subtotal` : undefined}><Input autoFocus inputMode="decimal" value={saleDiscount} onChange={(e) => { setSaleDiscount(e.target.value); setPayments([]); }} /></Field>
         <div className="mt-2 flex gap-2">{[2, 5, 10].map((p) => <Button key={p} size="sm" variant="secondary" onClick={() => { setSaleDiscount(((subtotal - itemDiscounts) * p / 100).toFixed(2)); setPayments([]); }}>{p}%</Button>)}</div>
       </Modal>
+      <TabsDialog open={dialog === 'tabs'} onClose={() => setDialog(null)} onPick={(id) => { setDialog(null); loadTab(id); }} />
       <PaymentsDialog open={dialog === 'payments'} onClose={() => setDialog(null)} total={total} payments={payments} setPayments={setPayments} customer={customer} onAccount={onAccount} setOnAccount={setOnAccount} />
       <HistoryDialog open={dialog === 'history'} onClose={() => setDialog(null)} />
       <CameraScanner open={camera} onClose={() => { setCamera(false); searchRef.current?.focus(); }} onCode={onCameraCode} lastResult={cartCount ? `${cartCount} item(ns) lido(s) nesta leitura` : undefined} />
