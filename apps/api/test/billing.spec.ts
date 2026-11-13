@@ -6,12 +6,14 @@
 import { MailService } from '../src/modules/auth/mail.service';
 import { BillingService } from '../src/modules/billing/billing.service';
 import { AsaasClient } from '../src/modules/payments/asaas.client';
+import { todayBR } from '../src/modules/payments/asaas.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { Api, app, enableMfa, fakeCnpj, login, raw, registerCompany, startApp, uid } from './helpers';
 
 const KEY = '$aact_hmlg_000000000000000000000000plataforma';
 const DAY = 86400_000;
-const ymd = (d: Date) => d.toISOString().slice(0, 10);
+// Datas como o Asaas e o sistema usam: dia no fuso de São Paulo (em UTC, entre 21h e 24h já seria o dia seguinte).
+const ymd = (d: Date) => todayBR(d);
 
 function fakeAsaas() {
   const calls: { method: string; path: string; body?: any }[] = [];
