@@ -6,7 +6,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { encryptSecret } from '../src/modules/auth/totp';
 import { WhatsappClient } from '../src/modules/integrations/whatsapp';
-import { MercadoPagoClient, validMpSignature } from '../src/modules/payments/mercadopago';
+import { MercadoPagoClient, MercadoPagoService, validMpSignature } from '../src/modules/payments/mercadopago';
 import { IfoodClient, IfoodService } from '../src/modules/integrations/ifood';
 import { Api, app, key, raw, registerCompany, setupStore, startApp } from './helpers';
 
@@ -135,11 +135,19 @@ describe('Canais e maquininha (Etapa F)', () => {
     const calls: Call[] = [];
     let orderStatus = 'at_terminal';
     let lastOrderId = '';
+    const oauthCalls: any[] = [];
     beforeAll(() => {
       MercadoPagoClient.fetchImpl = (async (url: any, init: any) => {
         const call = { url: String(url), method: init?.method ?? 'GET', body: parse(init?.body), headers: init?.headers ?? {} };
         calls.push(call);
-        if (call.headers.Authorization !== 'Bearer TEST-1234567890-abcdefghijklmnop') return json(401, { message: 'invalid token' });
+        if (call.url.endsWith('/oauth/token')) {
+          oauthCalls.push(call.body);
+          if (call.body.client_secret !== 'segredo-app-mp-1234') return json(400, { error: 'invalid_client' });
+          if (call.body.grant_type === 'client_credentials') return json(200, { access_token: 'APP_USR-app-token', expires_in: 21600 });
+          if (call.body.grant_type === 'authorization_code') return call.body.code === 'code-ok' ? json(200, { access_token: 'TEST-1234567890-abcdefghijklmnop', refresh_token: 'rt-1', expires_in: 15552000, user_id: 777, live_mode: false, scope: 'offline_access read write' }) : json(400, { error: 'invalid_grant' });
+          if (call.body.grant_type === 'refresh_token') return call.body.refresh_token === 'rt-1' ? json(200, { access_token: 'TEST-refreshed-token-0000000000', refresh_token: 'rt-2', expires_in: 15552000, user_id: 777, live_mode: false }) : json(400, { error: 'invalid_grant' });
+        }
+        if (!['Bearer TEST-1234567890-abcdefghijklmnop', 'Bearer TEST-refreshed-token-0000000000'].includes(call.headers.Authorization)) return json(401, { message: 'invalid token' });
         if (call.url.includes('/terminals/v1/list')) return json(200, { data: { terminals: [{ id: 'NEWLAND_N950__SBX0000001', operating_mode: 'STANDALONE' }, { id: 'GERTEC_MP35P__SBX0000002', operating_mode: 'PDV' }] } });
         if (call.url.includes('/terminals/v1/setup')) return json(200, { terminals: call.body.terminals });
         if (call.method === 'POST' && call.url.endsWith('/v1/orders')) { lastOrderId = `ORD${Math.random().toString(36).slice(2, 12).toUpperCase()}`; return json(201, { id: lastOrderId, status: 'created', external_reference: call.body.external_reference }); }
@@ -200,6 +208,52 @@ describe('Canais e maquininha (Etapa F)', () => {
       // Outra empresa não enxerga a cobrança
       const b = await registerCompany(undefined, undefined, 'pro');
       expect((await b.api.get(`/payments/card/charges/${ch.body.id}`)).status).toBe(404);
+    });
+
+    it('Conectar com Mercado Pago (OAuth): autoriza, conecta, recusa link adulterado e renova o acesso', async () => {
+      const r = await registerCompany(undefined, undefined, 'pro');
+      await prisma.platformSetting.deleteMany({ where: { key: 'mercadopago_platform' } });
+      expect((await r.api.get('/integrations/mercadopago')).body).toMatchObject({ connected: false, platformAvailable: false });
+      expect((await r.api.get('/integrations/mercadopago/oauth/start')).body.code).toBe('MP_PLATFORM_NOT_CONFIGURED');
+      await prisma.platformSetting.create({ data: { key: 'mercadopago_platform', value: { clientId: '5658752257317833', clientSecretEnc: encryptSecret('segredo-app-mp-1234'), updatedAt: new Date().toISOString() } } });
+      try {
+        const start = (await r.api.get('/integrations/mercadopago/oauth/start')).body;
+        const u = new URL(start.url);
+        expect(u.origin + u.pathname).toBe('https://auth.mercadopago.com/authorization');
+        expect(u.searchParams.get('client_id')).toBe('5658752257317833');
+        expect(u.searchParams.get('response_type')).toBe('code');
+        expect(u.searchParams.get('redirect_uri')).toMatch(/\/api\/integrations\/mercadopago\/oauth\/callback$/);
+        const state = u.searchParams.get('state')!;
+        // state adulterado (outra empresa) é recusado
+        const [payload, sig] = state.split('.');
+        const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(payload, 'base64url').toString()), t: 'outra-empresa' })).toString('base64url') + '.' + sig;
+        const bad = await raw().get(`/api/integrations/mercadopago/oauth/callback?code=code-ok&state=${encodeURIComponent(forged)}`);
+        expect(bad.status).toBe(302);
+        expect(bad.headers.location).toContain('mp=erro');
+        // cliente cancelou
+        expect((await raw().get(`/api/integrations/mercadopago/oauth/callback?error=access_denied&state=${encodeURIComponent(state)}`)).headers.location).toContain('mp=erro');
+        // autorizado
+        const ok = await raw().get(`/api/integrations/mercadopago/oauth/callback?code=code-ok&state=${encodeURIComponent(state)}`);
+        expect(ok.status).toBe(302);
+        expect(ok.headers.location).toMatch(/\/configuracoes\?tab=integracoes&mp=ok$/);
+        expect(oauthCalls.find((b) => b.grant_type === 'authorization_code')).toMatchObject({ client_id: '5658752257317833', code: 'code-ok', redirect_uri: u.searchParams.get('redirect_uri') });
+        const st = (await r.api.get('/integrations/mercadopago')).body;
+        expect(st).toMatchObject({ connected: true, oauth: true, environment: 'SANDBOX', platformAvailable: true });
+        expect(JSON.stringify(st)).not.toContain('rt-1');
+        // Renovação: perto do vencimento, troca o acesso e guarda o novo refresh_token
+        const integ = await prisma.tenantIntegration.findUniqueOrThrow({ where: { tenantId_provider: { tenantId: r.tenantId, provider: 'mercadopago' } } });
+        await prisma.tenantIntegration.update({ where: { id: integ.id }, data: { config: { ...(integ.config as any), expiresAt: new Date(Date.now() + 86400_000).toISOString() } } });
+        const due = await app.get(MercadoPagoService).refreshDue();
+        expect(due.renewed).toBeGreaterThanOrEqual(1);
+        expect(oauthCalls.find((b) => b.grant_type === 'refresh_token')).toMatchObject({ refresh_token: 'rt-1' });
+        const after = await prisma.tenantIntegration.findUniqueOrThrow({ where: { id: integ.id } });
+        expect(new Date((after.config as any).expiresAt).getTime()).toBeGreaterThan(Date.now() + 100 * 86400_000);
+        expect(after.apiKeyEnc).not.toBe(integ.apiKeyEnc);
+        // Plataforma valida o app ao salvar
+        expect(oauthCalls.length).toBeGreaterThan(1);
+      } finally {
+        await prisma.platformSetting.deleteMany({ where: { key: 'mercadopago_platform' } });
+      }
     });
 
     it('assinatura do webhook (x-signature) e reconsulta da order', async () => {

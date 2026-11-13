@@ -1,15 +1,15 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, HttpException, Injectable, Logger, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, HttpException, Injectable, Logger, OnModuleDestroy, OnModuleInit, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
-import type { Request } from 'express';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { Request, Response as ExpressResponse } from 'express';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
-import { Ctx, Feature, Perms, Public, RequestContext } from '../../common/context';
+import { Ctx, Feature, Perms, PlatformAdmin, Public, RequestContext } from '../../common/context';
 import { BusinessError, NotFound } from '../../common/errors';
 import { money } from '../../common/money';
 import { ZBody, zPositiveDecimal } from '../../common/zod';
-import { PrismaService } from '../../prisma/prisma.service';
+import { PrismaService, tenantContext } from '../../prisma/prisma.service';
 import { decryptSecret, encryptSecret } from '../auth/totp';
 
 /**
@@ -25,7 +25,20 @@ export const MP_VIRTUAL_TERMINAL = 'NEWLAND_N950__SBX0000001';
 const MP_BASE = 'https://api.mercadopago.com';
 type Ctx = Pick<RequestContext, 'tenantId' | 'userId' | 'ip' | 'permissions'>;
 
-export interface MpConfig { terminalId?: string | null; webhookSecretEnc?: string | null; terminals?: { id: string; mode?: string }[] }
+export interface MpConfig {
+  terminalId?: string | null;
+  webhookSecretEnc?: string | null;
+  terminals?: { id: string; mode?: string }[];
+  /** Conectado pelo botão "Conectar com Mercado Pago" (OAuth): o acesso é renovado sozinho. */
+  oauth?: boolean;
+  refreshTokenEnc?: string | null;
+  expiresAt?: string | null;
+  mpUserId?: string | null;
+}
+const MP_PLATFORM_KEY = 'mercadopago_platform';
+interface MpPlatformSettings { clientId: string; clientSecretEnc: string; updatedAt: string; updatedBy?: string | null }
+/** Resposta de POST /oauth/token. */
+export interface MpTokenResponse { access_token: string; refresh_token?: string; expires_in?: number; user_id?: number | string; live_mode?: boolean; scope?: string }
 export interface MpOrder {
   id: string;
   status: string;
@@ -55,6 +68,22 @@ export class MercadoPagoClient {
     if (res.status === 401) throw new BusinessError('MP_UNAUTHORIZED', 'Access token do Mercado Pago inválido ou revogado.');
     const msg = data?.errors?.map((e: any) => e.message ?? e.details?.join?.(' ')).filter(Boolean).join(' ') || data?.message || `erro ${res.status}`;
     throw new BusinessError('MP_ERROR', `Mercado Pago: ${msg}`);
+  }
+
+  /** POST /oauth/token (autorização, renovação ou credenciais do app). Corpo JSON, conforme a documentação. */
+  static async oauthToken(body: Record<string, unknown>): Promise<MpTokenResponse> {
+    let res: Response;
+    try {
+      res = await MercadoPagoClient.fetchImpl(`${MP_BASE}/oauth/token`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
+    } catch {
+      throw new BusinessError('MP_UNAVAILABLE', 'Não foi possível falar com o Mercado Pago agora. Tente novamente em instantes.');
+    }
+    const data: any = await res.json().catch(() => null);
+    if (!res.ok || !data?.access_token) {
+      const code = data?.error ?? data?.message ?? `erro ${res.status}`;
+      throw new BusinessError('MP_OAUTH', code === 'invalid_client' ? 'Client ID ou Client Secret do Mercado Pago inválidos.' : code === 'invalid_grant' ? 'Autorização do Mercado Pago expirada ou já usada. Tente conectar de novo.' : `Mercado Pago: ${code}`);
+    }
+    return data as MpTokenResponse;
   }
 
   async terminals() {
@@ -125,9 +154,136 @@ export function validMpSignature(secret: string, header: string | undefined, req
 }
 
 @Injectable()
-export class MercadoPagoService {
+export class MercadoPagoService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('MercadoPago');
+  private timer?: NodeJS.Timeout;
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  onModuleInit() {
+    if (process.env.NODE_ENV === 'test' || process.env.MP_SCHEDULER === 'off') return;
+    // Uma vez por dia renova os acessos OAuth que vencem nos próximos 30 dias (valem 180 dias).
+    this.timer = setInterval(() => this.refreshDue().catch((e) => this.log.error(`Renovação falhou: ${e?.message}`)), 24 * 3600_000);
+    setTimeout(() => this.refreshDue().catch(() => undefined), 120_000).unref();
+  }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+
+  private appUrl() { return (process.env.APP_PUBLIC_URL ?? 'http://localhost:3000').replace(/\/$/, ''); }
+  redirectUri() { return `${this.appUrl()}/api/integrations/mercadopago/oauth/callback`; }
+
+  // ---------- Aplicação da plataforma (Client ID / Client Secret) ----------
+
+  private async platform(): Promise<MpPlatformSettings | null> {
+    const row = await this.prisma.platformSetting.findUnique({ where: { key: MP_PLATFORM_KEY } });
+    const v = row?.value as unknown as MpPlatformSettings | undefined;
+    return v?.clientId && v.clientSecretEnc ? v : null;
+  }
+
+  async platformStatus() {
+    const p = await this.platform();
+    const connected = await this.prisma.tenantIntegration.count({ where: { provider: MP, config: { path: ['oauth'], equals: true } } });
+    return { configured: !!p, clientId: p?.clientId ?? null, updatedAt: p?.updatedAt ?? null, redirectUri: this.redirectUri(), connected };
+  }
+
+  async savePlatform(ctx: Pick<RequestContext, 'tenantId' | 'userId' | 'ip'>, input: { clientId: string; clientSecret: string }) {
+    // Valida o par pedindo um token do próprio app (client_credentials).
+    await MercadoPagoClient.oauthToken({ client_id: input.clientId, client_secret: input.clientSecret, grant_type: 'client_credentials' });
+    const value: MpPlatformSettings = { clientId: input.clientId, clientSecretEnc: encryptSecret(input.clientSecret), updatedAt: new Date().toISOString(), updatedBy: ctx.userId };
+    await this.prisma.platformSetting.upsert({ where: { key: MP_PLATFORM_KEY }, update: { value: value as any }, create: { key: MP_PLATFORM_KEY, value: value as any } });
+    await this.audit.log(ctx, 'platform.mercadopago_app', 'platform_setting', MP_PLATFORM_KEY, { clientId: input.clientId });
+    return this.platformStatus();
+  }
+
+  async removePlatform(ctx: Pick<RequestContext, 'tenantId' | 'userId' | 'ip'>) {
+    await this.prisma.platformSetting.deleteMany({ where: { key: MP_PLATFORM_KEY } });
+    await this.audit.log(ctx, 'platform.mercadopago_app_removed', 'platform_setting', MP_PLATFORM_KEY, {});
+    return this.platformStatus();
+  }
+
+  // ---------- Conectar com Mercado Pago (OAuth) ----------
+
+  private stateKey(p: MpPlatformSettings) {
+    return createHash('sha256').update(`mp-oauth-state:${decryptSecret(p.clientSecretEnc)}`).digest();
+  }
+
+  /** Link para o cliente autorizar: o state assinado leva empresa, usuário e validade (15 min). */
+  async oauthStart(ctx: Ctx) {
+    const p = await this.platform();
+    if (!p) throw new BusinessError('MP_PLATFORM_NOT_CONFIGURED', 'A conexão automática com o Mercado Pago ainda não foi liberada. Use a opção avançada (token) ou fale com o suporte.');
+    const payload = Buffer.from(JSON.stringify({ t: ctx.tenantId, u: ctx.userId, e: Date.now() + 15 * 60_000, n: randomBytes(8).toString('hex') })).toString('base64url');
+    const state = `${payload}.${createHmac('sha256', this.stateKey(p)).update(payload).digest('base64url')}`;
+    const q = new URLSearchParams({ client_id: p.clientId, response_type: 'code', platform_id: 'mp', state, redirect_uri: this.redirectUri() });
+    return { url: `https://auth.mercadopago.com/authorization?${q.toString()}` };
+  }
+
+  private readState(p: MpPlatformSettings, state: string) {
+    const [payload, sig] = String(state ?? '').split('.');
+    if (!payload || !sig) return null;
+    const expected = Buffer.from(createHmac('sha256', this.stateKey(p)).update(payload).digest('base64url'));
+    const got = Buffer.from(sig);
+    if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
+    try {
+      const v = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      return v?.t && v.e > Date.now() ? (v as { t: string; u: string }) : null;
+    } catch { return null; }
+  }
+
+  /** Retorno do Mercado Pago: troca o código pelo acesso à conta do cliente. Devolve para onde redirecionar. */
+  async oauthCallback(q: { code?: string; state?: string; error?: string }) {
+    const back = (ok: boolean, msg?: string) => `${this.appUrl()}/configuracoes?tab=integracoes&mp=${ok ? 'ok' : 'erro'}${msg ? `&msg=${encodeURIComponent(msg.slice(0, 200))}` : ''}`;
+    const p = await this.platform();
+    if (!p) return back(false, 'Conexão automática indisponível.');
+    const st = this.readState(p, q.state ?? '');
+    if (!st) return back(false, 'Link de autorização inválido ou expirado. Clique em Conectar de novo.');
+    if (q.error || !q.code) return back(false, q.error === 'access_denied' ? 'Autorização cancelada no Mercado Pago.' : 'O Mercado Pago não autorizou a conexão.');
+    try {
+      const tk = await MercadoPagoClient.oauthToken({ client_id: p.clientId, client_secret: decryptSecret(p.clientSecretEnc), grant_type: 'authorization_code', code: q.code, redirect_uri: this.redirectUri() });
+      const ctx = { tenantId: st.t, userId: st.u, ip: 'mercadopago-oauth', permissions: new Set<string>() } as unknown as Ctx;
+      await tenantContext.run({ tenantId: st.t }, async () => {
+        await this.connect(ctx, { accessToken: tk.access_token, environment: tk.live_mode === false ? 'SANDBOX' : 'PRODUCTION' }, {
+          oauth: true, refreshTokenEnc: tk.refresh_token ? encryptSecret(tk.refresh_token) : null,
+          expiresAt: new Date(Date.now() + (tk.expires_in ?? 15552000) * 1000).toISOString(), mpUserId: tk.user_id != null ? String(tk.user_id) : null,
+        });
+      });
+      return back(true);
+    } catch (e: any) {
+      this.log.warn(`OAuth Mercado Pago falhou: ${e?.response?.message ?? e?.message}`);
+      return back(false, e?.response?.message ?? 'Não foi possível concluir a conexão.');
+    }
+  }
+
+  /** Access token da empresa; renova antes de vencer quando a conexão foi pelo botão (OAuth). */
+  private async accessToken(i: { id: string; apiKeyEnc: string; config: unknown }, force = false) {
+    const c = (i.config ?? {}) as MpConfig;
+    const due = c.expiresAt ? new Date(c.expiresAt).getTime() - Date.now() < 30 * 86400_000 : false;
+    if (!c.oauth || !c.refreshTokenEnc || (!due && !force)) return decryptSecret(i.apiKeyEnc);
+    const p = await this.platform();
+    if (!p) return decryptSecret(i.apiKeyEnc);
+    try {
+      const tk = await MercadoPagoClient.oauthToken({ client_id: p.clientId, client_secret: decryptSecret(p.clientSecretEnc), grant_type: 'refresh_token', refresh_token: decryptSecret(c.refreshTokenEnc) });
+      // O refresh_token muda a cada renovação: guarda o novo.
+      const config: MpConfig = { ...c, refreshTokenEnc: tk.refresh_token ? encryptSecret(tk.refresh_token) : c.refreshTokenEnc, expiresAt: new Date(Date.now() + (tk.expires_in ?? 15552000) * 1000).toISOString() };
+      await this.prisma.tenantIntegration.update({ where: { id: i.id }, data: { apiKeyEnc: encryptSecret(tk.access_token), config: config as any, lastError: null } });
+      return tk.access_token;
+    } catch (e: any) {
+      const msg = 'A conexão com o Mercado Pago precisa ser refeita: clique em Conectar com Mercado Pago.';
+      await this.prisma.tenantIntegration.update({ where: { id: i.id }, data: { lastError: msg } }).catch(() => undefined);
+      this.log.warn(`Renovação do acesso Mercado Pago falhou: ${e?.response?.message ?? e?.message}`);
+      return decryptSecret(i.apiKeyEnc);
+    }
+  }
+
+  /** Rotina diária: renova os acessos OAuth perto do vencimento (cada empresa no próprio contexto). */
+  async refreshDue() {
+    const rows = await this.prisma.tenantIntegration.findMany({ where: { provider: MP, config: { path: ['oauth'], equals: true } } });
+    let renewed = 0;
+    for (const i of rows) {
+      const c = (i.config ?? {}) as MpConfig;
+      if (!c.expiresAt || new Date(c.expiresAt).getTime() - Date.now() >= 30 * 86400_000) continue;
+      await tenantContext.run({ tenantId: i.tenantId }, async () => { await this.accessToken(i); });
+      renewed++;
+    }
+    return { renewed };
+  }
 
   webhookUrl(webhookId: string) {
     return `${(process.env.APP_PUBLIC_URL ?? 'http://localhost:3000').replace(/\/$/, '')}/api/webhooks/mercadopago/${webhookId}`;
@@ -139,10 +295,12 @@ export class MercadoPagoService {
 
   async status(ctx: Pick<Ctx, 'tenantId'>) {
     const i = await this.find(ctx.tenantId);
-    if (!i) return { connected: false };
+    const platformAvailable = !!(await this.platform());
+    if (!i) return { connected: false, platformAvailable };
     const c = (i.config ?? {}) as MpConfig;
     return {
-      connected: true, enabled: i.enabled, environment: i.environment, terminalId: c.terminalId ?? null, terminals: c.terminals ?? [],
+      connected: true, platformAvailable, oauth: !!c.oauth, expiresAt: c.expiresAt ?? null,
+      enabled: i.enabled, environment: i.environment, terminalId: c.terminalId ?? null, terminals: c.terminals ?? [],
       webhookUrl: this.webhookUrl(i.webhookId), webhookSecretSet: !!c.webhookSecretEnc, lastCheckAt: i.lastCheckAt, lastError: i.lastError, updatedAt: i.updatedAt,
       ready: i.enabled && !!c.terminalId,
     };
@@ -155,7 +313,7 @@ export class MercadoPagoService {
     return { ready: !!i?.enabled && !!c.terminalId, sandbox: i?.environment === 'SANDBOX' };
   }
 
-  async connect(ctx: Ctx, input: { accessToken: string; webhookSecret?: string; environment?: 'SANDBOX' | 'PRODUCTION' }) {
+  async connect(ctx: Ctx, input: { accessToken: string; webhookSecret?: string; environment?: 'SANDBOX' | 'PRODUCTION' }, extra: Partial<MpConfig> = { oauth: false, refreshTokenEnc: null, expiresAt: null }) {
     const token = input.accessToken.trim();
     // Credenciais antigas de teste começam com TEST-; as novas (aba "Teste" do painel) também começam com APP_USR-,
     // então o ambiente é informado na conexão.
@@ -165,7 +323,7 @@ export class MercadoPagoService {
     const existing = await this.find(ctx.tenantId);
     const old = (existing?.config ?? {}) as MpConfig;
     const config: MpConfig = {
-      ...old, terminals: terminals.map((t) => ({ id: t.id, mode: t.mode ?? undefined })),
+      ...old, ...extra, terminals: terminals.map((t) => ({ id: t.id, mode: t.mode ?? undefined })),
       terminalId: old.terminalId && terminals.some((t) => t.id === old.terminalId) ? old.terminalId : terminals.length === 1 ? terminals[0].id : null,
       ...(input.webhookSecret?.trim() ? { webhookSecretEnc: encryptSecret(input.webhookSecret.trim()) } : {}),
     };
@@ -173,7 +331,7 @@ export class MercadoPagoService {
     const data = { environment, apiKeyEnc: encryptSecret(token), config: config as any, enabled: true, lastCheckAt: new Date(), lastError: null };
     if (existing) await this.prisma.tenantIntegration.update({ where: { id: existing.id }, data });
     else await this.prisma.tenantIntegration.create({ data: { ...data, tenantId: ctx.tenantId, provider: MP, webhookId: randomBytes(16).toString('hex'), createdById: ctx.userId } });
-    await this.audit.log(ctx, 'integration.connect', 'tenant_integration', MP, { provider: MP, environment, terminals: terminals.length });
+    await this.audit.log(ctx, 'integration.connect', 'tenant_integration', MP, { provider: MP, environment, terminals: terminals.length, oauth: !!extra.oauth });
     return this.status(ctx);
   }
 
@@ -181,7 +339,7 @@ export class MercadoPagoService {
     const i = await this.find(ctx.tenantId);
     if (!i) throw new NotFound('Integração Mercado Pago');
     const c = (i.config ?? {}) as MpConfig;
-    const client = new MercadoPagoClient(decryptSecret(i.apiKeyEnc));
+    const client = new MercadoPagoClient(await this.accessToken(i));
     const config: MpConfig = { ...c };
     if (input.terminalId !== undefined) {
       const terminals = await client.terminals();
@@ -209,7 +367,7 @@ export class MercadoPagoService {
     const c = (i?.config ?? {}) as MpConfig;
     if (!i || !i.enabled) throw new BusinessError('MP_NOT_CONNECTED', 'Conecte a maquininha (Mercado Pago Point) em Configurações › Integrações.');
     if (!c.terminalId) throw new BusinessError('MP_NO_TERMINAL', 'Escolha o terminal da maquininha em Configurações › Integrações.');
-    return { integration: i, config: c, client: new MercadoPagoClient(decryptSecret(i.apiKeyEnc)) };
+    return { integration: i, config: c, client: new MercadoPagoClient(await this.accessToken(i)) };
   }
 
   view(t: { id: string; providerChargeId: string | null; amount: any; status: string; methodCode: string; cardBrand: string | null; cardInstallments: number | null; saleId: string | null }, sandbox?: boolean) {
@@ -264,7 +422,7 @@ export class MercadoPagoService {
     let t = await this.charge(ctx.tenantId, id);
     const i = await this.find(ctx.tenantId);
     if (t.status === 'PENDING' && t.providerChargeId && i) {
-      const order = await new MercadoPagoClient(decryptSecret(i.apiKeyEnc)).getOrder(t.providerChargeId);
+      const order = await new MercadoPagoClient(await this.accessToken(i)).getOrder(t.providerChargeId);
       await this.apply(t, order);
       t = await this.charge(ctx.tenantId, id);
     }
@@ -295,7 +453,8 @@ export class MercadoPagoService {
     const { client, integration } = await this.client(ctx.tenantId);
     if (integration.environment !== 'SANDBOX') throw new BusinessError('NOT_SANDBOX', 'Simulação disponível apenas com credenciais de teste do Mercado Pago.');
     if (!t.providerChargeId) throw new NotFound('Cobrança');
-    await client.simulate(t.providerChargeId, status, { type: t.methodCode === 'DEBIT_CARD' ? 'debit_card' : 'credit_card', installments: t.cardInstallments ?? 1 });
+    await client.simulate(t.providerChargeId, status, { type: t.methodCode === 'DEBIT_CARD' ? 'debit_card' : 'credit_card', installments: t.cardInstallments ?? 1 })
+      .catch((e: any) => { if (!/status transition/i.test(String(e?.response?.message ?? e?.message))) throw e; }); // clique repetido: já mudou
     // O Mercado Pago avisa que a mudança pode levar até 10 s: a tela continua consultando.
     return this.getCharge(ctx, id);
   }
@@ -316,13 +475,14 @@ export class MercadoPagoService {
     const t = await this.prisma.paymentTransaction.findFirst({ where: { tenantId: i.tenantId, provider: MP, providerChargeId: dataId } });
     if (!t) return { ok: true, ignored: true };
     if (t.status === 'PENDING') {
-      const order = await new MercadoPagoClient(decryptSecret(i.apiKeyEnc)).getOrder(dataId);
+      const order = await new MercadoPagoClient(await this.accessToken(i)).getOrder(dataId);
       await this.apply(t, order);
     }
     return { ok: true };
   }
 }
 
+const platformSchema = z.object({ clientId: z.string().trim().min(5).max(100), clientSecret: z.string().trim().min(10).max(300) });
 const connectSchema = z.object({ accessToken: z.string().trim().min(20).max(300), webhookSecret: z.string().trim().max(200).optional(), environment: z.enum(['SANDBOX', 'PRODUCTION']).optional() });
 const settingsSchema = z.object({ terminalId: z.string().trim().min(3).max(100).optional(), webhookSecret: z.string().trim().max(200).nullish(), enabled: z.boolean().optional() });
 const chargeSchema = z.object({ amount: zPositiveDecimal, method: z.enum(['CREDIT_CARD', 'DEBIT_CARD']), installments: z.number().int().min(1).max(12).optional() });
@@ -352,6 +512,14 @@ export class MercadoPagoIntegrationController {
   @ZBody(settingsSchema)
   settings(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof settingsSchema>) {
     return this.mp.settings(ctx, body);
+  }
+
+  /** Botão "Conectar com Mercado Pago": devolve o link de autorização. */
+  @Get('oauth/start')
+  @Perms('settings.manage')
+  @Feature('integrations')
+  oauthStart(@Ctx() ctx: RequestContext) {
+    return this.mp.oauthStart(ctx);
   }
 
   @Delete()
@@ -399,6 +567,42 @@ export class CardTerminalController {
   @ZBody(simulateSchema)
   simulate(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof simulateSchema>) {
     return this.mp.simulate(ctx, id, body.status);
+  }
+}
+
+/** Retorno do Mercado Pago depois que o cliente autoriza (navegador redirecionado; autenticado pelo state assinado). */
+@ApiTags('Integrações')
+@Controller('integrations/mercadopago/oauth')
+export class MercadoPagoOAuthController {
+  constructor(private readonly mp: MercadoPagoService) {}
+
+  @Public()
+  @Get('callback')
+  async callback(@Query() q: Record<string, any>, @Res() res: ExpressResponse) {
+    res.redirect(302, await this.mp.oauthCallback({ code: q.code, state: q.state, error: q.error }));
+  }
+}
+
+@ApiTags('Plataforma (SaaS)')
+@PlatformAdmin()
+@Controller('platform/settings/mercadopago')
+export class MercadoPagoPlatformController {
+  constructor(private readonly mp: MercadoPagoService) {}
+
+  @Get()
+  status() {
+    return this.mp.platformStatus();
+  }
+
+  @Put()
+  @ZBody(platformSchema)
+  save(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof platformSchema>) {
+    return this.mp.savePlatform(ctx, body);
+  }
+
+  @Delete()
+  remove(@Ctx() ctx: RequestContext) {
+    return this.mp.removePlatform(ctx);
   }
 }
 

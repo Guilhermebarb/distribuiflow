@@ -67,7 +67,7 @@ export const HELP: HelpArticle[] = [
     slug: 'maquininha', category: 'Pagamentos', title: 'Maquininha integrada ao PDV (Mercado Pago Point)',
     summary: 'O valor vai direto para a maquininha e a venda só fecha quando o pagamento é aprovado.',
     steps: [
-      'Em Configurações › Integrações › Maquininha, cole o Access Token da sua aplicação no Mercado Pago e escolha o terminal.',
+      'Em Configurações › Integrações › Maquininha, clique em Conectar com Mercado Pago, entre na sua conta, autorize e escolha a maquininha.',
       'No PDV (F8), escolha Débito ou Crédito, informe as parcelas e clique em Cobrar na maquininha.',
       'Quando o cliente pagar, o pagamento entra aprovado, com a bandeira; finalize a venda (F10).',
     ],

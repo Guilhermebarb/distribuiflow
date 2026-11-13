@@ -8,7 +8,7 @@ import { EmailSettingsCard } from '@/components/email-settings';
 import { PlatformAsaasCard } from '@/components/billing';
 import { HealthPanel } from '@/components/health';
 import { FocusPlatformCard } from '@/components/integrations';
-import { IfoodPlatformCard } from '@/components/channels';
+import { IfoodPlatformCard, MercadoPagoPlatformCard } from '@/components/channels';
 import { Logo } from '@/components/logo';
 import { useMe } from '@/components/providers';
 import { Button, Card, ConfirmDialog, DataTable, Field, Input, Modal, Select, Spinner, Stat, StatusBadge } from '@/components/ui';
@@ -98,7 +98,7 @@ export default function PlatformPage() {
         </Card>}
         {tab === 'email' && <EmailSettingsCard />}
         {tab === 'saude' && <HealthPanel />}
-        {tab === 'integracoes' && <div className="space-y-4"><PlatformAsaasCard /><FocusPlatformCard /><IfoodPlatformCard /></div>}
+        {tab === 'integracoes' && <div className="space-y-4"><PlatformAsaasCard /><FocusPlatformCard /><MercadoPagoPlatformCard /><IfoodPlatformCard /></div>}
         {tab === 'planos' && <Card title="Planos comerciais (valores editáveis)">
           <DataTable rows={plans.data ?? []} columns={[
             { key: 'name', label: 'Plano' }, { key: 'priceMonthly', label: 'Preço/mês', align: 'right', render: (p: any) => brl(p.priceMonthly) },

@@ -182,16 +182,51 @@ export function MercadoPagoCard() {
   });
   const save = useAction((body: any) => api('/integrations/mercadopago', { method: 'PATCH', body }), { success: 'Configuração salva', onSuccess: () => { setSecret(''); refetch(); } });
   const remove = useAction(() => api('/integrations/mercadopago', { method: 'DELETE' }), { success: 'Integração removida', onSuccess: () => { setConfirmOff(false); refetch(); } });
+  const toast = useToast();
+  const [advanced, setAdvanced] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+  // Volta do Mercado Pago: mostra o resultado e limpa a URL.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const mp = q.get('mp');
+    if (!mp) return;
+    if (mp === 'ok') toast.success('Conta Mercado Pago conectada. Agora escolha a maquininha.');
+    else toast.error(q.get('msg') || 'Não foi possível conectar o Mercado Pago.');
+    q.delete('mp'); q.delete('msg');
+    window.history.replaceState(null, '', `${window.location.pathname}?${q.toString()}`);
+    refetch();
+  }, []); // eslint-disable-line
+  async function oauth() {
+    setRedirecting(true);
+    try { const r = await api('/integrations/mercadopago/oauth/start'); window.location.href = r.url; } catch (e) { toast.error(e); setRedirecting(false); }
+  }
   if (!data) return null;
   const showForm = !data.connected || editing;
+  const easy = data.platformAvailable && !advanced;
   return (
     <Card title={<span className="flex items-center gap-2"><CreditCard className="h-4 w-4" /> Maquininha integrada — Mercado Pago Point</span>}
       actions={data.connected ? (data.ready ? <Badge tone={data.environment === 'PRODUCTION' ? 'green' : 'yellow'}>{data.environment === 'PRODUCTION' ? 'Pronta' : 'Pronta (testes)'}</Badge> : <Badge tone="yellow">Escolha o terminal</Badge>) : <Badge>Não conectada</Badge>}>
       <p className="mb-3 text-sm text-muted">
         No PDV, o valor vai direto para a maquininha: o operador não digita nada e a venda só fecha quando o pagamento é aprovado. Débito e crédito (com parcelas), com bandeira registrada automaticamente. O dinheiro cai na sua conta Mercado Pago; as taxas são as do seu contrato.
       </p>
-      {showForm && (
+      {showForm && easy && (
         <div className="space-y-3">
+          <Steps>
+            <li>Tenha uma maquininha <b>Point Smart</b> vinculada à conta Mercado Pago da empresa.</li>
+            <li>Clique no botão abaixo, entre na sua conta do Mercado Pago e clique em <b>Autorizar</b>.</li>
+            <li>De volta aqui, escolha a maquininha. Pronto!</li>
+          </Steps>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button loading={redirecting} onClick={oauth} className="bg-[#009ee3] text-white hover:bg-[#0089c6]"><CreditCard className="h-4 w-4" /> Conectar com Mercado Pago</Button>
+            {editing && <Button variant="ghost" onClick={() => setEditing(false)}>Cancelar</Button>}
+          </div>
+          <p className="text-xs text-muted">O DistribuiFlow só recebe permissão para cobrar nas suas maquininhas; o dinheiro cai direto na sua conta. Você pode revogar quando quiser no Mercado Pago.</p>
+          <button type="button" className="text-xs text-muted underline" onClick={() => setAdvanced(true)}>Avançado: conectar com Access Token</button>
+        </div>
+      )}
+      {showForm && !easy && (
+        <div className="space-y-3">
+          {data.platformAvailable && <button type="button" className="text-xs text-brand underline" onClick={() => setAdvanced(false)}>← Voltar para Conectar com Mercado Pago</button>}
           <Steps>
             <li>Tenha uma maquininha <b>Point Smart</b> vinculada à conta Mercado Pago da empresa.</li>
             <li>Em <a className="text-brand" href="https://www.mercadopago.com.br/developers/panel/app" target="_blank" rel="noreferrer">Mercado Pago Developers › Suas integrações <ExternalLink className="inline h-3 w-3" /></a>, crie uma aplicação (produto: pagamentos presenciais / Point).</li>
@@ -232,7 +267,7 @@ export function MercadoPagoCard() {
           </div>
           <ErrorBox error={save.error} />
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setEditing(true)}>Trocar token</Button>
+            <Button variant="secondary" onClick={() => setEditing(true)}>{data.oauth ? 'Reconectar / trocar conta' : 'Trocar token'}</Button>
             <Button variant="secondary" loading={save.isPending} onClick={() => save.mutate({ enabled: !data.enabled })}>{data.enabled ? 'Desativar' : 'Reativar'}</Button>
             <Button variant="ghost" onClick={() => setConfirmOff(true)}>Remover integração</Button>
           </div>
@@ -245,6 +280,37 @@ export function MercadoPagoCard() {
 }
 
 /** PDV: cobra o valor na maquininha e só libera quando aprovado. */
+/** Painel da plataforma › aplicação do DistribuiFlow no Mercado Pago (botão Conectar dos clientes). */
+export function MercadoPagoPlatformCard() {
+  const { data, refetch } = useQuery({ queryKey: ['p-mp'], queryFn: () => api('/platform/settings/mercadopago') });
+  const [clientId, setClientId] = useState('');
+  const [clientSecret, setClientSecret] = useState('');
+  const save = useAction(() => api('/platform/settings/mercadopago', { method: 'PUT', body: { clientId, clientSecret } }), { success: 'Aplicação do Mercado Pago salva', onSuccess: () => { setClientId(''); setClientSecret(''); refetch(); } });
+  const remove = useAction(() => api('/platform/settings/mercadopago', { method: 'DELETE' }), { success: 'Credenciais removidas', onSuccess: () => refetch() });
+  if (!data) return null;
+  return (
+    <Card title="Mercado Pago — aplicação da plataforma" actions={data.configured ? <Badge tone="green">Botão Conectar ativo</Badge> : <Badge tone="yellow">Não configurado</Badge>}>
+      <p className="mb-3 text-sm text-muted">
+        Com a aplicação do DistribuiFlow configurada, cada empresa conecta a própria conta Mercado Pago com o botão <b>Conectar com Mercado Pago</b> (login e autorização no próprio Mercado Pago), sem criar aplicação nem copiar token. O acesso é renovado automaticamente.
+        {data.configured && <> Empresas conectadas pelo botão: <b>{data.connected}</b>.</>}
+      </p>
+      <ol className="mb-3 list-decimal space-y-1 pl-5 text-sm">
+        <li>No Mercado Pago Developers, abra a aplicação <b>DistribuiFlow PDV</b> › <b>Configurações da aplicação</b> e, em <b>URLs de redirecionamento</b>, cadastre exatamente a URL abaixo.</li>
+        <li>Em <b>Credenciais de produção</b>, copie o <b>Client ID</b> e o <b>Client Secret</b> e cole aqui.</li>
+      </ol>
+      <CopyField label="URL de redirecionamento" value={data.redirectUri} />
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <Field label="Client ID"><Input className="w-56" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder={data.clientId ?? ''} /></Field>
+        <Field label="Client Secret"><Input type="password" className="w-64" autoComplete="off" spellCheck={false} value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} /></Field>
+        <Button loading={save.isPending} disabled={clientId.trim().length < 5 || clientSecret.trim().length < 10} onClick={() => save.mutate(undefined)}>Validar e salvar</Button>
+        {data.configured && <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate(undefined)}>Remover</Button>}
+      </div>
+      <ErrorBox error={save.error} />
+      {data.updatedAt && <p className="mt-2 text-xs text-muted">Atualizado em {date(data.updatedAt, true)}. O segredo fica cifrado e não é exibido.</p>}
+    </Card>
+  );
+}
+
 export function CardTerminalCharge({ amount, method, installments, onConfirmed }: { amount: number; method: 'CREDIT_CARD' | 'DEBIT_CARD'; installments: number; onConfirmed: (c: any) => void }) {
   const toast = useToast();
   const [charge, setCharge] = useState<any>();
