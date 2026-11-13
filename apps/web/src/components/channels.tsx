@@ -215,7 +215,7 @@ export function MercadoPagoCard() {
             <Field label="Terminal usado no PDV">
               <Select className="w-72" value={data.terminalId ?? ''} onChange={(e) => e.target.value && save.mutate({ terminalId: e.target.value })}>
                 <option value="">Selecione…</option>
-                {data.terminals.map((t: any) => <option key={t.id} value={t.id}>{t.id}{t.mode ? ` (${t.mode === 'PDV' ? 'modo PDV' : t.mode})` : ''}</option>)}
+                {data.terminals.map((t: any) => <option key={t.id} value={t.id}>{t.id}{t.id.includes('__SBX') ? ' — terminal virtual de teste' : t.mode ? ` (${t.mode === 'PDV' ? 'modo PDV' : t.mode})` : ''}</option>)}
               </Select>
             </Field>
             {!data.terminals.length && <p className="text-sm text-warning">Nenhuma maquininha encontrada nesta conta. Vincule a Point pelo app do Mercado Pago e clique em “Trocar token” para recarregar.</p>}

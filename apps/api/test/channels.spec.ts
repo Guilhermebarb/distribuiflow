@@ -164,7 +164,13 @@ describe('Canais e maquininha (Etapa F)', () => {
       expect((await r.api.patch('/integrations/mercadopago', { terminalId: 'NAO_EXISTE' })).body.code).toBe('MP_TERMINAL');
       const t = await r.api.patch('/integrations/mercadopago', { terminalId: 'NEWLAND_N950__SBX0000001' });
       expect(t.body.ready).toBe(true);
-      expect(calls.find((x) => x.url.includes('/terminals/v1/setup'))!.body).toEqual({ terminals: [{ id: 'NEWLAND_N950__SBX0000001', operating_mode: 'PDV' }] });
+      // Em teste o dispositivo virtual padrão sempre aparece (mesmo fora da lista da conta) e não recebe o PATCH de modo
+      expect(t.body.terminals.map((x: any) => x.id)).toContain('NEWLAND_N950__SBX0000001');
+      expect(calls.some((x) => x.url.includes('/terminals/v1/setup'))).toBe(false); // virtual: sem PATCH
+      // Terminal físico: colocado em modo PDV
+      expect((await r.api.patch('/integrations/mercadopago', { terminalId: 'GERTEC_MP35P__SBX0000002' })).body.terminalId).toBe('GERTEC_MP35P__SBX0000002');
+      expect(calls.find((x) => x.url.includes('/terminals/v1/setup'))!.body).toEqual({ terminals: [{ id: 'GERTEC_MP35P__SBX0000002', operating_mode: 'PDV' }] });
+      await r.api.patch('/integrations/mercadopago', { terminalId: 'NEWLAND_N950__SBX0000001' });
 
       const ch = await r.api.post('/payments/card/charges', { amount: '24.00', method: 'CREDIT_CARD', installments: 2 });
       expect(ch.status).toBe(201);

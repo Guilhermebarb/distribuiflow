@@ -20,6 +20,8 @@ import { decryptSecret, encryptSecret } from '../auth/totp';
  *  - Nenhum dado de cartão passa pelo DistribuiFlow: só valor, bandeira, parcelas e situação.
  */
 export const MP = 'mercadopago';
+/** Dispositivo virtual padrão do Mercado Pago para testes sem maquininha física (não aparece na lista de terminais). */
+export const MP_VIRTUAL_TERMINAL = 'NEWLAND_N950__SBX0000001';
 const MP_BASE = 'https://api.mercadopago.com';
 type Ctx = Pick<RequestContext, 'tenantId' | 'userId' | 'ip' | 'permissions'>;
 
@@ -84,9 +86,13 @@ export class MercadoPagoClient {
     return this.request<MpOrder>('POST', `/v1/orders/${encodeURIComponent(id)}/cancel`, undefined, { 'X-Idempotency-Key': `cancel-${id}` });
   }
 
-  /** Somente credenciais de teste: simula o resultado no terminal virtual. */
-  simulate(id: string, status: 'processed' | 'failed') {
-    return this.request('POST', `/v1/orders/${encodeURIComponent(id)}/events`, { status });
+  /** Somente credenciais de teste: simula o resultado no terminal (corpo conforme a documentação do Point). */
+  simulate(id: string, status: 'processed' | 'failed', p: { type: 'credit_card' | 'debit_card'; installments: number }) {
+    return this.request('POST', `/v1/orders/${encodeURIComponent(id)}/events`, {
+      status, payment_method_type: p.type, installments: p.installments,
+      payment_method_id: p.type === 'debit_card' ? 'debmaster' : 'master',
+      status_detail: status === 'processed' ? 'accredited' : 'insufficient_amount',
+    });
   }
 }
 
@@ -155,6 +161,7 @@ export class MercadoPagoService {
     // então o ambiente é informado na conexão.
     const environment = token.startsWith('TEST-') ? 'SANDBOX' : input.environment ?? 'PRODUCTION';
     const terminals = await new MercadoPagoClient(token).terminals();
+    if (environment === 'SANDBOX' && !terminals.some((t) => t.id === MP_VIRTUAL_TERMINAL)) terminals.push({ id: MP_VIRTUAL_TERMINAL, mode: 'PDV', storeId: null, posId: null });
     const existing = await this.find(ctx.tenantId);
     const old = (existing?.config ?? {}) as MpConfig;
     const config: MpConfig = {
@@ -162,7 +169,7 @@ export class MercadoPagoService {
       terminalId: old.terminalId && terminals.some((t) => t.id === old.terminalId) ? old.terminalId : terminals.length === 1 ? terminals[0].id : null,
       ...(input.webhookSecret?.trim() ? { webhookSecretEnc: encryptSecret(input.webhookSecret.trim()) } : {}),
     };
-    if (config.terminalId && config.terminalId !== old.terminalId) await new MercadoPagoClient(token).setPdvMode(config.terminalId).catch(() => undefined);
+    if (config.terminalId && config.terminalId !== old.terminalId && config.terminalId !== MP_VIRTUAL_TERMINAL) await new MercadoPagoClient(token).setPdvMode(config.terminalId).catch(() => undefined);
     const data = { environment, apiKeyEnc: encryptSecret(token), config: config as any, enabled: true, lastCheckAt: new Date(), lastError: null };
     if (existing) await this.prisma.tenantIntegration.update({ where: { id: existing.id }, data });
     else await this.prisma.tenantIntegration.create({ data: { ...data, tenantId: ctx.tenantId, provider: MP, webhookId: randomBytes(16).toString('hex'), createdById: ctx.userId } });
@@ -178,8 +185,10 @@ export class MercadoPagoService {
     const config: MpConfig = { ...c };
     if (input.terminalId !== undefined) {
       const terminals = await client.terminals();
+      const virtual = i.environment === 'SANDBOX' && input.terminalId === MP_VIRTUAL_TERMINAL;
+      if (i.environment === 'SANDBOX' && !terminals.some((t) => t.id === MP_VIRTUAL_TERMINAL)) terminals.push({ id: MP_VIRTUAL_TERMINAL, mode: 'PDV', storeId: null, posId: null });
       if (!terminals.some((t) => t.id === input.terminalId)) throw new BusinessError('MP_TERMINAL', 'Terminal não encontrado nesta conta do Mercado Pago.');
-      await client.setPdvMode(input.terminalId);
+      if (!virtual) await client.setPdvMode(input.terminalId);
       config.terminalId = input.terminalId;
       config.terminals = terminals.map((t) => ({ id: t.id, mode: t.id === input.terminalId ? 'PDV' : t.mode ?? undefined }));
     }
@@ -286,7 +295,8 @@ export class MercadoPagoService {
     const { client, integration } = await this.client(ctx.tenantId);
     if (integration.environment !== 'SANDBOX') throw new BusinessError('NOT_SANDBOX', 'Simulação disponível apenas com credenciais de teste do Mercado Pago.');
     if (!t.providerChargeId) throw new NotFound('Cobrança');
-    await client.simulate(t.providerChargeId, status);
+    await client.simulate(t.providerChargeId, status, { type: t.methodCode === 'DEBIT_CARD' ? 'debit_card' : 'credit_card', installments: t.cardInstallments ?? 1 });
+    // O Mercado Pago avisa que a mudança pode levar até 10 s: a tela continua consultando.
     return this.getCharge(ctx, id);
   }
 
