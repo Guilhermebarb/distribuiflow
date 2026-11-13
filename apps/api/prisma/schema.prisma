@@ -1888,3 +1888,45 @@ model ProductKitItem {
   @@index([tenantId, componentId])
   @@map("product_kit_items")
 }
+
+/// Percentual de comissão de um vendedor (pedidos tirados por ele e, se marcado, vendas de balcão que ele fez).
+model CommissionRate {
+  id         String   @id @default(cuid())
+  tenantId   String
+  userId     String
+  percent    Decimal  @db.Decimal(5, 2)
+  includePdv Boolean  @default(false)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([tenantId, userId])
+  @@map("commission_rates")
+}
+
+/// Percentual de comissão por categoria (substitui o do vendedor nos itens dessa categoria).
+model CommissionCategoryRate {
+  id         String   @id @default(cuid())
+  tenantId   String
+  categoryId String
+  percent    Decimal  @db.Decimal(5, 2)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([tenantId, categoryId])
+  @@map("commission_category_rates")
+}
+
+/// Comissão paga de um período (gera conta a pagar; impede pagar o mesmo período duas vezes).
+model CommissionPayment {
+  id          String   @id @default(cuid())
+  tenantId    String
+  userId      String
+  periodFrom  DateTime
+  periodTo    DateTime
+  base        Decimal  @db.Decimal(14, 2)
+  amount      Decimal  @db.Decimal(14, 2)
+  payableId   String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, userId, periodFrom])
+  @@map("commission_payments")
+}

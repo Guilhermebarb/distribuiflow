@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Bell, HelpCircle, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt, Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X, Bike, Target, BadgePercent } from 'lucide-react';
+import { BarChart3, Bell, HelpCircle, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt, Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X, Bike, Target, BadgePercent, HandCoins } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -44,6 +44,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: 'Gestão',
     items: [
       { href: '/financeiro', label: 'Financeiro', icon: Landmark, perm: 'finance.view' },
+      { href: '/comissoes', label: 'Comissões', icon: HandCoins, perm: 'finance.view' },
       { href: '/relatorios', label: 'Relatórios', icon: BarChart3, perm: 'reports.view' },
       { href: '/usuarios', label: 'Usuários', icon: UserCog, perm: 'users.manage' },
       { href: '/configuracoes', label: 'Configurações', icon: Settings },

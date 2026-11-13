@@ -157,6 +157,17 @@ export const HELP: HelpArticle[] = [
     link: { href: '/promocoes', label: 'Abrir Promoções' },
   },
   {
+    slug: 'comissoes', category: 'Financeiro', title: 'Comissão de vendedores',
+    summary: 'Percentual por vendedor e por categoria, sobre o que foi vendido de verdade, com pagamento em contas a pagar.',
+    steps: [
+      'Em Comissões › Percentuais, informe o % de cada vendedor (e marque "balcão" se as vendas dele no PDV também contam).',
+      'Opcional: defina % por categoria, que substitui o do vendedor naqueles produtos.',
+      'Escolha o período: a tela mostra a base (já sem descontos, devoluções e cancelamentos) e a comissão de cada um, venda a venda.',
+      'Clique em Pagar para lançar a comissão em contas a pagar; o mesmo período não é pago duas vezes. Exporte em Excel se precisar.',
+    ],
+    link: { href: '/comissoes', label: 'Abrir Comissões' },
+  },
+  {
     slug: 'notas', category: 'Notas fiscais', title: 'Emitir NFC-e e NF-e',
     summary: 'Emissão pela Focus NFe, com a tributação definida pelo seu contador.',
     steps: [
