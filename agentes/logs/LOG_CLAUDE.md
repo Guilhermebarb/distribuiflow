@@ -2,6 +2,27 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-13 (Brasília) — Mercado Pago: botão "Conectar" ativado em produção e ajustes
+- **Pedido:** o usuário perguntou se o cliente precisaria criar uma aplicação no Mercado Pago Developers.
+- **Pré-checagem:**
+  - o usuário cadastrou a URL de redirecionamento e ativou as credenciais de produção da aplicação "DistribuiFlow PDV";
+  - colou o Client ID e o Client Secret no Painel da plataforma, pela interface e não pelo chat;
+  - conferido no banco, sem expor valores: `mercadopago_platform` salvo com o segredo criptografado;
+  - teste de conexão pelo botão: OK. A conta não tem maquininha Point vinculada, por isso a lista veio vazia.
+- **Execução:** commit eefa13e.
+  - Nova rota `POST /integrations/mercadopago/terminals/refresh` e botão "Atualizar lista".
+  - Corrigido o aviso que mandava clicar em "Trocar token", um botão que não existe na conexão pelo botão.
+  - O quadro de webhook manual fica escondido para quem conectou pelo botão: o cliente não tem aplicação própria, e o PDV confirma consultando a cada 2 s.
+- **Pós-checagem:**
+  - 15 testes de integrações verdes, incluindo o novo;
+  - backup feito;
+  - `/configuracoes` 200; a rota nova responde 401 sem login;
+  - renova 200, radar 401;
+  - CI verde.
+- **Pendências/riscos:**
+  - venda real com maquininha Point ainda não testada;
+  - webhook da plataforma para contas conectadas pelo botão fica como melhoria futura (hoje a confirmação é por consulta).
+
 ## 2026-11-13 (Brasília) — Publicação G9 (inventário pelo celular)
 - **Pedido:** etapa G9 da lista de melhorias.
 - **Pré-checagem:**
