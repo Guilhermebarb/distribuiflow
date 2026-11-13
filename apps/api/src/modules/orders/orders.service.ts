@@ -16,7 +16,7 @@ type Ctx = Pick<RequestContext, 'tenantId' | 'userId' | 'ip' | 'permissions'>;
 
 export const CHANNEL_LABELS: Record<OrderChannel, string> = {
   WHATSAPP: 'WhatsApp', PHONE: 'Telefone', COUNTER: 'Balcão', ONLINE_LINK: 'Link de pedidos', IFOOD: 'iFood',
-  ZE_DELIVERY: 'Zé Delivery', RAPPI: 'Rappi', AIQFOME: 'Aiqfome', OTHER: 'Outro',
+  ZE_DELIVERY: 'Zé Delivery', RAPPI: 'Rappi', AIQFOME: 'Aiqfome', FIELD_SALES: 'Vendedor externo', OTHER: 'Outro',
 };
 /** Canais cujo pagamento é feito no próprio app: a venda gera um valor a receber do intermediário. */
 const APP_CHANNELS: OrderChannel[] = ['IFOOD', 'ZE_DELIVERY', 'RAPPI', 'AIQFOME'];
@@ -37,6 +37,8 @@ export interface OrderInput {
   changeFor?: string;
   notes?: string;
   idempotencyKey?: string;
+  /** Vendedor externo que tirou o pedido (definido pelo servidor, nunca pelo cliente). */
+  sellerId?: string;
 }
 
 /** Transições permitidas (a entrega e o cancelamento têm endpoints próprios). */
@@ -134,7 +136,7 @@ export class OrdersService {
           customerName: customer?.name ?? input.customerName, customerPhone: input.customerPhone ? onlyDigits(input.customerPhone) : customer?.whatsapp ? onlyDigits(customer.whatsapp) : customer?.phone ? onlyDigits(customer.phone) : null,
           deliveryType: input.deliveryType, street: a.street, addressNumber: a.addressNumber, complement: a.complement, district: a.district, city: a.city, state: a.state, zipCode: a.zipCode ? onlyDigits(a.zipCode) : null, reference: a.reference,
           itemsTotal, deliveryFee, discount, total, paymentMethod: input.paymentMethod, changeFor: input.changeFor ? money(input.changeFor) : null,
-          notes: input.notes, idempotencyKey: input.idempotencyKey, createdById: ctx.userId ?? null, items: { create: items },
+          notes: input.notes, idempotencyKey: input.idempotencyKey, createdById: ctx.userId ?? null, sellerId: input.sellerId ?? null, items: { create: items },
         },
       });
       await this.event(tx, tenantId, order.id, 'NEW', ctx.userId, `Pedido recebido via ${CHANNEL_LABELS[input.channel]}`);

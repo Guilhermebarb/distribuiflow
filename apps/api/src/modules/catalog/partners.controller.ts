@@ -45,6 +45,8 @@ const customerSchema = z.object({
   priceListId: z.string().nullish(),
   status: z.enum(['ACTIVE', 'BLOCKED', 'INACTIVE']).optional(),
   notes: z.string().max(1000).nullish(),
+  sellerId: z.string().max(64).nullish(),
+  visitWeekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
 });
 const supplierSchema = z.object({
   name: z.string().min(2).max(150),

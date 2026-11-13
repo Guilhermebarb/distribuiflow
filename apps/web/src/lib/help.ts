@@ -133,6 +133,19 @@ export const HELP: HelpArticle[] = [
     link: { href: '/entregas', label: 'Abrir Entregas' },
   },
   {
+    slug: 'vendedor-externo', category: 'Pedidos', title: 'Vendedor externo (pré-venda na rua)',
+    summary: 'O vendedor visita a carteira dele, vê a situação do cliente e tira o pedido no celular; o pedido cai na Central.',
+    steps: [
+      'Cadastre o vendedor em Usuários com o perfil Vendedor externo. Ele entra pelo celular em /vendedor.',
+      'Em Equipe de vendas › Montar carteiras, marque os clientes, escolha o vendedor e os dias de visita.',
+      'Defina a meta do mês de cada vendedor na mesma tela.',
+      'Na visita, o vendedor vê limite livre, contas vencidas e últimos pedidos ("Repetir"), monta o pedido com o preço da tabela do cliente e o estoque livre, e envia. Se não comprar, registra o motivo.',
+      'Sem sinal, o pedido fica guardado no celular e é enviado sozinho quando a conexão voltar.',
+    ],
+    tips: ['Venda a prazo respeita o limite de crédito e o bloqueio por atraso da régua de cobrança: o vendedor não consegue liberar.'],
+    link: { href: '/equipe-vendas', label: 'Abrir Equipe de vendas' },
+  },
+  {
     slug: 'notas', category: 'Notas fiscais', title: 'Emitir NFC-e e NF-e',
     summary: 'Emissão pela Focus NFe, com a tributação definida pelo seu contador.',
     steps: [

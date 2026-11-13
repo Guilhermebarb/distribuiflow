@@ -27,6 +27,7 @@ function useNow() {
 
 /** Atalhos reais conforme as permissões do perfil. */
 const SHORTCUTS: { perm: string; href: string; label: string; hint: string; icon: any; onlyWithout?: string }[] = [
+  { perm: 'field.sell', onlyWithout: 'orders.view', href: '/vendedor', label: 'Minha carteira', hint: 'Visitas e pedidos na rua', icon: ShoppingBag },
   { perm: 'deliveries.driver', onlyWithout: 'orders.view', href: '/entregador', label: 'Minhas entregas', hint: 'Rota do dia no celular', icon: Bike },
   { perm: 'sales.create', href: '/pdv', label: 'Frente de caixa', hint: 'Vender no balcão', icon: ScanBarcode },
   { perm: 'orders.view', href: '/pedidos', label: 'Central de pedidos', hint: 'WhatsApp e link da loja', icon: ShoppingBag },
@@ -48,7 +49,7 @@ export default function WelcomePage() {
   if (isLoading || !me) return <div className="df-showcase flex min-h-screen items-center justify-center"><Spinner /></div>;
   const t = me.activeTenant;
   const perms = new Set(t?.permissions ?? []);
-  const home = perms.has('dashboard.view') ? '/dashboard' : perms.has('sales.create') ? '/pdv' : perms.has('deliveries.driver') ? '/entregador' : '/produtos';
+  const home = perms.has('dashboard.view') ? '/dashboard' : perms.has('sales.create') ? '/pdv' : perms.has('field.sell') && !perms.has('orders.view') ? '/vendedor' : perms.has('deliveries.driver') ? '/entregador' : '/produtos';
   const shortcuts = SHORTCUTS.filter((s) => perms.has(s.perm) && !(s.onlyWithout && perms.has(s.onlyWithout))).slice(0, 3);
   const firstName = me.user.name.split(' ')[0];
   const company = t ? t.company?.tradeName || t.company?.legalName || t.name : null;

@@ -137,3 +137,9 @@ Checkout, recebimento de compra, baixas, ajustes, sangria e pedidos aceitam `ide
 - Fluxo: PLANNED (montando) → IN_PROGRESS (saída: pedidos em OUT_FOR_DELIVERY, iFood/WhatsApp avisados) → RETURNED (todas as paradas registradas pelo entregador) → SETTLED (acerto).
 - O entregador registra só as próprias paradas (`/entregador`, celular): forma de pagamento, valor recebido em dinheiro, quem recebeu e GPS. A venda NÃO nasce na rua: nasce no acerto, no caixa aberto de quem recebe o dinheiro (`orders.deliver`, mesmas regras do PDV), parada a parada (idempotente).
 - Não entregues: voltam para a fila (CONFIRMED, reserva mantida) ou são cancelados. Diferença de dinheiro (esperado x entregue) fica na rota.
+
+## Vendedor externo (pré-venda)
+- Perfil de sistema **Vendedor externo** (`field.sell`): app no celular em `/vendedor`, só com a carteira dele (`customers.sellerId`, dias de visita em `customers.visitWeekdays`). Gestão (`field.manage`: dono, administrador, gerente) em Equipe de vendas.
+- Pedido da visita entra na Central com canal `FIELD_SALES` e `orders.sellerId` (base de metas/comissão); idempotente por `clientRef` gerado no celular (fila local reenviada quando volta o sinal).
+- A prazo: bloqueio por atraso (régua) e limite de crédito conferidos ANTES de lançar; o vendedor não tem permissão de liberar.
+- `field_visits` (com/sem pedido, motivo, GPS) e `seller_goals` (meta mensal), com RLS.

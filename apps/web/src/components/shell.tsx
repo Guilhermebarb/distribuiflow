@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Bell, HelpCircle, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt, Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X, Bike } from 'lucide-react';
+import { BarChart3, Bell, HelpCircle, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt, Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X, Bike, Target } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -21,6 +21,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: '/pedidos', label: 'Central de pedidos', icon: Inbox, perm: 'orders.view' },
       { href: '/entregas', label: 'Entregas e rotas', icon: Bike, perm: 'deliveries.manage' },
+      { href: '/equipe-vendas', label: 'Equipe de vendas', icon: Target, perm: 'field.manage' },
       { href: '/pdv', label: 'PDV — Tela de vendas', icon: ShoppingCart, perm: 'sales.create' },
       { href: '/caixa', label: 'Caixa (abertura/fechamento)', icon: Wallet, perm: 'cash.operate' },
       { href: '/vendas', label: 'Vendas', icon: Receipt, perm: 'sales.view' },

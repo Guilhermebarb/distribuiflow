@@ -5,6 +5,7 @@ export const CHANNELS: { key: string; label: string; color: string }[] = [
   { key: 'PHONE', label: 'Telefone', color: 'bg-slate-600' },
   { key: 'COUNTER', label: 'Balcão', color: 'bg-slate-500' },
   { key: 'ONLINE_LINK', label: 'Link de pedidos', color: 'bg-brand' },
+  { key: 'FIELD_SALES', label: 'Vendedor externo', color: 'bg-indigo-600' },
   { key: 'IFOOD', label: 'iFood', color: 'bg-red-600' },
   { key: 'ZE_DELIVERY', label: 'Zé Delivery', color: 'bg-yellow-500' },
   { key: 'RAPPI', label: 'Rappi', color: 'bg-orange-500' },

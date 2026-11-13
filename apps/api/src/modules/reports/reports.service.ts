@@ -282,7 +282,7 @@ export class ReportsService {
 
   /** Pedidos por canal (entregues e cancelados) — mostra de onde vêm as vendas. */
   async ordersByChannel(tenantId: string, from?: Date, to?: Date): Promise<ReportResult> {
-    const labels: Record<string, string> = { WHATSAPP: 'WhatsApp', PHONE: 'Telefone', COUNTER: 'Balcão', ONLINE_LINK: 'Link de pedidos', IFOOD: 'iFood', ZE_DELIVERY: 'Zé Delivery', RAPPI: 'Rappi', AIQFOME: 'Aiqfome', OTHER: 'Outro' };
+    const labels: Record<string, string> = { WHATSAPP: 'WhatsApp', PHONE: 'Telefone', COUNTER: 'Balcão', ONLINE_LINK: 'Link de pedidos', IFOOD: 'iFood', ZE_DELIVERY: 'Zé Delivery', RAPPI: 'Rappi', AIQFOME: 'Aiqfome', FIELD_SALES: 'Vendedor externo', OTHER: 'Outro' };
     const orders = await this.prisma.order.findMany({ where: { tenantId, createdAt: period(from, to) }, select: { channel: true, status: true, total: true, deliveryFee: true } });
     const map = this.group(orders, (o) => o.channel, () => ({ orders: 0, delivered: 0, cancelled: 0, revenue: D(0), fees: D(0) }), (a, o) => {
       a.orders = (a.orders as number) + 1;

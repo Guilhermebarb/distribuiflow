@@ -344,6 +344,10 @@ model Customer {
   paymentTermsDays  Int?
   priceListId       String?
   status            CustomerStatus      @default(ACTIVE)
+  /// Vendedor externo responsável (carteira)
+  sellerId          String?
+  /// Dias da semana de visita (0 = domingo … 6 = sábado)
+  visitWeekdays     Int[]               @default([])
   notes             String?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
@@ -1500,6 +1504,7 @@ enum OrderChannel {
   ZE_DELIVERY
   RAPPI
   AIQFOME
+  FIELD_SALES
   OTHER
 }
 
@@ -1535,6 +1540,8 @@ model Order {
   cancelReason   String?
   idempotencyKey String?
   createdById    String?
+  /// Vendedor externo que tirou o pedido (comissão e metas)
+  sellerId       String?
   confirmedAt    DateTime?
   deliveredAt    DateTime?
   cancelledAt    DateTime?
@@ -1779,4 +1786,41 @@ model DeliveryStop {
   @@unique([routeId, orderId])
   @@index([tenantId, orderId])
   @@map("delivery_stops")
+}
+
+/// Visita do vendedor externo ao cliente (com ou sem pedido).
+model FieldVisit {
+  id         String   @id @default(cuid())
+  tenantId   String
+  sellerId   String
+  customerId String
+  /// ORDER (gerou pedido) | NO_ORDER (não comprou)
+  outcome    String
+  reason     String?
+  orderId    String?
+  latitude   Float?
+  longitude  Float?
+  notes      String?
+  /// Identificador gerado no celular (envio sem sinal não duplica)
+  clientRef  String?
+  createdAt  DateTime @default(now())
+
+  @@unique([tenantId, clientRef])
+  @@index([tenantId, sellerId, createdAt])
+  @@index([tenantId, customerId])
+  @@map("field_visits")
+}
+
+/// Meta mensal de vendas do vendedor.
+model SellerGoal {
+  id        String   @id @default(cuid())
+  tenantId  String
+  sellerId  String
+  /// AAAA-MM
+  month     String
+  amount    Decimal  @db.Decimal(14, 2)
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, sellerId, month])
+  @@map("seller_goals")
 }
