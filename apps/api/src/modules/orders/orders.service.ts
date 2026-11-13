@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { OrderChannel, OrderStatus, Prisma } from '@prisma/client';
 import { toBaseQuantity } from '@distribuiflow/shared';
 import { AuditService, SequenceService } from '../../common/audit.service';
@@ -136,7 +137,7 @@ export class OrdersService {
           customerName: customer?.name ?? input.customerName, customerPhone: input.customerPhone ? onlyDigits(input.customerPhone) : customer?.whatsapp ? onlyDigits(customer.whatsapp) : customer?.phone ? onlyDigits(customer.phone) : null,
           deliveryType: input.deliveryType, street: a.street, addressNumber: a.addressNumber, complement: a.complement, district: a.district, city: a.city, state: a.state, zipCode: a.zipCode ? onlyDigits(a.zipCode) : null, reference: a.reference,
           itemsTotal, deliveryFee, discount, total, paymentMethod: input.paymentMethod, changeFor: input.changeFor ? money(input.changeFor) : null,
-          notes: input.notes, idempotencyKey: input.idempotencyKey, createdById: ctx.userId ?? null, sellerId: input.sellerId ?? null, items: { create: items },
+          notes: input.notes, idempotencyKey: input.idempotencyKey, createdById: ctx.userId ?? null, sellerId: input.sellerId ?? null, trackingToken: randomBytes(12).toString('base64url'), items: { create: items },
         },
       });
       await this.event(tx, tenantId, order.id, 'NEW', ctx.userId, `Pedido recebido via ${CHANNEL_LABELS[input.channel]}`);

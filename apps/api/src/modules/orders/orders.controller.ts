@@ -9,6 +9,7 @@ import { ZBody, zNonNegDecimal, zPositiveDecimal } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CHANNEL_LABELS, OrdersService } from './orders.service';
 import { WhatsappService } from '../integrations/whatsapp';
+import { DeliveryZonesService, trackingUrl } from './delivery-zones';
 import { IfoodService } from '../integrations/ifood';
 
 const CHANNELS = ['WHATSAPP', 'PHONE', 'COUNTER', 'ONLINE_LINK', 'IFOOD', 'ZE_DELIVERY', 'RAPPI', 'AIQFOME', 'OTHER'] as const;
@@ -167,7 +168,7 @@ export class OrdersController {
 @ApiTags('Link público de pedidos')
 @Controller('public/store')
 export class PublicStoreController {
-  constructor(private readonly prisma: PrismaService, private readonly orders: OrdersService) {}
+  constructor(private readonly prisma: PrismaService, private readonly orders: OrdersService, private readonly zones: DeliveryZonesService) {}
 
   private async store(slug: string) {
     const tenant = await this.prisma.tenant.findUnique({ where: { slug }, include: { company: true, settings: true } });
@@ -196,7 +197,10 @@ export class PublicStoreController {
       })
       .filter((p) => p.maxBaseQuantity > 0 && p.units.length);
     const s = t.settings!;
+    const zcfg = await this.zones.config(t.id);
     return {
+      zones: zcfg.zones.map((z) => ({ district: z.district, fee: z.fee, minOrder: z.minOrder ?? null, etaMinutes: z.etaMinutes ?? null })),
+      outsideZones: zcfg.zones.length ? zcfg.outside : null,
       name: t.company?.tradeName || t.company?.legalName || t.name,
       whatsapp: s.orderLinkWhatsapp,
       message: s.orderLinkMessage,
@@ -217,6 +221,9 @@ export class PublicStoreController {
     const t = await this.store(slug);
     const s = t.settings!;
     if (body.deliveryType === 'DELIVERY' && !body.address?.street) throw new BusinessError('ADDRESS_REQUIRED', 'Informe o endereço de entrega');
+    // Taxa e pedido mínimo calculados aqui, pelo bairro (nunca confiar no valor vindo do celular).
+    const quote = body.deliveryType === 'DELIVERY' ? await this.zones.quote(t.id, body.address?.district) : null;
+    if (quote && !quote.allowed) throw new BusinessError('DISTRICT_NOT_SERVED', `Ainda não entregamos no bairro ${body.address?.district || 'informado'}. Escolha retirar na loja ou fale com a gente pelo WhatsApp.`);
     const phone = body.customerPhone.replace(/\D/g, '');
     // Vincula a um cliente já cadastrado com o mesmo telefone (sem expor dados dele).
     const tail = phone.slice(-8);
@@ -226,15 +233,16 @@ export class PublicStoreController {
       { tenantId: t.id, userId: null, permissions: new Set() },
       {
         channel: 'ONLINE_LINK', customerId: match?.id, customerName: body.customerName, customerPhone: phone, deliveryType: body.deliveryType,
-        address: body.address, items: body.items, deliveryFee: body.deliveryType === 'DELIVERY' ? s.orderLinkDeliveryFee.toString() : '0',
+        address: body.address, items: body.items, deliveryFee: quote?.fee ?? '0',
         paymentMethod: body.paymentMethod, changeFor: body.changeFor, notes: body.notes, idempotencyKey: `pub:${body.idempotencyKey}`,
       },
-      { minItemsTotal: s.orderLinkMinValue.toString() },
+      { minItemsTotal: quote?.minOrder ?? s.orderLinkMinValue.toString() },
     );
     return {
       number: created.number, total: created.total.toString(), itemsTotal: created.itemsTotal.toString(), deliveryFee: created.deliveryFee.toString(),
       items: created.items.map((i) => ({ description: i.description, quantity: i.quantity.toString(), unitCode: i.unitCode, total: i.total.toString() })),
       whatsapp: s.orderLinkWhatsapp, storeName: t.company?.tradeName || t.company?.legalName || t.name,
+      trackingUrl: created.trackingToken ? trackingUrl(created.trackingToken) : null, etaMinutes: quote?.etaMinutes ?? null,
     };
   }
 }

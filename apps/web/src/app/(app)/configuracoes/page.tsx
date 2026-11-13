@@ -10,6 +10,7 @@ import { AsaasCard } from '@/components/integrations';
 import { IfoodCard, MercadoPagoCard, WhatsappCard } from '@/components/channels';
 import { CollectionCard } from '@/components/collection';
 import { ModulesCard } from '@/components/modules';
+import { DeliveryZonesCard } from '@/components/delivery-zones';
 import { MfaManager } from '@/components/mfa';
 import { useModules, usePerm } from '@/components/providers';
 import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Pagination, Select, Spinner, Textarea, PageHeader } from '@/components/ui';
@@ -95,7 +96,7 @@ function Operation({ data }: { data: any }) {
       <Card title="Link de pedidos (catálogo para clientes)" className="lg:col-span-2">
         <div className="grid gap-3 md:grid-cols-4">
           <label className="flex items-center gap-2 text-sm md:col-span-4"><input type="checkbox" disabled={ro} checked={link.enabled} onChange={(e) => setLink({ ...link, enabled: e.target.checked })} /> Ativar link público de pedidos</label>
-          <Field label="Taxa de entrega (R$)"><Input disabled={ro} inputMode="decimal" value={link.fee} onChange={(e) => setLink({ ...link, fee: e.target.value })} /></Field>
+          <Field label="Taxa de entrega padrão (R$)"><Input disabled={ro} inputMode="decimal" value={link.fee} onChange={(e) => setLink({ ...link, fee: e.target.value })} /></Field>
           <Field label="Pedido mínimo (R$)"><Input disabled={ro} inputMode="decimal" value={link.min} onChange={(e) => setLink({ ...link, min: e.target.value })} /></Field>
           <Field label="WhatsApp da loja" hint="Cliente pode avisar a loja após pedir"><Input disabled={ro} inputMode="tel" value={maskPhone(link.whatsapp)} onChange={(e) => setLink({ ...link, whatsapp: e.target.value })} /></Field>
           <Field label="Mensagem no topo"><Input disabled={ro} value={link.message} placeholder="Ex.: Entregamos das 9h às 22h" onChange={(e) => setLink({ ...link, message: e.target.value })} /></Field>
@@ -109,6 +110,7 @@ function Operation({ data }: { data: any }) {
         )}
         <p className="mt-2 text-xs text-muted">Compartilhe o link no WhatsApp, Instagram ou Google. O cliente vê apenas produtos com estoque disponível e preços de venda; os pedidos caem na Central de pedidos como “Link de pedidos”.</p>
       </Card>
+      <DeliveryZonesCard />
       {!ro && <div><Button disabled={dup} loading={save.isPending} onClick={() => save.mutate(undefined)}>Salvar configurações</Button></div>}
     </div>
   );

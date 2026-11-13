@@ -1,6 +1,6 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Bike, CheckCircle2, MessageCircle, Minus, Plus, Search, ShoppingBag, Store, X } from 'lucide-react';
+import { Bike, CheckCircle2, MapPin, MessageCircle, Minus, Plus, Search, ShoppingBag, Store, X } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { CepInput } from '@/components/lookup-fields';
@@ -8,6 +8,8 @@ import { Button, ErrorBox, Field, Input, Select, Spinner, Textarea } from '@/com
 import { api, newKey } from '@/lib/api';
 import { brl, cn, maskPhone, num, parseDecimal } from '@/lib/format';
 import { waLink } from '@/lib/orders';
+
+const norm = (s?: string | null) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 type CartItem = { productId: string; description: string; unitCode: string; unitName: string; factor: number; price: number; quantity: number; max: number };
 
@@ -28,8 +30,12 @@ export default function StorePage() {
   const categories = useMemo(() => [...new Set((store?.products ?? []).map((p: any) => p.category))] as string[], [store]);
   const products = (store?.products ?? []).filter((p: any) => (!cat || p.category === cat) && (!q || p.description.toLowerCase().includes(q.toLowerCase())));
   const itemsTotal = cart.reduce((a, i) => a + i.price * i.quantity, 0);
-  const fee = form.deliveryType === 'DELIVERY' ? Number(store?.deliveryFee ?? 0) : 0;
-  const minValue = Number(store?.minValue ?? 0);
+  // Taxa por bairro (a loja confirma o valor no servidor ao receber o pedido)
+  const zones: any[] = store?.zones ?? [];
+  const zone = zones.find((z) => norm(z.district) === norm(form.district));
+  const refused = form.deliveryType === 'DELIVERY' && zones.length > 0 && !zone && store?.outsideZones === 'REFUSE' && !!form.district;
+  const fee = form.deliveryType === 'DELIVERY' ? Number(zone ? zone.fee : store?.deliveryFee ?? 0) : 0;
+  const minValue = Number(form.deliveryType === 'DELIVERY' && zone?.minOrder ? zone.minOrder : store?.minValue ?? 0);
   const count = cart.reduce((a, i) => a + i.quantity, 0);
 
   function add(p: any, delta: number) {
@@ -74,7 +80,7 @@ export default function StorePage() {
   if (error || !store) return <div className="flex min-h-screen items-center justify-center p-6 text-center"><div><Store className="mx-auto h-10 w-10 text-muted" /><p className="mt-2 font-medium">Loja indisponível</p><p className="text-sm text-muted">Este link de pedidos não está ativo.</p></div></div>;
 
   if (done) {
-    const waText = `Olá! Acabei de fazer o pedido *#${done.number}* pelo link.\n\n${done.items.map((i: any) => `• ${num(i.quantity)} ${i.unitCode} ${i.description}`).join('\n')}\n\n*Total: ${brl(done.total)}*\nNome: ${form.name}`;
+    const waText = `Olá! Acabei de fazer o pedido *#${done.number}* pelo link.\n\n${done.items.map((i: any) => `• ${num(i.quantity)} ${i.unitCode} ${i.description}`).join('\n')}\n\n*Total: ${brl(done.total)}*\nNome: ${form.name}${done.trackingUrl ? `\nAcompanhar: ${done.trackingUrl}` : ''}`;
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center p-6 text-center">
         <CheckCircle2 className="h-14 w-14 text-success" />
@@ -85,7 +91,9 @@ export default function StorePage() {
           {Number(done.deliveryFee) > 0 && <div className="flex justify-between text-muted"><span>Entrega</span><span>{brl(done.deliveryFee)}</span></div>}
           <div className="mt-2 flex justify-between border-t border-base pt-2 font-semibold"><span>Total</span><span>{brl(done.total)}</span></div>
         </div>
-        {done.whatsapp && <a className="mt-4 w-full" href={waLink(done.whatsapp, waText)} target="_blank" rel="noreferrer"><Button size="lg" className="w-full bg-green-600 hover:bg-green-700"><MessageCircle className="h-5 w-5" /> Avisar a loja pelo WhatsApp</Button></a>}
+        {done.trackingUrl && <a className="mt-4 w-full" href={done.trackingUrl}><Button size="lg" className="w-full"><MapPin className="h-5 w-5" /> Acompanhar pedido</Button></a>}
+        {done.etaMinutes && <p className="mt-2 text-xs text-muted">Previsão de entrega: cerca de {done.etaMinutes} minutos após a confirmação.</p>}
+        {done.whatsapp && <a className="mt-2 w-full" href={waLink(done.whatsapp, waText)} target="_blank" rel="noreferrer"><Button size="lg" className="w-full bg-green-600 hover:bg-green-700"><MessageCircle className="h-5 w-5" /> Avisar a loja pelo WhatsApp</Button></a>}
         <Button variant="ghost" className="mt-2" onClick={() => setDone(null)}>Fazer outro pedido</Button>
       </main>
     );
@@ -96,7 +104,7 @@ export default function StorePage() {
       <header className="sticky top-0 z-10 border-b border-base bg-surface px-4 py-3">
         <h1 className="text-lg font-semibold">{store.name}</h1>
         {store.message && <p className="text-sm text-muted">{store.message}</p>}
-        <p className="text-xs text-muted">{Number(store.deliveryFee) > 0 ? `Entrega ${brl(store.deliveryFee)}` : 'Entrega grátis'}{minValue > 0 ? ` · pedido mínimo ${brl(minValue)}` : ''}</p>
+        <p className="text-xs text-muted">{zones.length ? `Entrega a partir de ${brl(Math.min(...zones.map((z) => Number(z.fee))))} (conforme o bairro)` : Number(store.deliveryFee) > 0 ? `Entrega ${brl(store.deliveryFee)}` : 'Entrega grátis'}{minValue > 0 ? ` · pedido mínimo ${brl(minValue)}` : ''}</p>
         <div className="relative mt-2"><Search className="absolute left-3 top-3 h-4 w-4 text-muted" /><Input className="pl-9" placeholder="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
           {['', ...categories].map((c) => <button key={c || 'all'} onClick={() => setCat(c)} className={cn('whitespace-nowrap rounded-full border border-base px-3 py-1 text-xs', cat === c ? 'bg-brand text-white' : 'bg-surface')}>{c || 'Todos'}</button>)}
@@ -162,7 +170,13 @@ export default function StorePage() {
                   <Field label="CEP"><CepInput value={form.zipCode} onChange={(v) => setForm({ ...form, zipCode: v })} onData={(c) => setForm((f) => ({ ...f, zipCode: c.zipCode, street: c.street ?? f.street, district: c.district ?? f.district, city: c.city ?? f.city, state: c.state ?? f.state }))} /></Field>
                   <Field label="Rua *" className="col-span-2"><Input value={form.street} onChange={(e) => setForm({ ...form, street: e.target.value })} /></Field>
                   <Field label="Número"><Input value={form.addressNumber} onChange={(e) => setForm({ ...form, addressNumber: e.target.value })} /></Field>
-                  <Field label="Bairro" className="col-span-2"><Input value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })} /></Field>
+                  <Field label={zones.length ? 'Bairro *' : 'Bairro'} className="col-span-2"><Input list="bairros-atendidos" value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })} /></Field>
+                  {zones.length > 0 && <datalist id="bairros-atendidos">{zones.map((z) => <option key={z.district} value={z.district} />)}</datalist>}
+                  {zones.length > 0 && form.district && (
+                    <p className={cn('col-span-3 text-xs', refused ? 'text-danger' : 'text-muted')}><MapPin className="mr-1 inline h-3.5 w-3.5" />
+                      {refused ? `Ainda não entregamos em ${form.district}. Escolha um bairro da lista ou retire na loja.` : zone ? `Entrega em ${zone.district}: ${Number(zone.fee) > 0 ? brl(zone.fee) : 'grátis'}${zone.etaMinutes ? ` · cerca de ${zone.etaMinutes} min` : ''}` : `Taxa de entrega: ${brl(store.deliveryFee)}`}
+                    </p>
+                  )}
                   <Field label="Complemento / referência" className="col-span-3"><Input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} /></Field>
                 </div>
               )}
@@ -174,7 +188,7 @@ export default function StorePage() {
               {/* Campo invisível anti-robô: pessoas não preenchem */}
               <input tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} name="website" />
               <ErrorBox error={sendError} />
-              <Button size="lg" className="w-full" loading={sending} disabled={!form.name || form.phone.replace(/\D/g, '').length < 10 || (form.deliveryType === 'DELIVERY' && !form.street) || itemsTotal < minValue} onClick={send}>Enviar pedido · {brl(itemsTotal + fee)}</Button>
+              <Button size="lg" className="w-full" loading={sending} disabled={!form.name || form.phone.replace(/\D/g, '').length < 10 || (form.deliveryType === 'DELIVERY' && (!form.street || (zones.length > 0 && !form.district))) || refused || itemsTotal < minValue} onClick={send}>Enviar pedido · {brl(itemsTotal + fee)}</Button>
               <p className="text-center text-xs text-muted">{store.notice} Seus dados são usados apenas para entregar este pedido.</p>
             </div>
           </div>

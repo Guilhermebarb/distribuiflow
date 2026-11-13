@@ -109,7 +109,10 @@ describe('Canais e maquininha (Etapa F)', () => {
       const inWindow = await order('31988887777');
       const n1 = await api.post(`/whatsapp/orders/${inWindow.id}/notify`);
       expect(n1.status).toBe(200);
-      expect(n1.body).toMatchObject({ type: 'text', body: `Olá, Maria! Seu pedido #${inWindow.number} está recebido.` });
+      expect(n1.body).toMatchObject({ type: 'text' });
+      expect(n1.body.body.startsWith(`Olá, Maria! Seu pedido #${inWindow.number} está recebido.
+Acompanhe: `)).toBe(true);
+      expect(n1.body.body).toMatch(/\/acompanhar\/[\w-]+$/);
 
       const cold = await order('31966665555');
       expect((await api.post(`/whatsapp/orders/${cold.id}/notify`)).body.code).toBe('WHATSAPP_TEMPLATE_REQUIRED');

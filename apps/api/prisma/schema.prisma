@@ -296,6 +296,8 @@ model CompanySettings {
   orderLinkMinValue     Decimal   @default(0) @db.Decimal(14, 2)
   orderLinkWhatsapp     String?
   orderLinkMessage      String?
+  /// Taxa de entrega por bairro: { zones: [{ district, fee, minOrder, etaMinutes }], outside: 'DEFAULT' | 'REFUSE' }
+  deliveryZones         Json?
   /// Cartão "Primeiros passos" escondido pela empresa
   onboardingDismissedAt DateTime?
   /// Automações: { dailySummary: { enabled, hour }, lowStock: { enabled }, extraEmails: [] }
@@ -1550,6 +1552,8 @@ model Order {
   createdById    String?
   /// Vendedor externo que tirou o pedido (comissão e metas)
   sellerId       String?
+  /// Link público de acompanhamento (/acompanhar/<token>)
+  trackingToken  String?      @unique
   confirmedAt    DateTime?
   deliveredAt    DateTime?
   cancelledAt    DateTime?

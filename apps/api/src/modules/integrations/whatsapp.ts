@@ -365,7 +365,13 @@ export class WhatsappService {
     const last = await this.lastInbound(ctx.tenantId, waId);
     const inWindow = !!last && Date.now() - last.createdAt.getTime() < WINDOW_MS;
     if (inWindow) {
-      const text = `Olá, ${firstName}! Seu pedido #${order.number} está ${situation}.`;
+      let token = order.trackingToken;
+      if (!token) {
+        token = randomBytes(12).toString('base64url');
+        await this.prisma.order.update({ where: { id: order.id }, data: { trackingToken: token } });
+      }
+      const link = `${(process.env.APP_PUBLIC_URL ?? 'http://localhost:3000').replace(/\/$/, '')}/acompanhar/${token}`;
+      const text = `Olá, ${firstName}! Seu pedido #${order.number} está ${situation}.\nAcompanhe: ${link}`;
       return this.deliver(ctx, waId, 'text', text, () => client.sendText(waId, text), order.id, order.customerId);
     }
     if (!config.templateName) throw new BusinessError('WHATSAPP_TEMPLATE_REQUIRED', 'O cliente não conversou nas últimas 24 h. Cadastre um modelo aprovado em Configurações › Integrações › WhatsApp.');

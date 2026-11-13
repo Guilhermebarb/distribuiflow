@@ -9,7 +9,7 @@ import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, ConfirmDialog, DataTable, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, useToast } from '@/components/ui';
 import { api, ApiError, newKey } from '@/lib/api';
 import { brl, cn, date, maskPhone, num, parseDecimal } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { useAction, useDebounced } from '@/lib/hooks';
 import { WhatsappInbox } from '@/components/channels';
 import { addressText, APP_CHANNELS, beep, CHANNELS, channelOf, minutesAgo, ORDER_PAYMENT_LABELS, ORDER_STATUS, orderSummaryText, waLink } from '@/lib/orders';
 
@@ -46,6 +46,7 @@ function NewOrder({ onClose, onCreated, initial }: { onClose: () => void; onCrea
   const [addr, setAddr] = useState(blankAddr);
   const [lines, setLines] = useState<Line[]>([]);
   const [fee, setFee] = useState('');
+  const [feeTouched, setFeeTouched] = useState(false);
   const [discount, setDiscount] = useState('');
   const [payment, setPayment] = useState('CASH');
   const [changeFor, setChangeFor] = useState('');
@@ -53,6 +54,10 @@ function NewOrder({ onClose, onCreated, initial }: { onClose: () => void; onCrea
   const [confirm, setConfirm] = useState(true);
   const [k] = useState(newKey);
   const isApp = APP_CHANNELS.includes(channel);
+  // Taxa sugerida pelo bairro (tabela em Configurações › Operação); o operador pode mudar.
+  const dDistrict = useDebounced(addr.district, 500);
+  const feeQuote = useQuery({ queryKey: ['fee-quote', dDistrict], queryFn: () => api('/orders-delivery-fee', { query: { district: dDistrict } }), enabled: deliveryType === 'DELIVERY' && dDistrict.trim().length >= 2 });
+  useEffect(() => { if (feeQuote.data?.allowed && !feeTouched) setFee(String(feeQuote.data.fee).replace('.', ',')); }, [feeQuote.data]); // eslint-disable-line
   useEffect(() => { if (isApp) setPayment('PAID_IN_APP'); else if (payment === 'PAID_IN_APP') setPayment('CASH'); }, [channel]); // eslint-disable-line
 
   async function lookupPhone() {
@@ -155,7 +160,7 @@ function NewOrder({ onClose, onCreated, initial }: { onClose: () => void; onCrea
           {Object.entries(ORDER_PAYMENT_LABELS).filter(([k2]) => (k2 === 'PAID_IN_APP' ? isApp : true)).map(([k2, v]) => <option key={k2} value={k2}>{v}</option>)}
         </Select></Field>
         {payment === 'CASH' && <Field label="Troco para (R$)"><Input inputMode="decimal" value={changeFor} onChange={(e) => setChangeFor(e.target.value)} /></Field>}
-        {deliveryType === 'DELIVERY' && <Field label="Taxa de entrega (R$)"><Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></Field>}
+        {deliveryType === 'DELIVERY' && <Field label="Taxa de entrega (R$)" hint={feeQuote.data ? (feeQuote.data.allowed ? (feeQuote.data.zone ? `Tabela: ${feeQuote.data.zone}${feeQuote.data.etaMinutes ? ` · ~${feeQuote.data.etaMinutes} min` : ''}` : 'Taxa padrão (bairro fora da tabela)') : 'Bairro fora da área de entrega') : undefined}><Input inputMode="decimal" value={fee} onChange={(e) => { setFee(e.target.value); setFeeTouched(true); }} /></Field>}
         <Field label="Desconto (R$)"><Input inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
         <Field label="Observações" className="md:col-span-4"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ex.: entregar após 18h, cerveja gelada…" /></Field>
       </div>
@@ -258,6 +263,14 @@ function OrderDetail({ id, onClose, waConnected }: { id: string; onClose: () => 
   const advance = useAction((status: string) => api(`/orders/${id}/status`, { body: { status } }), { success: 'Pedido atualizado', invalidate: inv, onSuccess: () => refetch() });
   const cancel = useAction((v: string | { reason: string; ifoodReasonCode?: string }) => api(`/orders/${id}/cancel`, { body: typeof v === 'string' ? { reason: v } : v }), { success: 'Pedido cancelado e reserva liberada', invalidate: inv, onSuccess: () => { setCancelOpen(false); refetch(); } });
   const notify = useAction(() => api(`/whatsapp/orders/${id}/notify`, { body: {} }), { success: 'Aviso enviado pelo WhatsApp' });
+  const toast = useToast();
+  async function copyTracking() {
+    try {
+      const r = o.trackingToken ? { url: `${window.location.origin}/acompanhar/${o.trackingToken}` } : await api(`/orders/${id}/tracking`, { body: {} });
+      await navigator.clipboard?.writeText(r.url);
+      toast.success('Link de acompanhamento copiado');
+    } catch (e) { toast.error(e); }
+  }
   const deliver = useAction(() => {
     const m = payMethod || o.paymentMethod;
     const payments = m === 'PAID_IN_APP' || m === 'ON_ACCOUNT' ? [] : [{ method: m, amount: Number(o.total).toFixed(2), ...(m === 'CASH' && cashReceived ? { cashReceived: parseDecimal(cashReceived) } : {}) }];
@@ -270,12 +283,14 @@ function OrderDetail({ id, onClose, waConnected }: { id: string; onClose: () => 
   const active = !['DELIVERED', 'CANCELLED'].includes(o.status);
   const next = NEXT_ACTION[o.status];
   const canRoute = ['CONFIRMED', 'PREPARING'].includes(o.status) && o.deliveryType === 'DELIVERY';
-  const msgConfirm = `Olá, ${o.customerName.split(' ')[0]}! Seu pedido #${o.number} na ${store} foi confirmado ✅\n\n${orderSummaryText(o)}\n\n${o.deliveryType === 'DELIVERY' ? `Entrega em: ${addressText(o)}` : 'Retirada no local.'}`;
-  const msgRoute = `Olá, ${o.customerName.split(' ')[0]}! Seu pedido #${o.number} saiu para entrega 🛵\nTotal: ${brl(o.total)} · ${ORDER_PAYMENT_LABELS[o.paymentMethod]}${o.changeFor ? ` (troco para ${brl(o.changeFor)})` : ''}`;
+  const trackLink = o.trackingToken && typeof window !== 'undefined' ? `\n\nAcompanhe: ${window.location.origin}/acompanhar/${o.trackingToken}` : '';
+  const msgConfirm = `Olá, ${o.customerName.split(' ')[0]}! Seu pedido #${o.number} na ${store} foi confirmado ✅\n\n${orderSummaryText(o)}\n\n${o.deliveryType === 'DELIVERY' ? `Entrega em: ${addressText(o)}` : 'Retirada no local.'}${trackLink}`;
+  const msgRoute = `Olá, ${o.customerName.split(' ')[0]}! Seu pedido #${o.number} saiu para entrega 🛵\nTotal: ${brl(o.total)} · ${ORDER_PAYMENT_LABELS[o.paymentMethod]}${o.changeFor ? ` (troco para ${brl(o.changeFor)})` : ''}${trackLink}`;
   const deliverError = deliver.error instanceof ApiError && deliver.error.code === 'CASH_NOT_OPEN';
   return (
     <Modal open onClose={onClose} title={`Pedido #${o.number}`} size="xl" footer={<>
       <Button variant="secondary" onClick={() => printOrder(o, store)}><Printer className="h-4 w-4" /> Imprimir</Button>
+      <Button variant="secondary" onClick={copyTracking}><MapPin className="h-4 w-4" /> Link de acompanhamento</Button>
       {active && can('orders.manage') && <Button variant="ghost" onClick={() => setCancelOpen(true)}>Cancelar</Button>}
       {['NEW', 'CONFIRMED', 'PREPARING'].includes(o.status) && can('orders.manage') && <Button variant="secondary" onClick={() => setEditOpen(true)}><Pencil className="h-4 w-4" /> Editar</Button>}
       {next && can('orders.manage') && <Button loading={advance.isPending} onClick={() => advance.mutate(next.status)}>{next.label}</Button>}
