@@ -72,8 +72,9 @@ export class StockService {
     if (qty.isZero()) throw new BusinessError('ZERO_QUANTITY', 'Quantidade não pode ser zero');
     if (qty.decimalPlaces() > 3) throw new BusinessError('QTY_PRECISION', 'Quantidade com mais de 3 casas decimais');
 
-    const product = await tx.product.findFirst({ where: { id: input.productId, tenantId }, select: { id: true, description: true, tracksLots: true } });
+    const product = await tx.product.findFirst({ where: { id: input.productId, tenantId }, select: { id: true, description: true, tracksLots: true, isKit: true } });
     if (!product) throw new NotFound('Produto');
+    if (product.isKit) throw new BusinessError('KIT_NO_STOCK', `"${product.description}" é um combo: ele não tem estoque próprio (o estoque é dos componentes).`);
     const warehouse = await this.defaultWarehouse(tx, tenantId, input.warehouseId);
     await this.lockBalances(tx, tenantId, warehouse.id, [product.id]);
 

@@ -7,6 +7,7 @@ import { BusinessError, Forbidden, NotFound } from '../../common/errors';
 import { D, Dec, money, sum, unitCost as roundCost, ZERO } from '../../common/money';
 import { PrismaService, Tx } from '../../prisma/prisma.service';
 import { assertNotOverdue } from '../finance/collection';
+import { KitsService } from '../catalog/promotions';
 import { PricingService } from '../catalog/pricing.service';
 import { CashService } from '../cash/cash.service';
 import { FinanceService } from '../finance/finance.service';
@@ -70,6 +71,7 @@ export class SalesService {
     private readonly pricing: PricingService,
     private readonly audit: AuditService,
     private readonly seq: SequenceService,
+    private readonly kits: KitsService,
   ) {}
 
   private paymentStatus(total: Dec, paid: Dec) {
@@ -242,7 +244,9 @@ export class SalesService {
     }
 
     // 5. Estoque: bloqueio ordenado e baixa por item.
-    await this.stock.lockBalances(tx, tenantId, warehouse.id, lines.map((l) => l.product.id));
+    // Combos: o estoque é dos componentes.
+    const expanded = await this.kits.expand(tx, tenantId, lines.map((l) => ({ productId: l.product.id, baseQuantity: l.base, description: l.product.description })));
+    await this.stock.lockBalances(tx, tenantId, warehouse.id, [...new Set(expanded.map((e) => e.productId))]);
     const number = await this.seq.next(tx, tenantId, 'sale');
     const sale = await tx.sale.create({
       data: {
@@ -253,9 +257,29 @@ export class SalesService {
     });
     let costTotal = ZERO;
     for (const [idx, l] of lines.entries()) {
-      const bal = await tx.stockBalance.findUniqueOrThrow({ where: { warehouseId_productId: { warehouseId: warehouse.id, productId: l.product.id } } });
-      const cost = bal.avgCost.gt(0) ? bal.avgCost : roundCost(l.product.costPrice);
-      const lineCost = money(cost.times(l.base));
+      // Combo: custo = soma dos componentes; a baixa é feita em cada componente.
+      const parts = l.product.isKit ? await tx.productKitItem.findMany({ where: { tenantId, kitId: l.product.id } }) : [];
+      let cost: Dec;
+      let lineCost: Dec;
+      if (l.product.isKit) {
+        lineCost = ZERO;
+        for (const [pi, p] of parts.entries()) {
+          const comp = await tx.product.findUniqueOrThrow({ where: { id: p.componentId } });
+          const cb = await tx.stockBalance.findUniqueOrThrow({ where: { warehouseId_productId: { warehouseId: warehouse.id, productId: p.componentId } } });
+          const cc = cb.avgCost.gt(0) ? cb.avgCost : roundCost(comp.costPrice);
+          const share = l.base.times(p.quantity); // quantidade do componente nesta linha
+          lineCost = lineCost.plus(money(cc.times(share)));
+          await this.stock.move(tx, ctx, {
+            productId: p.componentId, warehouseId: warehouse.id, type: 'SALE_OUT', quantity: share.negated(), unitCost: cc,
+            originType: 'SALE', originId: sale.id, reference: `Venda #${number} (combo ${l.product.description})`, idempotencyKey: `sale:${sale.id}:${idx}:${pi}`,
+          });
+        }
+        cost = l.base.gt(0) ? roundCost(lineCost.dividedBy(l.base)) : ZERO;
+      } else {
+        const bal = await tx.stockBalance.findUniqueOrThrow({ where: { warehouseId_productId: { warehouseId: warehouse.id, productId: l.product.id } } });
+        cost = bal.avgCost.gt(0) ? bal.avgCost : roundCost(l.product.costPrice);
+        lineCost = money(cost.times(l.base));
+      }
       costTotal = costTotal.plus(lineCost);
       const item = await tx.saleItem.create({
         data: {
@@ -266,10 +290,12 @@ export class SalesService {
       if (D(input.items[idx].discount ?? 0).gt(0)) {
         await tx.saleDiscount.create({ data: { tenantId, saleId: sale.id, saleItemId: item.id, scope: 'ITEM', amount: money(input.items[idx].discount!), reason: input.discountReason, authorizedById: ctx.userId } });
       }
-      await this.stock.move(tx, ctx, {
-        productId: l.product.id, warehouseId: warehouse.id, type: 'SALE_OUT', quantity: l.base.negated(), unitCost: cost,
-        originType: 'SALE', originId: sale.id, reference: `Venda #${number}`, idempotencyKey: `sale:${sale.id}:${idx}`,
-      });
+      if (!l.product.isKit) {
+        await this.stock.move(tx, ctx, {
+          productId: l.product.id, warehouseId: warehouse.id, type: 'SALE_OUT', quantity: l.base.negated(), unitCost: cost,
+          originType: 'SALE', originId: sale.id, reference: `Venda #${number}`, idempotencyKey: `sale:${sale.id}:${idx}`,
+        });
+      }
     }
     if (saleDiscount.gt(0)) await tx.saleDiscount.create({ data: { tenantId, saleId: sale.id, scope: 'SALE', amount: saleDiscount, reason: input.discountReason, authorizedById: ctx.userId } });
     await tx.sale.update({ where: { id: sale.id }, data: { costTotal } });
@@ -432,10 +458,15 @@ export class SalesService {
       });
       for (const l of lines) {
         await tx.saleItem.update({ where: { id: l.item.id }, data: { returnedBaseQuantity: l.item.returnedBaseQuantity.plus(l.qty) } });
+        // Combo: devolve cada componente na proporção vendida.
+        const kitParts = await tx.productKitItem.findMany({ where: { tenantId: ctx.tenantId, kitId: l.item.productId } });
+        const kitProduct = kitParts.length ? await tx.product.findUnique({ where: { id: l.item.productId }, select: { isKit: true } }) : null;
+        const targets = kitProduct?.isKit ? kitParts.map((k) => ({ productId: k.componentId, qty: D(l.qty).times(k.quantity) })) : [{ productId: l.item.productId, qty: D(l.qty) }];
+        for (const tgt of targets) {
         // Volta para o depósito e os lotes de onde a venda saiu.
-        const out = await tx.stockMovement.findFirst({ where: { tenantId: ctx.tenantId, originType: 'SALE', originId: saleId, type: 'SALE_OUT', productId: l.item.productId } });
+        const out = await tx.stockMovement.findFirst({ where: { tenantId: ctx.tenantId, originType: 'SALE', originId: saleId, type: 'SALE_OUT', productId: tgt.productId } });
         const outLots = out ? await tx.stockMovementLot.findMany({ where: { movementId: out.id } }) : [];
-        let left = D(l.qty);
+        let left = D(tgt.qty);
         const lotCredits: { lotId: string; quantity: Dec }[] = [];
         for (const ol of outLots) {
           if (left.lte(0)) break;
@@ -444,9 +475,10 @@ export class SalesService {
           left = left.minus(take);
         }
         await this.stock.move(tx, ctx, {
-          productId: l.item.productId, warehouseId: out?.warehouseId, type: 'CUSTOMER_RETURN', quantity: l.qty, unitCost: l.item.unitCost,
+          productId: tgt.productId, warehouseId: out?.warehouseId, type: 'CUSTOMER_RETURN', quantity: tgt.qty, unitCost: kitProduct?.isKit ? (out?.unitCost ?? l.item.unitCost) : l.item.unitCost,
           originType: 'SALES_RETURN', originId: ret.id, reference: `Devolução #${number} da venda #${sale.number}`, reason: input.reason, lotCredits,
         });
+        }
       }
       const items = await tx.saleItem.findMany({ where: { saleId } });
       const fullyReturned = items.every((i) => i.returnedBaseQuantity.gte(i.baseQuantity));

@@ -7,6 +7,7 @@ import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, ErrorBox, Field, Input, Modal, PageHeader, Pagination, Select, Spinner, Textarea, useToast } from '@/components/ui';
 import { ExportButtons, SpreadsheetImport } from '@/components/spreadsheet';
 import { ProductPhoto } from '@/components/product-photo';
+import { KitEditor } from '@/components/kit-editor';
 import { api, download } from '@/lib/api';
 import { brl, date, num, parseDecimal, pct } from '@/lib/format';
 import { useAction, useList } from '@/lib/hooks';
@@ -117,6 +118,7 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
           </div>
         </div>
       )}
+      {editing && <KitEditor productId={product.id} />}
       <ErrorBox error={save.error} />
     </Modal>
   );

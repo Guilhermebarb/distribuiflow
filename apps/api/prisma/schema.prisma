@@ -424,6 +424,8 @@ model Product {
   imageUrl        String?
   /// Exige lote e validade nas entradas; saídas consomem o lote que vence primeiro (FEFO)
   tracksLots      Boolean          @default(false)
+  /// Combo/kit: não tem estoque próprio; vender ou reservar baixa os componentes
+  isKit           Boolean          @default(false)
   trackLots       Boolean          @default(false)
   active          Boolean          @default(true)
   createdAt       DateTime         @default(now())
@@ -1851,4 +1853,38 @@ model AccountingExport {
 
   @@index([tenantId, createdAt])
   @@map("accounting_exports")
+}
+
+/// Promoção de preço: por período e/ou a partir de uma quantidade (preço por unidade base).
+/// Vale sempre o menor preço entre o normal, a tabela do cliente e as promoções ativas.
+model Promotion {
+  id         String    @id @default(cuid())
+  tenantId   String
+  name       String
+  productId  String
+  /// PRICE (preço promocional) | QTY (a partir de minBaseQty unidades base)
+  kind       String
+  price      Decimal   @db.Decimal(14, 4)
+  minBaseQty Decimal   @default(1) @db.Decimal(18, 3)
+  startsAt   DateTime?
+  endsAt     DateTime?
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([tenantId, productId, active])
+  @@map("promotions")
+}
+
+/// Componente de um combo/kit: quantidade (em unidade base do componente) por unidade base do kit.
+model ProductKitItem {
+  id          String  @id @default(cuid())
+  tenantId    String
+  kitId       String
+  componentId String
+  quantity    Decimal @db.Decimal(18, 3)
+
+  @@unique([kitId, componentId])
+  @@index([tenantId, componentId])
+  @@map("product_kit_items")
 }

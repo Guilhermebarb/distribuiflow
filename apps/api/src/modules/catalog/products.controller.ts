@@ -11,6 +11,7 @@ import { FilesService } from '../files/files';
 import { BusinessError, Forbidden, NotFound } from '../../common/errors';
 import { D, money, unitCost } from '../../common/money';
 import { ZBody, ZQuery, zDecimal, zNonNegDecimal, zPage, zPositiveDecimal } from '../../common/zod';
+import { KitsService } from './promotions';
 import { PrismaService, Tx } from '../../prisma/prisma.service';
 import { PlanService } from '../tenancy/plan.service';
 
@@ -82,7 +83,15 @@ const priceListItems = z.object({ items: z.array(z.object({ productId: z.string(
 @ApiTags('Produtos')
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly files: FilesService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly files: FilesService, private readonly kits: KitsService) {}
+
+  /** Combos não têm estoque próprio: mostra quantos cabem no estoque livre dos componentes. */
+  private async withKits<T extends { id: string; isKit?: boolean; stock: string }>(tenantId: string, rows: T[]) {
+    const ids = rows.filter((r) => r.isKit).map((r) => r.id);
+    if (!ids.length) return rows;
+    const av = await this.kits.availability(this.prisma, tenantId, ids);
+    return rows.map((r) => (r.isKit ? { ...r, stock: (av.get(r.id) ?? D(0)).toString() } : r));
+  }
 
   private include = {
     category: { select: { id: true, name: true } },
@@ -114,7 +123,7 @@ export class ProductsController {
       this.prisma.product.findMany({ where, include: this.include, orderBy: { description: 'asc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
       this.prisma.product.count({ where }),
     ]);
-    return { items: items.map((p) => this.shape(p)), total, page: q.page, pageSize: q.pageSize };
+    return { items: await this.withKits(ctx.tenantId, items.map((p) => this.shape(p))), total, page: q.page, pageSize: q.pageSize };
   }
 
   /** Busca rápida do PDV: código de barras (resolve embalagem) ou SKU exato. */
@@ -123,10 +132,10 @@ export class ProductsController {
   async lookup(@Ctx() ctx: RequestContext, @Query('code') code: string) {
     if (!code) throw new BusinessError('CODE_REQUIRED', 'Informe o código');
     const bc = await this.prisma.productBarcode.findUnique({ where: { tenantId_code: { tenantId: ctx.tenantId, code } }, include: { product: { include: this.include }, unit: true } });
-    if (bc && bc.product.active) return { product: this.shape(bc.product), unitCode: bc.unit?.code ?? bc.product.baseUnit };
+    if (bc && bc.product.active) return { product: (await this.withKits(ctx.tenantId, [this.shape(bc.product)]))[0], unitCode: bc.unit?.code ?? bc.product.baseUnit };
     const p = await this.prisma.product.findFirst({ where: { tenantId: ctx.tenantId, sku: code, active: true }, include: this.include });
     if (!p) throw new NotFound('Produto');
-    return { product: this.shape(p), unitCode: p.baseUnit };
+    return { product: (await this.withKits(ctx.tenantId, [this.shape(p)]))[0], unitCode: p.baseUnit };
   }
 
   @Get('export')

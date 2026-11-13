@@ -12,6 +12,7 @@ import { assertNotOverdue } from '../finance/collection';
 import { ReportsService } from '../reports/reports.service';
 import { StockService } from '../stock/stock.service';
 import { OrdersService } from './orders.service';
+import { KitsService } from '../catalog/promotions';
 
 /**
  * Vendedor externo (pré-venda): o vendedor visita a carteira dele, vê a situação do cliente (atraso, limite,
@@ -31,6 +32,7 @@ export class FieldSalesService {
     private readonly stock: StockService,
     private readonly reports: ReportsService,
     private readonly audit: AuditService,
+    private readonly kits: KitsService,
   ) {}
 
   private async tz(tenantId: string) { return this.reports.tzOf(tenantId); }
@@ -112,10 +114,11 @@ export class FieldSalesService {
       const w = await this.stock.defaultWarehouse(tx, ctx.tenantId);
       const products = await tx.product.findMany({ where, include: { units: { where: { active: true, forSale: true } } }, orderBy: { description: 'asc' }, take: 40 });
       const balances = await tx.stockBalance.findMany({ where: { tenantId: ctx.tenantId, warehouseId: w.id, productId: { in: products.map((p) => p.id) } } });
+      const kitAvail = await this.kits.availability(tx, ctx.tenantId, products.filter((p) => p.isKit).map((p) => p.id), w.id);
       const out = [];
       for (const p of products) {
         const b = balances.find((x) => x.productId === p.id);
-        const available = b ? b.quantity.minus(b.reserved) : D(0);
+        const available = p.isKit ? (kitAvail.get(p.id) ?? D(0)) : b ? b.quantity.minus(b.reserved) : D(0);
         const units = [];
         for (const u of p.units) {
           const { unitPrice } = await this.pricing.resolve(tx, ctx.tenantId, p, u, D(u.factor), c?.priceListId);

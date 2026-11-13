@@ -12,6 +12,7 @@ import { assertNotOverdue } from '../finance/collection';
 import { PricingService } from '../catalog/pricing.service';
 import { SalesService } from '../sales/sales.service';
 import { StockService } from '../stock/stock.service';
+import { KitsService } from '../catalog/promotions';
 
 type Ctx = Pick<RequestContext, 'tenantId' | 'userId' | 'ip' | 'permissions'>;
 
@@ -63,6 +64,7 @@ export class OrdersService {
     private readonly sales: SalesService,
     private readonly audit: AuditService,
     private readonly seq: SequenceService,
+    private readonly kits: KitsService,
   ) {}
 
   private async event(tx: Tx, tenantId: string, orderId: string, status: string, userId?: string | null, note?: string) {
@@ -201,6 +203,8 @@ export class OrdersService {
   /** Reserva o estoque disponível dos itens (bloqueando os saldos). Falta de estoque lança erro. */
   private async reserve(tx: Tx, tenantId: string, orderId: string, items: { productId: string; description: string; baseQuantity: Prisma.Decimal }[]) {
     const w = await this.stock.defaultWarehouse(tx, tenantId);
+    // Combos reservam os componentes.
+    items = (await this.kits.expand(tx, tenantId, items)).map((e) => ({ productId: e.productId, description: e.description, baseQuantity: e.baseQuantity as Prisma.Decimal }));
     await this.stock.lockBalances(tx, tenantId, w.id, items.map((i) => i.productId));
     const need = new Map<string, Prisma.Decimal>();
     for (const i of items) need.set(i.productId, (need.get(i.productId) ?? D(0)).plus(i.baseQuantity));

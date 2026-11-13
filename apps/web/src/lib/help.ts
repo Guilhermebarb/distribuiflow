@@ -146,6 +146,17 @@ export const HELP: HelpArticle[] = [
     link: { href: '/equipe-vendas', label: 'Abrir Equipe de vendas' },
   },
   {
+    slug: 'promocoes', category: 'Produtos e estoque', title: 'Promoções, leve X pague Y e combos',
+    summary: 'Preço promocional com período, preço por quantidade e combos que baixam o estoque dos componentes.',
+    steps: [
+      'Em Promoções e combos › Nova promoção, escolha o produto e o tipo: preço promocional, leve X pague Y ou preço a partir de uma quantidade.',
+      'Defina o período (opcional). A promoção vale sozinha no PDV, na Central, no link de pedidos e no app do vendedor; vale sempre o menor preço.',
+      'Para um combo (ex.: 12 cervejas + gelo + carvão), cadastre um produto com o preço do combo e, na ficha dele, monte os componentes em "Combo / kit".',
+      'O combo não tem estoque próprio: vender ou reservar baixa os componentes; cancelamento e devolução devolvem.',
+    ],
+    link: { href: '/promocoes', label: 'Abrir Promoções' },
+  },
+  {
     slug: 'notas', category: 'Notas fiscais', title: 'Emitir NFC-e e NF-e',
     summary: 'Emissão pela Focus NFe, com a tributação definida pelo seu contador.',
     steps: [

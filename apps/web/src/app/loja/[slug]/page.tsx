@@ -119,13 +119,15 @@ export default function StorePage() {
             <li key={p.id} className="flex items-center gap-3 px-4 py-3">
               {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-14 w-14 rounded-lg object-cover" /> : <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-surface-2"><ShoppingBag className="h-6 w-6 text-muted" /></div>}
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">{p.description}</p>
+                <p className="text-sm font-medium">{p.description}{p.isKit && <span className="ml-1 rounded bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand">COMBO</span>}</p>
                 <div className="mt-1 flex items-center gap-2">
                   {p.units.length > 1 ? (
                     <Select className="h-8 w-auto text-xs" value={code} onChange={(e) => setUnits({ ...units, [p.id]: e.target.value })}>{p.units.map((x: any) => <option key={x.code} value={x.code}>{x.name}{Number(x.factor) !== 1 ? ` (${num(x.factor)} ${p.baseUnit})` : ''}</option>)}</Select>
                   ) : <span className="text-xs text-muted">{u.name}</span>}
-                  <span className="text-sm font-semibold">{brl(u.price)}</span>
+                  {u.fromPrice && <span className="text-xs text-muted line-through">{brl(u.fromPrice)}</span>}
+                  <span className={u.fromPrice ? 'text-sm font-semibold text-success' : 'text-sm font-semibold'}>{brl(u.price)}</span>
                 </div>
+                {p.tiers?.length > 0 && <p className="mt-0.5 text-[11px] text-success">{p.tiers.map((t: any) => `${t.name}: a partir de ${num(t.minBaseQty)} ${p.baseUnit}, ${brl(t.price)} cada`).join(' · ')}</p>}
               </div>
               {inCart ? (
                 <div className="flex items-center gap-2">

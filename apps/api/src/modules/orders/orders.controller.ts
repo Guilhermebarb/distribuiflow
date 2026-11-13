@@ -10,6 +10,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CHANNEL_LABELS, OrdersService } from './orders.service';
 import { WhatsappService } from '../integrations/whatsapp';
 import { DeliveryZonesService, trackingUrl } from './delivery-zones';
+import { KitsService } from '../catalog/promotions';
+import { activePromotionsWhere, PricingService } from '../catalog/pricing.service';
 import { IfoodService } from '../integrations/ifood';
 
 const CHANNELS = ['WHATSAPP', 'PHONE', 'COUNTER', 'ONLINE_LINK', 'IFOOD', 'ZE_DELIVERY', 'RAPPI', 'AIQFOME', 'OTHER'] as const;
@@ -168,7 +170,7 @@ export class OrdersController {
 @ApiTags('Link público de pedidos')
 @Controller('public/store')
 export class PublicStoreController {
-  constructor(private readonly prisma: PrismaService, private readonly orders: OrdersService, private readonly zones: DeliveryZonesService) {}
+  constructor(private readonly prisma: PrismaService, private readonly orders: OrdersService, private readonly zones: DeliveryZonesService, private readonly kits: KitsService, private readonly pricing: PricingService) {}
 
   private async store(slug: string) {
     const tenant = await this.prisma.tenant.findUnique({ where: { slug }, include: { company: true, settings: true } });
@@ -186,16 +188,21 @@ export class PublicStoreController {
       include: { category: { select: { name: true } }, units: { where: { active: true, forSale: true }, orderBy: { factor: 'asc' } }, balances: { select: { quantity: true, reserved: true } } },
       orderBy: { description: 'asc' },
     });
-    const items = products
-      .map((p) => {
-        const available = p.balances.reduce((a, b) => a.plus(b.quantity).minus(b.reserved), D(0));
-        return {
-          id: p.id, description: p.description, category: p.category?.name ?? 'Outros', imageUrl: p.imageUrl, baseUnit: p.baseUnit,
-          maxBaseQuantity: available.toNumber(),
-          units: p.units.map((u) => ({ code: u.code, name: u.code === p.baseUnit ? 'Unidade' : u.name, factor: u.factor.toString(), price: money(u.salePrice ?? D(p.salePrice).times(u.factor)).toString() })),
-        };
-      })
-      .filter((p) => p.maxBaseQuantity > 0 && p.units.length);
+    const kitAvail = await this.kits.availability(this.prisma, t.id, products.filter((p) => p.isKit).map((p) => p.id));
+    const promos = await this.prisma.promotion.findMany({ where: activePromotionsWhere(t.id) });
+    const items = [];
+    for (const p of products) {
+      const available = p.isKit ? kitAvail.get(p.id) ?? D(0) : p.balances.reduce((a, b) => a.plus(b.quantity).minus(b.reserved), D(0));
+      if (available.lte(0) || !p.units.length) continue;
+      const units = [];
+      for (const u of p.units) {
+        const normal = money(u.salePrice ?? D(p.salePrice).times(u.factor));
+        const r = await this.pricing.resolve(this.prisma as any, t.id, p, u, D(u.factor), null, promos);
+        units.push({ code: u.code, name: u.code === p.baseUnit ? 'Unidade' : u.name, factor: u.factor.toString(), price: r.unitPrice.toString(), ...(r.unitPrice.lt(normal) ? { fromPrice: normal.toString(), promotion: r.promotion } : {}) });
+      }
+      const tiers = promos.filter((x) => x.productId === p.id && x.kind === 'QTY').map((x) => ({ minBaseQty: x.minBaseQty.toString(), price: money(x.price).toString(), name: x.name }));
+      items.push({ id: p.id, description: p.description, category: p.category?.name ?? 'Outros', imageUrl: p.imageUrl, baseUnit: p.baseUnit, isKit: p.isKit, maxBaseQuantity: available.toNumber(), units, tiers });
+    }
     const s = t.settings!;
     const zcfg = await this.zones.config(t.id);
     return {
