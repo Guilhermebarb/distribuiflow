@@ -155,6 +155,8 @@ describe('Canais e maquininha (Etapa F)', () => {
       expect((await r.api.put('/integrations/mercadopago', { accessToken: 'APP_USR-token-errado-000000000' })).body.code).toBe('MP_UNAUTHORIZED');
       const c = await r.api.put('/integrations/mercadopago', { accessToken: 'TEST-1234567890-abcdefghijklmnop' });
       expect(c.body).toMatchObject({ connected: true, environment: 'SANDBOX', terminalId: null, ready: false });
+      // Credencial de teste no formato novo (APP_USR-) com ambiente informado
+      expect((await r.api.put('/integrations/mercadopago', { accessToken: 'TEST-1234567890-abcdefghijklmnop', environment: 'PRODUCTION' })).body.environment).toBe('SANDBOX');
       expect(c.body.terminals).toHaveLength(2);
       expect((await r.api.get('/payments/card/terminal')).body.ready).toBe(false);
       expect((await r.api.post('/payments/card/charges', { amount: '24.00', method: 'CREDIT_CARD' })).body.code).toBe('MP_NO_TERMINAL');

@@ -174,9 +174,10 @@ export function MercadoPagoCard() {
   const { data, refetch } = useQuery({ queryKey: ['mp-integration'], queryFn: () => api('/integrations/mercadopago') });
   const [token, setToken] = useState('');
   const [secret, setSecret] = useState('');
+  const [mpEnv, setMpEnv] = useState<'SANDBOX' | 'PRODUCTION'>('SANDBOX');
   const [editing, setEditing] = useState(false);
   const [confirmOff, setConfirmOff] = useState(false);
-  const connect = useAction(() => api('/integrations/mercadopago', { method: 'PUT', body: { accessToken: token, ...(secret ? { webhookSecret: secret } : {}) } }), {
+  const connect = useAction(() => api('/integrations/mercadopago', { method: 'PUT', body: { accessToken: token, environment: mpEnv, ...(secret ? { webhookSecret: secret } : {}) } }), {
     success: 'Mercado Pago conectado', onSuccess: () => { setToken(''); setSecret(''); setEditing(false); refetch(); },
   });
   const save = useAction((body: any) => api('/integrations/mercadopago', { method: 'PATCH', body }), { success: 'Configuração salva', onSuccess: () => { setSecret(''); refetch(); } });
@@ -194,9 +195,10 @@ export function MercadoPagoCard() {
           <Steps>
             <li>Tenha uma maquininha <b>Point Smart</b> vinculada à conta Mercado Pago da empresa.</li>
             <li>Em <a className="text-brand" href="https://www.mercadopago.com.br/developers/panel/app" target="_blank" rel="noreferrer">Mercado Pago Developers › Suas integrações <ExternalLink className="inline h-3 w-3" /></a>, crie uma aplicação (produto: pagamentos presenciais / Point).</li>
-            <li>Copie o <b>Access Token</b> de produção (ou o de teste, que começa com <code>TEST-</code>) e cole abaixo.</li>
+            <li>No quadro <b>Credenciais</b> da aplicação, escolha a aba <b>Teste</b> (para simular, sem dinheiro real) ou <b>Produtivas</b>, copie o <b>Access Token</b> e cole abaixo.</li>
           </Steps>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-3">
+            <Field label="Credencial"><Select value={mpEnv} onChange={(e) => setMpEnv(e.target.value as any)}><option value="SANDBOX">Teste (simulação)</option><option value="PRODUCTION">Produtiva (dinheiro real)</option></Select></Field>
             <Field label="Access Token"><Input type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} /></Field>
             <Field label="Chave secreta do webhook (opcional)" hint="Webhooks › Configurar notificação"><Input type="password" autoComplete="off" spellCheck={false} value={secret} onChange={(e) => setSecret(e.target.value)} /></Field>
           </div>

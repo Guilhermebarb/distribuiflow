@@ -149,9 +149,11 @@ export class MercadoPagoService {
     return { ready: !!i?.enabled && !!c.terminalId, sandbox: i?.environment === 'SANDBOX' };
   }
 
-  async connect(ctx: Ctx, input: { accessToken: string; webhookSecret?: string }) {
+  async connect(ctx: Ctx, input: { accessToken: string; webhookSecret?: string; environment?: 'SANDBOX' | 'PRODUCTION' }) {
     const token = input.accessToken.trim();
-    const environment = token.startsWith('TEST-') ? 'SANDBOX' : 'PRODUCTION';
+    // Credenciais antigas de teste começam com TEST-; as novas (aba "Teste" do painel) também começam com APP_USR-,
+    // então o ambiente é informado na conexão.
+    const environment = token.startsWith('TEST-') ? 'SANDBOX' : input.environment ?? 'PRODUCTION';
     const terminals = await new MercadoPagoClient(token).terminals();
     const existing = await this.find(ctx.tenantId);
     const old = (existing?.config ?? {}) as MpConfig;
@@ -311,7 +313,7 @@ export class MercadoPagoService {
   }
 }
 
-const connectSchema = z.object({ accessToken: z.string().trim().min(20).max(300), webhookSecret: z.string().trim().max(200).optional() });
+const connectSchema = z.object({ accessToken: z.string().trim().min(20).max(300), webhookSecret: z.string().trim().max(200).optional(), environment: z.enum(['SANDBOX', 'PRODUCTION']).optional() });
 const settingsSchema = z.object({ terminalId: z.string().trim().min(3).max(100).optional(), webhookSecret: z.string().trim().max(200).nullish(), enabled: z.boolean().optional() });
 const chargeSchema = z.object({ amount: zPositiveDecimal, method: z.enum(['CREDIT_CARD', 'DEBIT_CARD']), installments: z.number().int().min(1).max(12).optional() });
 const simulateSchema = z.object({ status: z.enum(['processed', 'failed']).default('processed') });
