@@ -2,6 +2,33 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-13 (Brasília) — Publicação G10 (comandas e mesas)
+- **Pedido:** etapa G10. O usuário aprovou a ordem seguinte: G11, notas de compra automáticas, cadastro pelo código de barras e API aberta.
+- **Pré-checagem:**
+  - suíte completa local com 194 testes verdes (3 novos);
+  - build da web ok;
+  - teste manual local completo: abrir mesa, lançar com observação, fechar no PDV com taxa, pagar e conferir o comprovante.
+  - O teste manual achou dois defeitos, corrigidos antes de publicar:
+    - Desconto, Pagamentos e o atalho F8 ficavam travados no fechamento de comanda;
+    - o cursor não ia para o campo de produto.
+- **Execução:** commit 311d5a2.
+  - Tabelas `tabs` e `tab_items`; nome único entre as comandas abertas (índice único parcial).
+  - Preço fixado no lançamento; cancelamento de item com motivo e permissão `tabs.cancel_item`; transferir e juntar.
+  - Conta de conferência para a térmica.
+  - Checkout com `tabId`: os itens vêm da comanda, a comanda é travada e fecha na mesma transação, e o estoque só baixa ali.
+  - `Sale.serviceFee`: na NFC-e e na NF-e sai como `valor_outras_despesas`; não entra na base do cashback.
+  - Perfil Garçom criado nas empresas existentes; formas de pagamento em português no comprovante.
+- **Pós-checagem:**
+  - backup feito;
+  - migração `20261114800000_tabs` aplicada, com RLS forçado em `tabs` e `tab_items`;
+  - perfil Garçom presente nas 2 empresas;
+  - API conectada como `distribuiflow_app`;
+  - `/comandas` e `/pdv` 200; renova 200; radar 401;
+  - CI verde.
+- **Pendências/riscos:**
+  - **validar com o contador** a taxa de serviço como "outras despesas" na nota;
+  - comandas não aparecem no menu de empresas sem o módulo "balcão" (comportamento esperado).
+
 ## 2026-11-13 (Brasília) — Mercado Pago: botão "Conectar" ativado em produção e ajustes
 - **Pedido:** o usuário perguntou se o cliente precisaria criar uma aplicação no Mercado Pago Developers.
 - **Pré-checagem:**
