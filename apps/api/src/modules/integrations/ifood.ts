@@ -1,10 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Injectable, Logger, OnModuleDestroy, OnModuleInit, Param, Patch, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, HttpException, Injectable, Logger, OnModuleDestroy, OnModuleInit, Param, Patch, Post, Put, Req } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
+import type { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
 import { onlyDigits } from '../../common/br';
-import { Ctx, Feature, PlatformAdmin, Perms, RequestContext } from '../../common/context';
+import { Ctx, Feature, PlatformAdmin, Perms, Public, RequestContext } from '../../common/context';
 import { BusinessError, NotFound } from '../../common/errors';
 import { D, money } from '../../common/money';
 import { ZBody } from '../../common/zod';
@@ -81,7 +83,7 @@ export class IfoodClient {
 
   private async ok(method: 'GET' | 'POST', path: string, body?: unknown) {
     const r = await this.request(method, path, body);
-    if (r.status >= 400) throw new BusinessError('IFOOD_ERROR', `iFood: ${r.data?.error?.message ?? r.data?.message ?? `erro ${r.status}`}`);
+    if (r.status >= 400) throw new BusinessError('IFOOD_ERROR', String(r.data?.error?.message ?? r.data?.message ?? `erro ${r.status}`));
     return r.data;
   }
 
@@ -96,7 +98,7 @@ export class IfoodClient {
   readyToPickup(id: string) { return this.ok('POST', `/order/v1.0/orders/${encodeURIComponent(id)}/readyToPickup`); }
   dispatch(id: string) { return this.ok('POST', `/order/v1.0/orders/${encodeURIComponent(id)}/dispatch`, { deliveredBy: 'MERCHANT' }); }
   cancellationReasons(id: string) { return this.ok('GET', `/order/v1.0/orders/${encodeURIComponent(id)}/cancellationReasons`); }
-  requestCancellation(id: string, reason: string) { return this.ok('POST', `/order/v1.0/orders/${encodeURIComponent(id)}/requestCancellation`, { reason }); }
+  requestCancellation(id: string, code: string, reason: string) { return this.ok('POST', `/order/v1.0/orders/${encodeURIComponent(id)}/requestCancellation`, { reason, cancellationCode: code }); }
 }
 
 /** Chave do vínculo (de-para): nome do item em minúsculas, sem acentos e sem espaços repetidos. */
@@ -158,11 +160,18 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
+      // Evento preso em processamento (queda no meio) volta para a fila.
+      await this.prisma.ifoodEvent.updateMany({ where: { status: 'PROCESSING', receivedAt: { lt: new Date(Date.now() - 5 * 60_000) } }, data: { status: 'PENDING' } });
       await this.pollOnce();
       await this.processPending();
     } finally {
       this.running = false;
     }
+  }
+
+  /** Dispara o processamento sem esperar (usado pelo webhook, que precisa responder em até 5 s). */
+  private kick() {
+    setImmediate(() => this.processPending().catch((e) => this.log.error(`Processamento falhou: ${e?.message}`)));
   }
 
   // ---------- Plataforma ----------
@@ -182,7 +191,7 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
     const p = await this.platform();
     const stores = await this.prisma.tenantIntegration.count({ where: { provider: IFOOD } });
     const errors = await this.prisma.ifoodEvent.count({ where: { status: 'ERROR' } });
-    return { configured: !!p, clientId: p?.clientId ?? null, updatedAt: p?.updatedAt ?? null, stores, errors };
+    return { configured: !!p, clientId: p?.clientId ?? null, updatedAt: p?.updatedAt ?? null, stores, errors, webhookUrl: this.webhookUrl() };
   }
 
   async savePlatform(ctx: Pick<RequestContext, 'tenantId' | 'userId' | 'ip'>, input: { clientId: string; clientSecret: string }) {
@@ -320,18 +329,7 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
       }
       if (r.status >= 400) { this.log.warn(`Polling iFood respondeu ${r.status}`); continue; }
       const events: any[] = Array.isArray(r.data) ? r.data : r.data?.events ?? [];
-      const known = events.filter((e) => e?.id && byMerchant.has(String(e.merchantId ?? '').toLowerCase()));
-      if (known.length) {
-        const res = await this.prisma.ifoodEvent.createMany({
-          data: known.map((e) => ({
-            id: String(e.id), tenantId: byMerchant.get(String(e.merchantId).toLowerCase())!.tenantId, merchantId: String(e.merchantId).toLowerCase(),
-            ifoodOrderId: String(e.orderId ?? ''), code: String(e.code ?? e.fullCode ?? ''), eventAt: e.createdAt ? new Date(e.createdAt) : new Date(),
-            status: e.orderId && ['PLC', 'CAN', 'CFM'].includes(String(e.code)) ? 'PENDING' : 'IGNORED',
-          })),
-          skipDuplicates: true, // o iFood pode reenviar: o id do evento é a chave
-        });
-        stored += res.count;
-      }
+      stored += await this.store(events, byMerchant);
       // ACK de TODOS os eventos devolvidos (inclusive os que não usamos), depois de gravados.
       const all = events.map((e) => String(e.id)).filter(Boolean);
       for (let j = 0; j < all.length; j += 1000) await client.ack(all.slice(j, j + 1000));
@@ -341,6 +339,52 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
     return { skipped: false, stored };
   }
 
+  /** Grava os eventos das lojas conectadas (id do evento é a chave: reenvios são ignorados). */
+  private async store(events: any[], byMerchant?: Map<string, { tenantId: string }>) {
+    if (!byMerchant) {
+      const stores = await this.prisma.tenantIntegration.findMany({ where: { provider: IFOOD, enabled: true } });
+      byMerchant = new Map(stores.map((s) => [(s.config as unknown as IfoodTenantConfig).merchantId, s]));
+    }
+    const map = byMerchant;
+    const known = events.filter((e) => e?.id && map.has(String(e.merchantId ?? '').toLowerCase()));
+    if (!known.length) return 0;
+    const res = await this.prisma.ifoodEvent.createMany({
+      data: known.map((e) => ({
+        id: String(e.id), tenantId: map.get(String(e.merchantId).toLowerCase())!.tenantId, merchantId: String(e.merchantId).toLowerCase(),
+        ifoodOrderId: String(e.orderId ?? ''), code: String(e.code ?? e.fullCode ?? ''), eventAt: e.createdAt ? new Date(e.createdAt) : new Date(),
+        status: e.orderId && ['PLC', 'CAN', 'CFM'].includes(String(e.code)) ? 'PENDING' : 'IGNORED',
+      })),
+      skipDuplicates: true,
+    });
+    return res.count;
+  }
+
+  /**
+   * Webhook do iFood (aplicativo centralizado): confere X-IFood-Signature = HMAC-SHA256 (hex) do corpo bruto
+   * com o clientSecret, grava os eventos e responde na hora; o processamento segue em paralelo.
+   * O polling continua como reserva (o iFood descarta o evento após 15 min de falhas no webhook).
+   */
+  async handleWebhook(raw: Buffer, signature?: string) {
+    const p = await this.platform();
+    if (!p) throw new HttpException({ code: 'NOT_CONFIGURED', message: 'iFood não configurado' }, 404);
+    const expected = Buffer.from(createHmac('sha256', decryptSecret(p.clientSecretEnc)).update(raw).digest('hex'));
+    const got = Buffer.from(String(signature ?? '').trim().toLowerCase());
+    if (expected.length !== got.length || !timingSafeEqual(expected, got)) {
+      this.log.warn('Webhook iFood rejeitado (assinatura)');
+      throw new HttpException({ code: 'INVALID_SIGNATURE', message: 'Assinatura inválida' }, 401);
+    }
+    let body: any;
+    try { body = JSON.parse(raw.toString('utf8')); } catch { throw new BusinessError('INVALID_PAYLOAD', 'Payload inválido'); }
+    const events: any[] = Array.isArray(body) ? body : Array.isArray(body?.events) ? body.events : body?.id ? [body] : [];
+    const stored = await this.store(events);
+    if (stored) this.kick();
+    return { ok: true, stored };
+  }
+
+  webhookUrl() {
+    return `${(process.env.APP_PUBLIC_URL ?? 'http://localhost:3000').replace(/\/$/, '')}/api/webhooks/ifood`;
+  }
+
   /** Processa eventos pendentes na ordem em que aconteceram. */
   async processPending(tenantId?: string) {
     const client = await this.client();
@@ -348,6 +392,9 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
     const events = await this.prisma.ifoodEvent.findMany({ where: { status: 'PENDING', ...(tenantId ? { tenantId } : {}) }, orderBy: { eventAt: 'asc' }, take: 100 });
     let processed = 0;
     for (const e of events) {
+      // Reserva o evento: webhook e rotina podem rodar ao mesmo tempo.
+      const claimed = await this.prisma.ifoodEvent.updateMany({ where: { id: e.id, status: 'PENDING' }, data: { status: 'PROCESSING' } });
+      if (!claimed.count) continue;
       await tenantContext.run({ tenantId: e.tenantId }, async () => {
         try {
           const r = await this.processEvent(client, e);
@@ -466,9 +513,12 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
       }
       if (status === 'CANCELLED' && o.cancelReason !== 'Cancelado no iFood') {
         const r = await client.cancellationReasons(o.externalRef);
-        const reason = r?.reasons?.[0]?.code ?? (Array.isArray(r) ? r[0]?.cancelCodeId ?? r[0]?.code : undefined);
-        if (!reason) throw new BusinessError('IFOOD_CANCEL', 'o iFood não ofereceu motivo de cancelamento (prazo encerrado?)');
-        await client.requestCancellation(o.externalRef, String(reason));
+        const list: any[] = Array.isArray(r) ? r : r?.reasons ?? [];
+        const first = list[0];
+        const code = first?.cancelCodeId ?? first?.code;
+        if (!code) throw new BusinessError('IFOOD_CANCEL', 'o iFood não ofereceu motivo de cancelamento (prazo encerrado?)');
+        await client.requestCancellation(o.externalRef, String(code), String(o.cancelReason || first?.description || 'Cancelado pela loja').slice(0, 250));
+        await this.note(tenantId, orderId, `iFood: cancelamento solicitado (motivo ${code}${first?.description ? ` — ${first.description}` : ''})`);
       }
     } catch (err: any) {
       await this.note(tenantId, orderId, `iFood: ${err?.response?.message ?? err?.message ?? 'falha ao avisar'}`).catch(() => undefined);
@@ -532,6 +582,21 @@ export class IfoodIntegrationController {
   @Perms('settings.manage')
   reprocess(@Ctx() ctx: RequestContext, @Param('id') id: string) {
     return this.ifood.reprocess(ctx, id);
+  }
+}
+
+@ApiTags('Webhooks')
+@Controller('webhooks/ifood')
+export class IfoodWebhookController {
+  constructor(private readonly ifood: IfoodService) {}
+
+  @Public()
+  @SkipThrottle()
+  @Post()
+  @HttpCode(202)
+  receive(@Req() req: Request & { rawBody?: Buffer }, @Headers('x-ifood-signature') signature?: string) {
+    if (!req.rawBody) throw new BusinessError('RAW_BODY', 'Corpo bruto indisponível');
+    return this.ifood.handleWebhook(req.rawBody, signature);
   }
 }
 

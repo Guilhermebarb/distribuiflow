@@ -390,6 +390,13 @@ export function IfoodPlatformCard() {
         {data.configured && <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate(undefined)}>Remover</Button>}
       </div>
       <ErrorBox error={save.error} />
+      {data.configured && (
+        <div className="mt-4 rounded-lg border border-base p-3 text-sm">
+          <p className="mb-1 font-medium">Webhook (pedidos na hora)</p>
+          <p className="mb-3 text-muted">No iFood Developer, abra <b>Meus aplicativos</b> › o aplicativo › <b>Webhook</b>, ative, cole a URL abaixo e use <b>Testar conexão</b>. Os pedidos passam a chegar em segundos; a consulta a cada 30 s continua como reserva.</p>
+          <CopyField label="URL do webhook" value={data.webhookUrl} />
+        </div>
+      )}
       {data.updatedAt && <p className="mt-2 text-xs text-muted">Atualizado em {date(data.updatedAt, true)}. O segredo fica cifrado e não é exibido.</p>}
     </Card>
   );

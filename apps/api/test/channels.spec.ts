@@ -246,7 +246,7 @@ describe('Canais e maquininha (Etapa F)', () => {
         if (call.url.endsWith('/oauth/token')) return String(init.body).includes('clientSecret=segredo-ifood-ok') ? json(200, { accessToken: 'jwt-ifood', type: 'bearer', expiresIn: 21600 }) : json(401, { error: { code: 'Unauthorized' } });
         if (call.url.includes('events:polling')) { const q = queue; queue = []; return q.length ? json(200, q) : new Response(null, { status: 204 }); }
         if (call.url.endsWith('/acknowledgment')) return json(202, undefined);
-        if (call.url.endsWith('/cancellationReasons')) return json(200, { reasons: [{ code: '501', description: 'Problemas de sistema' }] });
+        if (call.url.endsWith('/cancellationReasons')) return json(200, [{ cancelCodeId: '501', description: 'Problemas de sistema' }]);
         if (call.method === 'POST') return json(202, { status: 'ACCEPTED' });
         const id = call.url.split('/').pop()!;
         return details[id] ? json(200, details[id]) : json(404, { error: { message: 'not found' } });
@@ -338,6 +338,24 @@ describe('Canais e maquininha (Etapa F)', () => {
       expect((await api.delete(`/integrations/ifood/links/${st.links[0].id}`)).body.links).toEqual([]);
     });
 
+    it('webhook: assinatura do iFood (exemplo oficial) e pedido processado na hora', async () => {
+      // Vetor de teste da documentação do iFood
+      const doc = '{"code":"PLC","createdAt":"2023-02-20T18:19:03.20162269Z","fullCode":"PLACED","id":"a38ba215-f949-4b2c-982a-0582a9d0c10e","merchantId":"cad65e8f-6fc6-438a-b159-e64a902a6b9a","orderId":"2c97e104-35ed-4c18-85d7-854a40b6b9e3"}';
+      expect(createHmac('sha256', 'dummysecret').update(doc).digest('hex')).toBe('6f9ed23a7b505a3b6907c5f6eb2ad1b056fbf35a643d365a9a072ed7aabca153');
+      details[`${R}ord-W`] = detail(`${R}ord-W`, [{ name: 'Refrigerante', externalCode: sku, quantity: 1, unitPrice: 5, totalPrice: 5 }]);
+      const body = JSON.stringify({ id: `${R}evt-W`, code: 'PLC', fullCode: 'PLACED', orderId: `${R}ord-W`, merchantId: MERCHANT, createdAt: new Date().toISOString() });
+      const sig = createHmac('sha256', 'segredo-ifood-ok').update(body).digest('hex');
+      expect((await raw().post('/api/webhooks/ifood').set('Content-Type', 'application/json').set('X-IFood-Signature', '0'.repeat(64)).send(body)).status).toBe(401);
+      const ok = await raw().post('/api/webhooks/ifood').set('Content-Type', 'application/json').set('X-IFood-Signature', sig).send(body);
+      expect(ok.status).toBe(202);
+      expect(ok.body.stored).toBe(1);
+      let order = null;
+      for (let i = 0; i < 40 && !order; i++) { await new Promise((r) => setTimeout(r, 100)); order = await prisma.order.findFirst({ where: { tenantId, externalRef: `${R}ord-W` } }); }
+      expect(order).not.toBeNull();
+      // Reenvio do mesmo evento (pelo webhook ou pelo polling) não duplica
+      expect((await raw().post('/api/webhooks/ifood').set('Content-Type', 'application/json').set('X-IFood-Signature', sig).send(body)).body.stored).toBe(0);
+    });
+
     it('cancelado no iFood cancela na central e libera o estoque; cancelar na central pede cancelamento ao iFood', async () => {
       queue = [{ id: `${R}evt-3`, code: 'CAN', orderId: `${R}ord-2`, merchantId: MERCHANT, createdAt: new Date().toISOString() }];
       await ifood().pollOnce();
@@ -353,7 +371,7 @@ describe('Canais e maquininha (Etapa F)', () => {
       const o3 = await prisma.order.findFirstOrThrow({ where: { tenantId, externalRef: `${R}ord-3` } });
       await api.post(`/orders/${o3.id}/cancel`, { reason: 'Sem entregador disponível' });
       const req = calls.find((x) => x.url.endsWith(`/orders/${R}ord-3/requestCancellation`))!;
-      expect(req.body).toEqual({ reason: '501' });
+      expect(req.body).toEqual({ cancellationCode: '501', reason: 'Sem entregador disponível' });
     });
   });
 });

@@ -33,7 +33,7 @@ import { LookupService } from './modules/integrations/lookup.service';
 import { ReconciliationController } from './modules/integrations/reconciliation.controller';
 import { ReconciliationService } from './modules/integrations/reconciliation.service';
 import { WhatsappController, WhatsappIntegrationController, WhatsappService, WhatsappWebhookController } from './modules/integrations/whatsapp';
-import { IfoodIntegrationController, IfoodPlatformController, IfoodService } from './modules/integrations/ifood';
+import { IfoodIntegrationController, IfoodPlatformController, IfoodService, IfoodWebhookController } from './modules/integrations/ifood';
 import { CardTerminalController, MercadoPagoIntegrationController, MercadoPagoService, MercadoPagoWebhookController } from './modules/payments/mercadopago';
 import { OrdersController, PublicStoreController } from './modules/orders/orders.controller';
 import { OrdersService } from './modules/orders/orders.service';
@@ -77,7 +77,7 @@ class HealthController {
     StockController, PurchasesController, CashController, SalesController, PaymentsController, WebhooksController,
     FinanceController, ReportsController, DashboardController, FiscalController, PlatformController,
     LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, FilesController, OnboardingController, AutomationsController, WarehousesController,
-    WhatsappIntegrationController, WhatsappController, WhatsappWebhookController, MercadoPagoIntegrationController, CardTerminalController, MercadoPagoWebhookController, IfoodIntegrationController, IfoodPlatformController,
+    WhatsappIntegrationController, WhatsappController, WhatsappWebhookController, MercadoPagoIntegrationController, CardTerminalController, MercadoPagoWebhookController, IfoodIntegrationController, IfoodPlatformController, IfoodWebhookController,
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,

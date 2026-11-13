@@ -247,7 +247,7 @@ function EditOrder({ order, onClose, onSaved }: { order: any; onClose: () => voi
 
 function OrderDetail({ id, onClose, waConnected }: { id: string; onClose: () => void; waConnected?: boolean }) {
   const can = usePerm();
-  const { data: o, refetch } = useQuery({ queryKey: ['order', id], queryFn: () => api(`/orders/${id}`) });
+  const { data: o, refetch } = useQuery({ queryKey: ['order', id], queryFn: () => api(`/orders/${id}`), refetchInterval: 5_000, refetchIntervalInBackground: true, refetchOnWindowFocus: 'always', staleTime: 0 });
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api('/settings') });
   const [cancelOpen, setCancelOpen] = useState(false);
   const [deliverOpen, setDeliverOpen] = useState(false);
@@ -375,10 +375,11 @@ export default function OrdersPage() {
   const [inbox, setInbox] = useState(false);
   const [fromChat, setFromChat] = useState<{ phone: string; name: string } | undefined>();
   const [sound, setSound] = useState(true);
-  const wa = useQuery({ queryKey: ['wa-unread'], queryFn: () => api('/whatsapp/unread'), refetchInterval: 15_000 });
+  const wa = useQuery({ queryKey: ['wa-unread'], queryFn: () => api('/whatsapp/unread'), refetchInterval: 10_000, refetchIntervalInBackground: true, refetchOnWindowFocus: 'always' });
   const known = useRef<Set<string> | null>(null);
   useEffect(() => { try { setSound(localStorage.getItem('df:orders-sound') !== '0'); } catch {} }, []);
-  const { data, isLoading } = useQuery({ queryKey: ['orders', 'board'], queryFn: () => api('/orders', { query: { board: 'true' } }), refetchInterval: 10_000 });
+  // Ao vivo: consulta a cada 5 s, também com a aba em segundo plano, e na hora em que a aba volta ao foco.
+  const { data, isLoading } = useQuery({ queryKey: ['orders', 'board'], queryFn: () => api('/orders', { query: { board: 'true' } }), refetchInterval: 5_000, refetchIntervalInBackground: true, refetchOnWindowFocus: 'always', staleTime: 0 });
 
   // Alerta de pedido novo (som + aviso) comparando com a última leitura.
   useEffect(() => {
@@ -398,7 +399,7 @@ export default function OrdersPage() {
   const filtered = useMemo(() => (data ?? []).filter((o: any) => !channel || o.channel === channel), [data, channel]);
   return (
     <div>
-      <PageHeader title="Central de pedidos" description="WhatsApp, telefone, balcão, link de pedidos e apps de delivery num só lugar. Atualiza a cada 10 segundos."
+      <PageHeader title="Central de pedidos" description="WhatsApp, telefone, balcão, link de pedidos e apps de delivery num só lugar, ao vivo."
         actions={<>
           <Select className="w-44" value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Todos os canais</option>{CHANNELS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select>
           <Button variant="secondary" onClick={() => { const v = !sound; setSound(v); try { localStorage.setItem('df:orders-sound', v ? '1' : '0'); } catch {} if (v) beep(); }} title="Som de novo pedido">{sound ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}</Button>
