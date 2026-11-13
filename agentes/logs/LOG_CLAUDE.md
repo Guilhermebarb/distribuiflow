@@ -2,6 +2,29 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-13 (Brasília) — Publicação G9 (inventário pelo celular)
+- **Pedido:** etapa G9 da lista de melhorias.
+- **Pré-checagem:**
+  - suíte completa local com 191 testes verdes (3 novos);
+  - build da web ok;
+  - teste manual completo no ambiente local, em tamanho de celular: abrir, buscar, contar por caixa, leitura por código + Enter, desfazer, zerar os não contados e enviar para aprovação.
+- **Execução:** commit 03da397.
+  - Tela `/inventario` em cima do inventário existente.
+  - Lançamentos `inventory_count_entries`: somados entre várias pessoas, idempotentes por `clientRef` (fila offline) e desfeitos uma vez só (índice único parcial).
+  - Contagem às cegas: a lista do celular não traz o saldo do sistema.
+  - Produto fora da lista entra só com confirmação.
+  - **Mudança de regra na aprovação:** o ajuste passa a ser contado − saldo no momento da contagem (`balanceAtCount`), preservando vendas e entradas posteriores. Contagens antigas, sem esse dado, mantêm o comportamento anterior.
+- **Pós-checagem:**
+  - backup feito;
+  - migração `20261114700000_inventory_mobile` aplicada, com RLS forçado em `inventory_count_entries`;
+  - API conectada como `distribuiflow_app`;
+  - `/inventario` 200 e a API de contagem 401 sem login;
+  - renova 200, radar 401;
+  - CI verde.
+- **Pendências/riscos:**
+  - a fila offline não foi testada com o sinal caindo de verdade (segue o mesmo padrão do app do vendedor);
+  - a leitura pela câmera de um celular real não foi testada.
+
 ## 2026-11-13 (Brasília) — Publicação G8 (etiquetas) e correção do foco das janelas
 - **Pedido:**
   - o usuário relatou que, ao digitar no segundo campo de uma janela, o cursor voltava para o primeiro;
