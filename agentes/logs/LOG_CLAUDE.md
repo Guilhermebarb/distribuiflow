@@ -1,0 +1,34 @@
+# LOG_CLAUDE — Trilha de auditoria das sessões do Claude
+
+Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
+
+## 2026-11-13 14:50 (Brasília) — Publicação G1 (arquivos para o contador) concluída após interrupção
+- **Pedido:** publicar a G1; o comando local foi interrompido pelo usuário durante o build remoto.
+- **Pré-checagem:**
+  - commit 30dc41a já estava no GitHub;
+  - no servidor: backup das 14:45 feito, build em andamento e a versão anterior no ar, saudável.
+- **Execução:** nenhuma ação repetida. O processo remoto terminou sozinho (build, `up -d`, `db-app-role.sh` às 14:50).
+- **Pós-checagem:**
+  - migração `20261114100000_accounting_export` aplicada;
+  - `accounting_exports` com RLS forçado;
+  - API conectada como `distribuiflow_app`;
+  - `/api/health` 200; download com token inválido 404; renova 200, radar 401 (normal);
+  - CI de 30dc41a verde.
+- **Pendências/riscos:** nenhuma.
+
+## 2026-11-13 (Brasília) — Inicialização da governança de agentes
+- **Pedido:** padronizar o repositório para agentes de IA (índice modular, regras globais, operação do Claude, segurança do `.gitignore`, relatório de economia de tokens).
+- **Pré-checagem:**
+  - raiz já enxuta (sem relatórios, dumps ou caches soltos);
+  - `.env`, `.env.docker` e `.env.pgtest` já ignorados;
+  - nenhum certificado ou exportação versionado;
+  - varredura de segredos nos arquivos versionados: só chaves **falsas** de teste (`$aact_hmlg_000…`) e a URL do banco local de desenvolvimento num comentário do `.env.example`.
+- **Execução:**
+  - `.gitignore` reforçado: `.env.*` com exceção dos exemplos; `*.pem`, `*.key`, `*.pfx` e `*.p12` (certificado A1), `*.crt`, `*.kdbx`, `*.enc`; dumps; exportações `*.pdf`, `*.xlsx`, `*.csv` e `*.zip`, com exceção de `docs/exemplos/` e fixtures de teste; pastas de saída ancoradas na raiz (`/reports/`, `/backups/`), porque sem âncora `reports/` escondia `apps/api/src/modules/reports/`;
+  - `README.md` refeito como índice (alerta para agentes, tabela da raiz, mapa modular com leitura sob demanda, comandos);
+  - criados `AGENTS.md`, `CLAUDE.md` e esta pasta de logs.
+- **Pós-checagem:**
+  - `git ls-files -ci --exclude-standard` vazio (nenhum arquivo versionado ficou ignorado);
+  - exemplos de `.env`, `docs/exemplos/extrato-demo.ofx` e `scripts/db-app-role.sql.tpl` continuam versionados.
+- **Pendências/riscos:**
+  - a publicação da etapa G1 (arquivos para o contador) foi interrompida localmente durante o build remoto; o processo continuou no servidor e o resultado é conferido antes de qualquer nova publicação.

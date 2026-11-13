@@ -1,16 +1,56 @@
+# ─── Dependências e saídas de build ───
 node_modules/
 dist/
+build/
 .next/
 coverage/
-.env
-.env.local
-*.log
-.pgdata/
-.pgdata-test/
 next-env.d.ts
 *.tsbuildinfo
-storage/
+__pycache__/
+.pytest_cache/
+
+# ─── Ambiente e segredos (nunca versionar) ───
+.env
+.env.*
+!**/.env.example
+!**/.env.*.example
 .env.docker
 .env.pgtest
+
+# Chaves, certificados (o A1 da NF-e é .pfx/.p12) e cofres
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.cer
+*.kdbx
+*.enc
+id_rsa*
+id_ed25519*
+
+# Credenciais e tokens em texto
+*credentials*.json
+*secret*.json
+*.token
+
+# ─── Dados locais e de produção ───
+.pgdata/
+.pgdata-test/
+storage/
 monitor/
 uploads/
+/backups/
+*.dump
+*.sql.gz
+
+# ─── Relatórios e exportações geradas (podem conter dados de clientes) ───
+*.log
+/reports/
+*.pdf
+*.xlsx
+*.csv
+*.zip
+# Exemplos e fixtures versionados de propósito
+!docs/exemplos/**
+!apps/api/test/fixtures/**

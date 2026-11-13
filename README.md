@@ -1,109 +1,65 @@
 # DistribuiFlow
 
-ERP SaaS para pequenas e médias **distribuidoras** brasileiras (bebidas, alimentos, limpeza, embalagens, materiais elétricos/hidráulicos, cosméticos, higiene e atacado em geral). Uma plataforma multiempresa, com os dados de cada empresa isolados, cobrindo estoque com conversão de embalagens, compras, PDV, frente de caixa, central de pedidos multicanal, financeiro e relatórios.
+ERP SaaS multiempresa para **depósitos e distribuidoras de bebidas e afins — do balcão ao atacado**: PDV e caixa, central de pedidos (WhatsApp, iFood, link próprio), entregas com rota, vendedor externo, estoque com embalagens e lotes, compras, financeiro com régua de cobrança, NF-e/NFC-e e relatórios. Em produção em `https://app.distribuiflow.tech`.
 
-> **Estado atual:** base funcional completa para homologação com cliente piloto. Emissão fiscal e Pix reais dependem de provedores externos (ver [integrações](docs/integracoes.md)). Leia as [pendências conhecidas](docs/pendencias.md) e o [checklist de produção](docs/checklist-producao.md) antes de colocar clientes reais.
+> [!IMPORTANT]
+> **Agentes de IA:** antes de qualquer intervenção, leiam [`AGENTS.md`](AGENTS.md) (regras do repositório) e [`CLAUDE.md`](CLAUDE.md) (operação do Claude). **Nunca carreguem o repositório inteiro no contexto**: usem este índice para ir direto à pasta certa e leiam sob demanda (busca por padrão, leitura com limite de linhas).
 
-## Funcionalidades
+## Arquivos da raiz
 
-| Área | O que faz |
-|---|---|
-| Acesso | Cadastro da empresa, login, recuperação de senha por token, bloqueio após tentativas, sessões/dispositivos, CSRF, limite de requisições |
-| Multiempresa e permissões | Isolamento por empresa em todas as consultas; 6 perfis padrão + permissões individuais por usuário; verificação sempre no servidor |
-| Produtos | Embalagens (CX × 24 UN…), códigos de barras por embalagem, tabelas de preço, atacado, histórico de custo/preço, importação/exportação CSV, edição em lote |
-| Estoque | Livro de movimentações auditável, custo médio, bloqueio de estoque negativo, estornos, inventário com aprovação, reservas por pedido |
-| Compras | Pedido → aprovação → recebimento parcial → conferência → estoque → contas a pagar; rateio de frete; pré-importação de XML de NF-e |
-| PDV (tela cheia) | Leitura de código de barras, atalhos F2–F10, pagamentos mistos, troco, Pix integrado (sandbox), venda a prazo, comprovante não fiscal |
-| Frente de caixa | Abertura, sangria, suprimento, fechamento com diferença, conferência e correção auditada |
-| Central de pedidos | Kanban multicanal (WhatsApp, telefone, balcão, link próprio, iFood, Zé Delivery…), reserva de estoque, pedido vira venda, mensagens prontas para WhatsApp, **link público de pedidos** para o cliente |
-| Financeiro | Contas a pagar/receber com parcelas, baixas parciais com juros/desconto, estornos, transferências, **conciliação bancária por OFX**, fluxo de caixa realizado/projetado, DRE gerencial |
-| Relatórios | 21 relatórios com filtros e exportação CSV / impressão em PDF; dashboard com indicadores reais |
-| Integrações | Consulta CNPJ/CEP, extrato OFX, Pix (sandbox), fiscal (adaptador de teste), e-mail SMTP, WhatsApp por link |
-| Plataforma SaaS | Painel separado: empresas, planos editáveis, suspensão/reativação, faturas, MRR — sem acesso aos dados operacionais |
+| Arquivo | Função | Quando consultar |
+|---|---|---|
+| `README.md` | Índice do projeto (este arquivo) | Sempre primeiro |
+| `AGENTS.md` | Regras globais: segurança, fluxo pré/pós-checagem, segredos, stack | Antes de qualquer alteração |
+| `CLAUDE.md` | Papel do Claude, roteamento de modelos/subagentes, log | Início de cada sessão do Claude |
+| `package.json` | Workspaces npm e scripts de raiz | Comandos de build/teste |
+| `docker-compose.yml` | Serviços (postgres, api, web, api-test) | Implantação e testes em contêiner |
+| `.env.example` / `.env.docker.example` | Modelos de variáveis (sem segredos) | Configurar ambiente |
+| `.gitignore` | Bloqueio de segredos, certificados e exportações | Ao criar tipos novos de arquivo |
+| `agentes/logs/` | Trilha de auditoria das sessões de agentes | Registrar marcos e decisões |
 
-## Tecnologia
+## Mapa modular (leitura sob demanda)
 
-- **API:** Node.js 22+, NestJS 11, Prisma 6, PostgreSQL 17, Zod, OpenAPI
-- **Web:** Next.js 15 (App Router), React 19, Tailwind CSS 4, TanStack Query, React Hook Form, Recharts, Lucide
-- **Monorepo:** npm workspaces — `apps/api`, `apps/web`, `packages/shared`
-- **Testes:** Jest + Supertest (integração ponta a ponta contra PostgreSQL), `node:test` no pacote compartilhado
-- **Infra:** Docker / Docker Compose, GitHub Actions (CI com PostgreSQL real)
+| Caminho | Escopo | Como acessar |
+|---|---|---|
+| `apps/api/src/modules/<domínio>/` | API NestJS por domínio: `auth`, `tenancy` (empresas, planos, permissões), `catalog`, `stock`, `purchases`, `sales`, `cash`, `orders` (pedidos, entregas, vendedor externo), `finance` (incl. régua de cobrança), `fiscal` (Focus NFe, contador), `payments` (Asaas, Mercado Pago), `integrations` (WhatsApp, iFood, OFX, CNPJ/CEP), `billing`, `platform`, `reports`, `automations`, `files` | Grep pelo nome da rota/serviço; abrir só o arquivo do domínio |
+| `apps/api/src/common/`, `src/prisma/` | Contexto/permissões, erros, dinheiro, Excel, Prisma + RLS (`tenantContext`) | Ao mexer em regras transversais |
+| `apps/api/prisma/schema.prisma` | Modelo de dados (grande) | Grep por `model <Nome>`; nunca ler inteiro |
+| `apps/api/prisma/migrations/` | Migrações (só adicionar, nunca editar as aplicadas) | Ver apenas a mais recente como modelo |
+| `apps/api/test/` | Testes de integração Jest + Supertest (Postgres real) | Abrir o `*.spec.ts` do domínio alterado |
+| `apps/web/src/app/` | Telas Next.js: `(app)/` internas, `pdv`, `entregador`, `vendedor`, `loja`, `plataforma`, `(auth)`, `(legal)` | Pela rota da tela |
+| `apps/web/src/components/`, `src/lib/` | Componentes (UI, integrações, cobrança…) e utilitários (api, formatação, pedidos, ajuda) | Grep pelo componente |
+| `packages/shared/src/` | Permissões e perfis, módulos do negócio, conversão de embalagens | Ao criar permissão/perfil/módulo |
+| `scripts/` | Banco local (PGlite), backup/restauração, papel restrito do banco (RLS), vigia, limpeza Docker | Operação/implantação |
+| `docs/` | Arquitetura, modelo de dados, API/OpenAPI, integrações, implantação, pendências, checklist | O documento do assunto, não a pasta toda |
+| `.github/workflows/` | CI (testes com Postgres real) e monitor externo | Ao mexer em pipeline |
 
-Detalhes em [docs/arquitetura.md](docs/arquitetura.md).
-
-## Início rápido
-
-### Opção A — Docker (recomendado, PostgreSQL real)
-
-```bash
-cp .env.docker.example .env.docker      # troque as senhas e segredos
-docker compose --env-file .env.docker up -d --build
-```
-
-Acesse http://localhost:3000 e clique em **Cadastrar empresa**. Para dados de demonstração:
+## Ambiente e execução
 
 ```bash
-docker compose --env-file .env.docker run --rm -e NODE_ENV=development api npm run seed
-```
-
-### Opção B — Desenvolvimento local sem Docker
-
-Pré-requisitos: Node.js 22+ e npm. Sem PostgreSQL instalado, use o banco embutido (PGlite).
-
-```bash
-npm install
-npm run build:shared
+npm install && npm run build:shared
 cp .env.example apps/api/.env
-npm run db:start                 # terminal 1 — banco local (PGlite, porta 54320)
-npm run prisma:deploy -w @distribuiflow/api    # aplica as migrações
-npm run db:seed                  # empresa de demonstração
-npm run dev:api                  # terminal 2 — API em http://localhost:3333/api (docs: /api/docs)
-npm run dev:web                  # terminal 3 — Web em http://localhost:3000
+npm run db:start                              # banco local PGlite (porta 54320)
+npm run prisma:deploy -w @distribuiflow/api   # migrações
+npm run db:seed                               # empresa [DEMO] — nunca em produção
+npm run dev:api                               # http://localhost:3333/api (docs: /api/docs)
+npm run dev:web                               # http://localhost:3000
 ```
 
-> O PGlite tem **uma única conexão**: serve para desenvolvimento, não para homologação/produção. Com PostgreSQL instalado, aponte `DATABASE_URL` para ele (sem `connection_limit=1&pgbouncer=true`).
-
-**Login de demonstração** (somente ambiente local, dados marcados `[DEMO]`):
-`proprietario@demo.distribuiflow.local` / `Demo12345` — operador de caixa: `caixa@demo.distribuiflow.local` / `Demo12345`.
-Para gerar compras e vendas de exemplo: `node scripts/demo-activity.mjs` (com a API rodando).
+Docker: `cp .env.docker.example .env.docker` (troque segredos) e `docker compose --env-file .env.docker up -d --build`.
+Login local de demonstração: `proprietario@demo.distribuiflow.local` / `Demo12345`.
 
 ## Testes
 
 ```bash
-npm test                                         # pacote compartilhado + API (PGlite em memória)
-TEST_DATABASE_URL=postgresql://user:senha@localhost:5432/distribuiflow_test npm test -w @distribuiflow/api
-docker compose --env-file .env.docker --profile test run --rm api-test   # contra o Postgres do compose
+npm run typecheck
+npm test                                                     # shared + API (PGlite em memória)
+TEST_DATABASE_URL=postgresql://... npm test -w @distribuiflow/api   # Postgres real, com RLS e usuário restrito
+docker compose --env-file .env.docker --profile test run --rm api-test
 ```
 
-Use **sempre** um banco exclusivo para testes. Resultados e cobertura: [docs/relatorio-de-testes.md](docs/relatorio-de-testes.md).
-
-## Scripts úteis
-
-| Comando | Para quê |
-|---|---|
-| `npm run typecheck` | Tipos da API e do frontend |
-| `npm run build` | Build de produção de tudo |
-| `npm run openapi -w @distribuiflow/api` | Regera [docs/api/openapi.json](docs/api/openapi.json) |
-| `node scripts/demo-ofx.mjs` | Gera extrato OFX de exemplo a partir da empresa demo |
-| `./scripts/backup.sh` / `./scripts/restore-test.sh` | Backup do PostgreSQL e teste de restauração |
+Use sempre um banco **exclusivo** para testes. CI: GitHub Actions a cada push.
 
 ## Documentação
 
-- [Arquitetura](docs/arquitetura.md) — módulos, multiempresa, segurança, regras de estoque e financeiro
-- [Modelo de dados](docs/modelo-de-dados.md) — diagrama e tabelas
-- [API](docs/api.md) — autenticação, erros, idempotência e [especificação OpenAPI](docs/api/openapi.json)
-- [Integrações](docs/integracoes.md) — o que existe, o que é sandbox e o que falta para produção
-- [Implantação](docs/implantacao.md) — Docker, HTTPS, variáveis, backups, monitoramento
-- [Relatório de testes](docs/relatorio-de-testes.md)
-- [Pendências conhecidas](docs/pendencias.md)
-- [Checklist de produção](docs/checklist-producao.md)
-
-## Estrutura
-
-```
-apps/api        API NestJS (src/modules/<domínio>, prisma/, test/)
-apps/web        Frontend Next.js (src/app/(app) telas internas, pdv, loja pública, plataforma)
-packages/shared Permissões, conversão de embalagens, rótulos comuns
-scripts/        Banco local, dados de demonstração, backup, docker
-docs/           Documentação
-```
+[Arquitetura](docs/arquitetura.md) · [Modelo de dados](docs/modelo-de-dados.md) · [API](docs/api.md) · [Integrações](docs/integracoes.md) · [Implantação](docs/implantacao.md) · [Pendências](docs/pendencias.md) · [Checklist de produção](docs/checklist-producao.md) · [Relatório de testes](docs/relatorio-de-testes.md)
