@@ -117,7 +117,7 @@ export default function PlatformPage() {
           <Field label="Nome"><Input value={editPlan.name} onChange={(e) => setEditPlan({ ...editPlan, name: e.target.value })} /></Field>
           <Field label="Preço mensal (R$)"><Input value={editPlan.priceMonthly} onChange={(e) => setEditPlan({ ...editPlan, priceMonthly: e.target.value })} /></Field>
           <div className="grid grid-cols-2 gap-2"><Field label="Máx. usuários"><Input value={editPlan.maxUsers ?? ''} onChange={(e) => setEditPlan({ ...editPlan, maxUsers: e.target.value })} /></Field><Field label="Máx. unidades"><Input value={editPlan.maxUnits ?? ''} onChange={(e) => setEditPlan({ ...editPlan, maxUnits: e.target.value })} /></Field></div>
-          <Field label="Recursos (separados por vírgula)" hint="stock, purchases, sales, cash, finance_basic, price_lists, advanced_permissions, extra_reports, integrations, automations"><Input value={editPlan.featuresText} onChange={(e) => setEditPlan({ ...editPlan, featuresText: e.target.value })} /></Field>
+          <Field label="Recursos (separados por vírgula)" hint="stock, purchases, sales, cash, finance_basic, price_lists, advanced_permissions, extra_reports, integrations, automations, deliveries, field_sales"><Input value={editPlan.featuresText} onChange={(e) => setEditPlan({ ...editPlan, featuresText: e.target.value })} /></Field>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!editPlan.active} onChange={(e) => setEditPlan({ ...editPlan, active: e.target.checked })} /> Ativo para novas contratações</label>
           <p className="text-xs text-muted">Alterar o preço não muda assinaturas existentes (o valor contratado é mantido).</p>
         </div>}

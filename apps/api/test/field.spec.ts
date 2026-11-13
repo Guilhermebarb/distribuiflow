@@ -22,7 +22,7 @@ describe('Vendedor externo', () => {
   beforeAll(async () => {
     await startApp();
     prisma = app.get(PrismaService);
-    const r = await registerCompany(undefined, undefined, 'pro');
+    const r = await registerCompany(undefined, undefined, 'business');
     api = r.api; tenantId = r.tenantId;
     ({ productId } = await setupStore(api, { boxes: 2 })); // 48 UN a R$ 4,00; CX = 24 UN
     seller = await userWithRole(api, 'seller');
@@ -35,6 +35,18 @@ describe('Vendedor externo', () => {
     c3 = await mk('Mercadinho Sem Dono');
   });
   afterAll(async () => { await app.close(); });
+
+  it('vendedor externo é do plano Business: no Pro não monta carteira nem tira pedido', async () => {
+    const pro = await registerCompany(undefined, undefined, 'pro');
+    const s = await userWithRole(pro.api, 'seller');
+    const sid = (await s.get('/auth/me')).body.user.id;
+    const cust = (await pro.api.post('/customers', { name: 'Cliente Pro' })).body.id;
+    const a = await pro.api.post('/field/assign', { sellerId: sid, customerIds: [cust] });
+    expect(a.status).toBe(403);
+    expect(a.body).toMatchObject({ code: 'PLAN_FEATURE' });
+    expect(a.body.message).toContain('plano Business');
+    expect((await s.post('/field/visits', { customerId: cust, reason: 'teste', clientRef: `x-${uid()}` })).body.code).toBe('PLAN_FEATURE');
+  });
 
   it('gestor monta as carteiras; vendedor não acessa clientes nem a central', async () => {
     expect((await seller.get('/customers')).status).toBe(403);

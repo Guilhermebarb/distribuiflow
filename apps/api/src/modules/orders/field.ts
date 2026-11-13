@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Injectable, Param, Post, Put, Query } 
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
-import { Ctx, Perms, RequestContext } from '../../common/context';
+import { Ctx, Feature, Perms, RequestContext } from '../../common/context';
 import { BusinessError, Forbidden, NotFound } from '../../common/errors';
 import { D, money, sum } from '../../common/money';
 import { ZBody, zPositiveDecimal } from '../../common/zod';
@@ -315,6 +315,7 @@ export class FieldSalesController {
 
   @Post('orders')
   @Perms('field.sell')
+  @Feature('field_sales')
   @ZBody(orderSchema)
   order(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof orderSchema>) {
     return this.field.createOrder(ctx, body);
@@ -322,6 +323,7 @@ export class FieldSalesController {
 
   @Post('visits')
   @Perms('field.sell')
+  @Feature('field_sales')
   @ZBody(visitSchema)
   visit(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof visitSchema>) {
     return this.field.visit(ctx, body);
@@ -342,6 +344,7 @@ export class FieldSalesController {
 
   @Put('goals')
   @Perms('field.manage')
+  @Feature('field_sales')
   @ZBody(goalSchema)
   goal(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof goalSchema>) {
     return this.field.setGoal(ctx, body);
@@ -350,6 +353,7 @@ export class FieldSalesController {
   @Post('assign')
   @HttpCode(200)
   @Perms('field.manage')
+  @Feature('field_sales')
   @ZBody(assignSchema)
   assign(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof assignSchema>) {
     return this.field.assign(ctx, body);

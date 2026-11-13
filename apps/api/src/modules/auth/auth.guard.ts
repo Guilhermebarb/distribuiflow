@@ -99,7 +99,13 @@ export class AuthGuard implements CanActivate {
     if (missing.length) throw new Forbidden(`Permissão necessária: ${missing.join(', ')}`);
     const feature = this.reflector.getAllAndOverride<string>(FEATURE, targets);
     if (feature && !membership.tenant.subscription?.plan?.features.some((f) => f.featureKey === feature)) {
-      throw new Forbidden('Recurso não incluído no plano contratado. Veja os planos em Configurações › Assinatura.', 'PLAN_FEATURE');
+      const which: Record<string, string> = {
+        deliveries: 'Entregas e rotas fazem parte dos planos Pro e Business.',
+        field_sales: 'Vendedor externo faz parte do plano Business.',
+        integrations: 'Integrações fazem parte dos planos Pro e Business.',
+        automations: 'Automações fazem parte do plano Business.',
+      };
+      throw new Forbidden(`${which[feature] ?? 'Recurso não incluído no plano contratado.'} Veja os planos em Configurações › Assinatura.`, 'PLAN_FEATURE');
     }
     return true;
   }

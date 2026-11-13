@@ -162,7 +162,9 @@ const FEATURES: [string, string][] = [
   ['price_lists', 'Tabelas de preço por cliente'],
   ['advanced_permissions', 'Permissões personalizadas por usuário'],
   ['extra_reports', 'Relatórios avançados'],
-  ['integrations', 'Integrações (Pix e boleto, notas fiscais, conciliação bancária)'],
+  ['integrations', 'Integrações: Pix e boleto, WhatsApp oficial, iFood, maquininha, régua de cobrança'],
+  ['deliveries', 'Entregas e rotas: romaneio, app do entregador e acerto no caixa'],
+  ['field_sales', 'Vendedor externo: carteira, visitas, pedido no celular e metas'],
   ['automations', 'Automações: resumo do dia e alerta de estoque mínimo por e-mail'],
 ];
 

@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Injectable, Param, Patch, Post, Query 
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AuditService, SequenceService } from '../../common/audit.service';
-import { Ctx, Perms, RequestContext } from '../../common/context';
+import { Ctx, Feature, Perms, RequestContext } from '../../common/context';
 import { BusinessError, Forbidden, NotFound } from '../../common/errors';
 import { D, money, sum } from '../../common/money';
 import { ZBody, zPositiveDecimal } from '../../common/zod';
@@ -369,6 +369,7 @@ export class DeliveriesController {
 
   @Post('routes')
   @Perms('deliveries.manage')
+  @Feature('deliveries')
   @ZBody(routeSchema)
   create(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof routeSchema>) {
     return this.deliveries.create(ctx, body);
@@ -382,6 +383,7 @@ export class DeliveriesController {
 
   @Patch('routes/:id')
   @Perms('deliveries.manage')
+  @Feature('deliveries')
   @ZBody(updateSchema)
   update(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof updateSchema>) {
     return this.deliveries.update(ctx, id, body);
@@ -390,6 +392,7 @@ export class DeliveriesController {
   @Post('routes/:id/start')
   @HttpCode(200)
   @Perms('deliveries.manage')
+  @Feature('deliveries')
   start(@Ctx() ctx: RequestContext, @Param('id') id: string) {
     return this.deliveries.start(ctx, id);
   }

@@ -41,6 +41,13 @@ export function useMe() {
   return useQuery<Me>({ queryKey: ['me'], queryFn: () => api('/auth/me'), staleTime: 60_000 });
 }
 
+/** Recurso incluído no plano da empresa (ex.: 'deliveries', 'field_sales'). */
+export function usePlanFeature(key: string) {
+  const { data } = useMe();
+  const f = data?.activeTenant?.plan?.features;
+  return f ? f.includes(key) : true;
+}
+
 /** Módulos do negócio (o que a empresa usa). Sem escolha registrada, tudo ligado. */
 export function useModules() {
   const { data } = useMe();

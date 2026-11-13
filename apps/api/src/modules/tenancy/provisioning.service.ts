@@ -5,8 +5,8 @@ import { Tx } from '../../prisma/prisma.service';
 
 export const DEFAULT_PLANS = [
   { code: 'essencial', name: 'Essencial', priceMonthly: '149.00', maxUsers: 2, maxUnits: 1, features: ['stock', 'purchases', 'sales', 'cash', 'finance_basic'] },
-  { code: 'pro', name: 'Pro', priceMonthly: '249.00', maxUsers: 5, maxUnits: 1, features: ['stock', 'purchases', 'sales', 'cash', 'finance_basic', 'price_lists', 'advanced_permissions', 'extra_reports', 'integrations'] },
-  { code: 'business', name: 'Business', priceMonthly: '399.00', maxUsers: 15, maxUnits: 3, features: ['stock', 'purchases', 'sales', 'cash', 'finance_basic', 'price_lists', 'advanced_permissions', 'extra_reports', 'integrations', 'automations'] },
+  { code: 'pro', name: 'Pro', priceMonthly: '249.00', maxUsers: 5, maxUnits: 1, features: ['stock', 'purchases', 'sales', 'cash', 'finance_basic', 'price_lists', 'advanced_permissions', 'extra_reports', 'integrations', 'deliveries'] },
+  { code: 'business', name: 'Business', priceMonthly: '399.00', maxUsers: 15, maxUnits: 3, features: ['stock', 'purchases', 'sales', 'cash', 'finance_basic', 'price_lists', 'advanced_permissions', 'extra_reports', 'integrations', 'automations', 'deliveries', 'field_sales'] },
 ];
 
 export interface ProvisionInput {

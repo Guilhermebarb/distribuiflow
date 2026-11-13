@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Bike, CheckCircle2, MapPin, Printer, Route, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { PlanLock } from '@/components/plan-lock';
 import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, ConfirmDialog, DataTable, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -203,6 +204,7 @@ export default function DeliveriesPage() {
           <Button variant={tab === 'routes' ? 'primary' : 'secondary'} onClick={() => setTab('routes')}>Rotas</Button>
           <Button variant={tab === 'new' ? 'primary' : 'secondary'} onClick={() => setTab('new')}><Route className="h-4 w-4" /> Montar rota</Button>
         </div>} />
+      <PlanLock feature="deliveries" plan="dos planos Pro e Business" what="Entregas e rotas" />
       {tab === 'new' ? <NewRoute onCreated={(r) => { setTab('routes'); setOpenId(r.id); }} /> : (
         <Card actions={<Select className="w-48" value={status} onChange={(e) => setStatus(e.target.value)}><option value="open">Em andamento</option><option value="SETTLED">Acertadas</option><option value="CANCELLED">Canceladas</option><option value="">Todas</option></Select>}>
           {routes.isLoading ? <Spinner /> : (

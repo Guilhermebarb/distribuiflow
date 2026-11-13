@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { MapPin, Target, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { PlanLock } from '@/components/plan-lock';
 import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, PageHeader, Select, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
 import { brl, cn, date, parseDecimal } from '@/lib/format';
@@ -88,6 +89,7 @@ export default function SalesTeamPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="Equipe de vendas" description="Vendedores externos: carteiras, metas do mês, vendas e visitas. Os pedidos tirados na rua caem na Central de pedidos." />
+      <PlanLock feature="field_sales" plan="do plano Business" what="Vendedor externo" />
       {sellers.isLoading ? <Spinner /> : !list.length ? (
         <Card><p className="text-sm">Nenhum vendedor externo. Cadastre em <Link href="/usuarios" className="text-brand">Usuários</Link> com o perfil <b>Vendedor externo</b>: ele usa o celular (endereço <code>/vendedor</code>) e vê só a carteira dele.</p></Card>
       ) : (<>

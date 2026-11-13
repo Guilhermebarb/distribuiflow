@@ -35,6 +35,13 @@ describe('Entregas e rotas', () => {
   });
   afterAll(async () => { await app.close(); });
 
+  it('entregas e rotas são dos planos Pro e Business: no Essencial não monta rota', async () => {
+    const e = await registerCompany();
+    const r = await e.api.post('/deliveries/routes', { orderIds: ['x'] });
+    expect(r.status).toBe(403);
+    expect(r.body.message).toContain('Pro e Business');
+  });
+
   it('entregador só vê as próprias entregas; não acessa pedidos nem a montagem', async () => {
     expect((await driver.get('/orders')).status).toBe(403);
     expect((await driver.get('/deliveries/available')).status).toBe(403);

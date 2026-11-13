@@ -4,11 +4,19 @@ import { LayoutGrid } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
+import { usePlanFeature } from './providers';
 import { Button, Card, ErrorBox } from './ui';
 
 /** Configurações › Módulos: o que a empresa usa. Desligar só esconde do menu; nada é apagado. */
 export function ModulesCard() {
   const qc = useQueryClient();
+  const hasDeliveries = usePlanFeature('deliveries');
+  const hasField = usePlanFeature('field_sales');
+  const planNote: Record<string, string | null> = {
+    field: hasField ? null : 'Vendedor externo: plano Business',
+    delivery: hasDeliveries ? null : 'Entregas e rotas: planos Pro e Business',
+    wholesale: hasDeliveries ? null : 'Rotas de entrega: planos Pro e Business',
+  };
   const { data } = useQuery({ queryKey: ['settings-modules'], queryFn: () => api('/settings/modules') });
   const [mods, setMods] = useState<Record<string, boolean> | null>(null);
   useEffect(() => { if (data && !mods) setMods(data.modules); }, [data]); // eslint-disable-line
@@ -27,7 +35,7 @@ export function ModulesCard() {
         {data.catalog.map((m: any) => (
           <label key={m.key} className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-3 text-sm ${mods[m.key] ? 'border-brand bg-brand/5' : 'border-base'}`}>
             <input type="checkbox" className="mt-1" checked={!!mods[m.key]} onChange={(e) => setMods({ ...mods, [m.key]: e.target.checked })} />
-            <span><span className="font-medium">{m.label}</span><span className="block text-xs text-muted">{m.hint}</span></span>
+            <span><span className="font-medium">{m.label}</span><span className="block text-xs text-muted">{m.hint}</span>{planNote[m.key] && <span className="mt-1 inline-block rounded bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning">{planNote[m.key]}</span>}</span>
           </label>
         ))}
       </div>
