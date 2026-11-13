@@ -712,6 +712,8 @@ model InventoryItem {
   countedQty  Decimal?  @db.Decimal(18, 3)
   countedAt   DateTime?
   countedById String?
+  /// Saldo do sistema no momento da (última) contagem: a aprovação preserva as vendas feitas depois dela
+  balanceAtCount Decimal? @db.Decimal(18, 3)
   inventory   Inventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
 
   @@unique([inventoryId, productId])
@@ -2042,4 +2044,23 @@ model AssetLoan {
   @@index([tenantId, assetId])
   @@index([tenantId, customerId])
   @@map("asset_loans")
+}
+
+/// Lançamentos de contagem (celular): cada leitura soma na contagem do item; negativo = desfazer.
+model InventoryCountEntry {
+  id          String   @id @default(cuid())
+  tenantId    String
+  inventoryId String
+  productId   String
+  quantity    Decimal  @db.Decimal(18, 3)
+  unitCode    String?
+  unitQty     Decimal? @db.Decimal(18, 3)
+  undoOfId    String?
+  clientRef   String
+  userId      String
+  createdAt   DateTime @default(now())
+
+  @@unique([tenantId, clientRef])
+  @@index([tenantId, inventoryId, createdAt])
+  @@map("inventory_count_entries")
 }

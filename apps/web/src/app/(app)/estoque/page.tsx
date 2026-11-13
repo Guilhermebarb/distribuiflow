@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRightLeft, CalendarClock, ClipboardCheck, Plus, RotateCcw, SlidersHorizontal, Warehouse } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
@@ -157,7 +158,7 @@ function Inventories() {
   const [openId, setOpenId] = useState<string | null>(null);
   const create = useAction(() => api('/stock/inventories', { body: { description: desc || undefined, categoryId: categoryId || undefined } }), { success: 'Inventário criado', invalidate: ['inventories'], onSuccess: (r: any) => { setNewOpen(false); setOpenId(r.id); } });
   return (
-    <Card title="Inventários" actions={can('stock.inventory') && <Button size="sm" onClick={() => setNewOpen(true)}><Plus className="h-4 w-4" /> Novo inventário</Button>}>
+    <Card title="Inventários" actions={can('stock.inventory') && <div className="flex gap-2"><Link href="/inventario"><Button size="sm" variant="secondary">Contar pelo celular</Button></Link><Button size="sm" onClick={() => setNewOpen(true)}><Plus className="h-4 w-4" /> Novo inventário</Button></div>}>
       {isLoading ? <Spinner /> : (
         <DataTable rows={data ?? []} onRowClick={(r) => setOpenId(r.id)} empty={<Empty title="Nenhum inventário" description="Crie uma contagem para comparar o físico com o sistema." />} columns={[
           { key: 'number', label: 'Nº', render: (i: any) => `#${i.number}` }, { key: 'description', label: 'Descrição' },

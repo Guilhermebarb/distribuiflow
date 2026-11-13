@@ -184,9 +184,11 @@ export class StockController {
     if (!inv) throw new NotFound('Inventário');
     if (inv.status !== 'OPEN') throw new BusinessError('INVENTORY_LOCKED', 'Inventário não está aberto para contagem');
     for (const item of body.items) {
+      // Saldo neste momento: a aprovação preserva as vendas feitas depois da contagem.
+      const balanceAtCount = await this.prisma.tx((tx) => this.stock.balanceOf(tx, ctx.tenantId, item.productId, inv.warehouseId));
       const r = await this.prisma.inventoryItem.updateMany({
         where: { inventoryId: id, productId: item.productId, tenantId: ctx.tenantId },
-        data: { countedQty: item.countedQty, countedAt: new Date(), countedById: ctx.userId },
+        data: { countedQty: item.countedQty, countedAt: new Date(), countedById: ctx.userId, balanceAtCount },
       });
       if (!r.count) throw new BusinessError('ITEM_NOT_IN_INVENTORY', 'Produto não pertence a este inventário');
     }
@@ -216,8 +218,10 @@ export class StockController {
       await this.stock.lockBalances(tx, ctx.tenantId, inv.warehouseId, inv.items.map((i) => i.productId));
       const adjustments: { productId: string; quantity: string }[] = [];
       for (const item of inv.items) {
+        // Ajuste = contado − saldo no momento da contagem (o que entrou/saiu depois continua valendo).
+        // Contagens antigas, sem esse registro, igualam ao saldo atual.
         const current = await this.stock.balanceOf(tx, ctx.tenantId, item.productId, inv.warehouseId);
-        const diff = D(item.countedQty!).minus(current);
+        const diff = D(item.countedQty!).minus(item.balanceAtCount ?? current);
         if (diff.isZero()) continue;
         const m = await this.stock.move(tx, { ...ctx, permissions: new Set([...ctx.permissions, 'stock.negative']) }, {
           productId: item.productId, warehouseId: inv.warehouseId, type: 'INVENTORY', quantity: diff,

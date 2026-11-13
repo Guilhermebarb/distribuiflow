@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Bell, HelpCircle, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt, Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X, Bike, Target, BadgePercent, HandCoins, Recycle, Tag } from 'lucide-react';
+import { BarChart3, Bell, HelpCircle, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt, Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X, Bike, Target, BadgePercent, HandCoins, Recycle, Tag, ScanBarcode } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -36,6 +36,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: '/promocoes', label: 'Promoções e combos', icon: BadgePercent, perm: 'products.view' },
       { href: '/etiquetas', label: 'Etiquetas', icon: Tag, perm: 'products.view' },
       { href: '/estoque', label: 'Estoque', icon: Boxes, perm: 'stock.view' },
+      { href: '/inventario', label: 'Inventário pelo celular', icon: ScanBarcode, perm: 'stock.inventory' },
       { href: '/compras', label: 'Compras', icon: ClipboardList, perm: 'purchases.view' },
       { href: '/clientes', label: 'Clientes', icon: Users, perm: 'customers.view' },
       { href: '/vasilhames', label: 'Vasilhames e comodato', icon: Recycle, perm: 'customers.view' },
