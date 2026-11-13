@@ -2,6 +2,26 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-13 (Brasília) — Publicação G7 (vasilhames e comodato)
+- **Pedido:** etapa G7 da lista de melhorias.
+- **Pré-checagem:** suíte completa local com 186 testes verdes (4 novos); typecheck da API e build da web ok.
+- **Execução:** commit abba175.
+  - Vasilhames: tipos de vasilhame com valor do casco e vínculo com produto.
+  - Checkout com `containerReturns`: a troca é o padrão e a diferença exige cliente identificado.
+  - Cancelamento desfaz os movimentos de casco; devolução de produto abate só a dívida da própria venda.
+  - Receber e cobrar cascos; a cobrança gera conta a receber.
+  - Comodato: equipamento com um empréstimo ativo por vez (índice único parcial), consumo mínimo comparado com as compras do mês, termo para imprimir e devolução.
+- **Pós-checagem:**
+  - backup feito;
+  - migração `20261114600000_containers_assets` aplicada, com RLS forçado em `container_types`, `container_movements`, `assets` e `asset_loans`;
+  - API conectada como `distribuiflow_app`;
+  - `/vasilhames` e `/pdv` 200; renova 200; radar 401;
+  - CI verde.
+- **Pendências/riscos:**
+  - pedidos entregues pela central e pelas rotas usam troca completa: ainda não há campo de vazios recebidos nessas telas;
+  - o termo de comodato é um modelo simples e precisa de revisão do advogado;
+  - as telas não foram testadas visualmente.
+
 ## 2026-11-13 (Brasília) — Publicação G6 (fidelidade e cashback)
 - **Pedido:** etapa G6 da lista de melhorias.
 - **Pré-checagem:** suíte completa local com 182 testes verdes (4 novos); typecheck da API e build da web ok.
