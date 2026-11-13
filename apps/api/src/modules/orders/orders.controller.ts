@@ -55,6 +55,7 @@ const deliverSchema = z.object({
     pixChargeId: z.string().optional(), cardBrand: z.string().max(30).optional(), authorizationCode: z.string().max(40).optional(), cardInstallments: z.number().int().min(1).max(24).optional(),
   })).max(10),
   onAccount: z.object({ installments: z.number().int().min(1).max(24), firstDueDays: z.number().int().min(0).max(365), intervalDays: z.number().int().min(1).max(365) }).optional(),
+  containerReturns: z.array(z.object({ containerTypeId: z.string().max(64), quantity: zNonNegDecimal })).max(20).optional(),
 });
 const publicOrderSchema = z.object({
   customerName: z.string().min(2).max(120),

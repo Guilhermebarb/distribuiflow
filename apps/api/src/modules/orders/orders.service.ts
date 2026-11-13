@@ -334,7 +334,7 @@ export class OrdersService {
    * Entrega: o pedido vira venda (mesmas regras do PDV: caixa aberto, preço, estoque, pagamentos).
    * A reserva é liberada e consumida pela baixa da venda na mesma transação.
    */
-  async deliver(ctx: Ctx, id: string, input: { payments: any[]; onAccount?: { installments: number; firstDueDays: number; intervalDays: number } }) {
+  async deliver(ctx: Ctx, id: string, input: { payments: any[]; onAccount?: { installments: number; firstDueDays: number; intervalDays: number }; containerReturns?: { containerTypeId: string; quantity: string }[] }) {
     if (!ctx.permissions.has('sales.create')) throw new Forbidden('Finalizar pedido gera uma venda: requer a permissão "Registrar vendas no PDV"');
     const existing = await this.prisma.order.findFirst({ where: { id, tenantId: ctx.tenantId } });
     if (!existing) throw new NotFound('Pedido');
@@ -355,6 +355,7 @@ export class OrdersService {
           deliveryFee: o.deliveryFee.toString(),
           payments: appPaid ? [] : input.payments,
           onAccount: appPaid ? { installments: 1, firstDueDays: 30, intervalDays: 30 } : input.onAccount,
+          containerReturns: input.containerReturns,
           notes: `Pedido #${o.number} (${CHANNEL_LABELS[o.channel]}${o.externalRef ? ` ${o.externalRef}` : ''})`,
         },
         { orderId: o.id, discountPreAuthorized: true, unitPrices: o.items.map((i) => i.unitPrice.toString()), intermediaryCredit: appPaid ? `Repasse ${CHANNEL_LABELS[o.channel]} — pedido ${o.externalRef ?? '#' + o.number}` : undefined },

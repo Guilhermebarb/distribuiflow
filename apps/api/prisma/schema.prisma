@@ -428,6 +428,9 @@ model Product {
   tracksLots      Boolean          @default(false)
   /// Combo/kit: não tem estoque próprio; vender ou reservar baixa os componentes
   isKit           Boolean          @default(false)
+  /// Vasilhame retornável que acompanha cada unidade base (ex.: 1 garrafa 600ml)
+  containerTypeId String?
+  containerQty    Decimal          @default(0) @db.Decimal(10, 3)
   trackLots       Boolean          @default(false)
   active          Boolean          @default(true)
   createdAt       DateTime         @default(now())
@@ -1956,4 +1959,87 @@ model LoyaltyEntry {
   @@index([tenantId, customerId, createdAt])
   @@index([tenantId, saleId])
   @@map("loyalty_entries")
+}
+
+/// Tipo de vasilhame retornável (garrafa, engradado, galão, barril).
+model ContainerType {
+  id           String   @id @default(cuid())
+  tenantId     String
+  name         String
+  depositPrice Decimal  @default(0) @db.Decimal(14, 2)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@unique([tenantId, name])
+  @@map("container_types")
+}
+
+enum ContainerMovementType {
+  OUT
+  RETURN
+  CHARGE
+  REVERSAL
+  ADJUST
+}
+
+/// Cascos com o cliente: positivo = cliente levou (deve), negativo = devolveu/pagou.
+model ContainerMovement {
+  id              String                @id @default(cuid())
+  tenantId        String
+  customerId      String?
+  containerTypeId String
+  type            ContainerMovementType
+  quantity        Decimal               @db.Decimal(12, 3)
+  saleId          String?
+  receivableId    String?
+  note            String?
+  userId          String?
+  createdAt       DateTime              @default(now())
+
+  @@index([tenantId, customerId, containerTypeId])
+  @@index([tenantId, saleId])
+  @@map("container_movements")
+}
+
+enum AssetStatus {
+  AVAILABLE
+  LOANED
+  MAINTENANCE
+  RETIRED
+}
+
+/// Equipamento próprio cedido em comodato (freezer, chopeira, jogo de mesas).
+model Asset {
+  id        String      @id @default(cuid())
+  tenantId  String
+  code      String
+  name      String
+  serial    String?
+  value     Decimal     @default(0) @db.Decimal(14, 2)
+  status    AssetStatus @default(AVAILABLE)
+  notes     String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@unique([tenantId, code])
+  @@map("assets")
+}
+
+model AssetLoan {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  assetId            String
+  customerId         String
+  startedAt          DateTime  @default(now())
+  expectedReturnAt   DateTime?
+  endedAt            DateTime?
+  minMonthlyPurchase Decimal?  @db.Decimal(14, 2)
+  notes              String?
+  returnNotes        String?
+  createdById        String?
+  createdAt          DateTime  @default(now())
+
+  @@index([tenantId, assetId])
+  @@index([tenantId, customerId])
+  @@map("asset_loans")
 }

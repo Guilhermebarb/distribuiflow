@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banknote, Camera, Gift, CreditCard, Minus, Plus, Printer, QrCode, ScanBarcode, Trash2, User, X } from 'lucide-react';
+import { Banknote, Camera, Gift, Recycle, CreditCard, Minus, Plus, Printer, QrCode, ScanBarcode, Trash2, User, X } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Logo } from '@/components/logo';
@@ -195,6 +195,7 @@ function PdvTerminal() {
   const [customer, setCustomer] = useState<any>(null);
   const [saleDiscount, setSaleDiscount] = useState('');
   const [cashback, setCashback] = useState(0);
+  const [returned, setReturned] = useState<Record<string, string>>({});
   const [payments, setPayments] = useState<Payment[]>([]);
   const [onAccount, setOnAccount] = useState<any>(null);
   const [dialog, setDialog] = useState<null | 'customer' | 'discount' | 'payments' | 'history'>(null);
@@ -227,13 +228,25 @@ function PdvTerminal() {
   const afterDiscounts = r2(subtotal - itemDiscounts - Number(parseDecimal(saleDiscount) || 0));
   const cashbackMax = loyalty.data?.enabled ? Math.min(cashbackBalance, Math.floor(afterDiscounts * Number(loyalty.data.maxRedeemPercent)) / 100) : 0;
   const total = r2(afterDiscounts - cashback);
+  // Vasilhames: cascos que o carrinho leva, por tipo (troca é o padrão).
+  const containerTypes = useQuery({ queryKey: ['container-types'], queryFn: () => api('/containers/types'), enabled: can('customers.view'), staleTime: 60_000 });
+  const containers = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of cart) {
+      if (!l.product.containerTypeId || !(Number(l.product.containerQty) > 0)) continue;
+      const factor = Number(l.product.units.find((u: any) => u.code === l.unitCode)?.factor ?? 1);
+      m.set(l.product.containerTypeId, (m.get(l.product.containerTypeId) ?? 0) + Number(parseDecimal(l.quantity) || 0) * factor * Number(l.product.containerQty));
+    }
+    return [...m.entries()].map(([id, qty]) => ({ id, qty: Math.round(qty * 1000) / 1000, name: containerTypes.data?.find((t: any) => t.id === id)?.name ?? 'Vasilhame', given: returned[id] ?? String(Math.round(qty * 1000) / 1000) }));
+  }, [cart, containerTypes.data, returned]);
+  const containerShort = containers.some((c) => Number(parseDecimal(c.given) || 0) !== c.qty);
   const paid = payments.reduce((a, p) => a + Number(p.amount), 0);
   const remaining = r2(total - paid);
   const discountPct = subtotal > 0 ? ((itemDiscounts + Number(parseDecimal(saleDiscount) || 0)) / subtotal) * 100 : 0;
   useEffect(() => { if (cashback > cashbackMax + 0.0001) setCashback(cashbackMax > 0 ? cashbackMax : 0); }, [cashback, cashbackMax]);
   useEffect(() => { setCashback(0); }, [customer?.id]);
   const discountBlocked = quote.data && !quote.data.canOverrideDiscount && discountPct > Number(quote.data.maxDiscountPercent);
-  const ready = cart.length > 0 && !quote.isFetching && total >= 0 && (remaining <= 0.0001 || (!!onAccount && !!customer)) && remaining >= -0.0001 && !discountBlocked;
+  const ready = cart.length > 0 && !quote.isFetching && total >= 0 && (remaining <= 0.0001 || (!!onAccount && !!customer)) && remaining >= -0.0001 && !discountBlocked && !(containerShort && !customer);
 
   const addProduct = useCallback((product: any, unitCode?: string) => {
     const unit = unitCode ?? product.units.find((u: any) => u.code === product.baseUnit && u.forSale)?.code ?? product.units.find((u: any) => u.forSale)?.code;
@@ -275,7 +288,7 @@ function PdvTerminal() {
     }
   }
 
-  const reset = () => { setCart([]); setCustomer(null); setSaleDiscount(''); setCashback(0); setPayments([]); setOnAccount(null); setError(undefined); setIdemKey(newKey()); searchRef.current?.focus(); };
+  const reset = () => { setCart([]); setCustomer(null); setSaleDiscount(''); setCashback(0); setReturned({}); setPayments([]); setOnAccount(null); setError(undefined); setIdemKey(newKey()); searchRef.current?.focus(); };
 
   const finish = useCallback(async () => {
     if (!ready || finishing) return;
@@ -288,6 +301,7 @@ function PdvTerminal() {
           items: cart.map((l) => ({ productId: l.product.id, unitCode: l.unitCode, quantity: parseDecimal(l.quantity), ...(l.discount ? { discount: parseDecimal(l.discount) } : {}) })),
           saleDiscount: saleDiscount ? parseDecimal(saleDiscount) : undefined,
           cashbackAmount: cashback > 0 ? cashback.toFixed(2) : undefined,
+          containerReturns: containers.length ? containers.map((c) => ({ containerTypeId: c.id, quantity: String(Number(parseDecimal(c.given) || 0)) })) : undefined,
           payments, onAccount: remaining > 0 ? onAccount : undefined,
         },
       });
@@ -306,7 +320,7 @@ function PdvTerminal() {
     } finally {
       setFinishing(false);
     }
-  }, [ready, finishing, idemKey, customer, cart, saleDiscount, cashback, payments, remaining, onAccount, qc]); // eslint-disable-line
+  }, [ready, finishing, idemKey, customer, cart, saleDiscount, cashback, containers, payments, remaining, onAccount, qc]); // eslint-disable-line
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -408,6 +422,19 @@ function PdvTerminal() {
             </div>
           )}
         </Card>
+        {containers.length > 0 && (
+          <Card className="space-y-1.5 p-3">
+            <p className="flex items-center gap-1.5 text-sm font-medium"><Recycle className="h-4 w-4 text-primary" /> Vasilhames (cascos)</p>
+            {containers.map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">{c.name}: leva <b>{num(c.qty)}</b></span>
+                <span className="text-xs text-muted">vazios recebidos</span>
+                <Input className="h-8 w-20 text-right" inputMode="decimal" value={c.given} onChange={(e) => setReturned({ ...returned, [c.id]: e.target.value })} aria-label={`Vazios de ${c.name} recebidos`} />
+              </div>
+            ))}
+            {containerShort && <p className={cn('text-xs', customer ? 'text-muted' : 'text-danger')}>{customer ? 'A diferença fica no saldo de cascos do cliente.' : 'Faltou casco: identifique o cliente (F4) para ele ficar devendo.'}</p>}
+          </Card>
+        )}
         <Card className="space-y-2 p-4">
           <div className="flex justify-between text-sm"><span>Subtotal</span><span className="tabular-nums">{brl(subtotal)}</span></div>
           <div className="flex justify-between text-sm"><span>Descontos</span><span className="tabular-nums text-danger">- {brl(itemDiscounts + Number(parseDecimal(saleDiscount) || 0))}</span></div>

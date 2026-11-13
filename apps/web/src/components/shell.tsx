@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Bell, HelpCircle, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt, Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X, Bike, Target, BadgePercent, HandCoins } from 'lucide-react';
+import { BarChart3, Bell, HelpCircle, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt, Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X, Bike, Target, BadgePercent, HandCoins, Recycle } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -37,6 +37,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: '/estoque', label: 'Estoque', icon: Boxes, perm: 'stock.view' },
       { href: '/compras', label: 'Compras', icon: ClipboardList, perm: 'purchases.view' },
       { href: '/clientes', label: 'Clientes', icon: Users, perm: 'customers.view' },
+      { href: '/vasilhames', label: 'Vasilhames e comodato', icon: Recycle, perm: 'customers.view' },
       { href: '/fornecedores', label: 'Fornecedores', icon: Truck, perm: 'suppliers.view' },
     ],
   },

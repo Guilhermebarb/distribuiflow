@@ -6,6 +6,7 @@ import { Ctx, Perms, RequestContext } from '../../common/context';
 import { ZBody, ZQuery, zNonNegDecimal, zPage, zPositiveDecimal } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LoyaltyService } from '../finance/loyalty';
+import { ContainersService } from '../returnables/containers';
 import { SalesService } from './sales.service';
 
 const checkoutSchema = z.object({
@@ -14,6 +15,7 @@ const checkoutSchema = z.object({
   items: z.array(z.object({ productId: z.string(), unitCode: z.string(), quantity: zPositiveDecimal, discount: zNonNegDecimal.optional() })).min(1).max(500),
   saleDiscount: zNonNegDecimal.optional(),
   cashbackAmount: zNonNegDecimal.optional(),
+  containerReturns: z.array(z.object({ containerTypeId: z.string().max(64), quantity: zNonNegDecimal })).max(20).optional(),
   discountReason: z.string().max(200).optional(),
   payments: z
     .array(
@@ -56,7 +58,7 @@ const listQuery = zPage.extend({
 @ApiTags('Vendas / PDV')
 @Controller('sales')
 export class SalesController {
-  constructor(private readonly sales: SalesService, private readonly prisma: PrismaService, private readonly loyalty: LoyaltyService) {}
+  constructor(private readonly sales: SalesService, private readonly prisma: PrismaService, private readonly loyalty: LoyaltyService, private readonly containers: ContainersService) {}
 
   /** Linhas de cashback do comprovante: quanto o cliente ganhou nesta venda e o saldo atual. */
   private async loyaltyLines(tenantId: string, s: { id: string; customerId: string | null; status: string }, brl: (v: any) => string) {
@@ -142,6 +144,7 @@ export class SalesController {
       s.creditTotal.gt(0) ? `A prazo: ${brl(s.creditTotal)}` : '',
       ...s.receivables.map((r) => `  Venc. ${r.dueDate.toLocaleDateString('pt-BR')}: ${brl(r.amount)}`),
       ...(await this.loyaltyLines(ctx.tenantId, s, brl)),
+      ...(s.status === 'CANCELLED' ? [] : await this.containers.receiptLines(ctx.tenantId, s)),
       s.status === 'CANCELLED' ? '*** VENDA CANCELADA ***' : '',
       settings?.receiptFooter ?? '',
     ].filter(Boolean);

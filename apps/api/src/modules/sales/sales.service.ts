@@ -9,6 +9,7 @@ import { PrismaService, Tx } from '../../prisma/prisma.service';
 import { assertNotOverdue } from '../finance/collection';
 import { KitsService } from '../catalog/promotions';
 import { LoyaltyService } from '../finance/loyalty';
+import { ContainerReturn, ContainersService } from '../returnables/containers';
 import { PricingService } from '../catalog/pricing.service';
 import { CashService } from '../cash/cash.service';
 import { FinanceService } from '../finance/finance.service';
@@ -23,6 +24,8 @@ export interface CheckoutInput {
   saleDiscount?: string;
   /** Cashback do cliente usado como desconto da venda. */
   cashbackAmount?: string;
+  /** Vasilhames vazios entregues pelo cliente (ausente = troca completa). */
+  containerReturns?: ContainerReturn[];
   discountReason?: string;
   payments: {
     method: 'CASH' | 'PIX' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'BANK_TRANSFER';
@@ -76,6 +79,7 @@ export class SalesService {
     private readonly seq: SequenceService,
     private readonly kits: KitsService,
     private readonly loyalty: LoyaltyService,
+    private readonly containers: ContainersService,
   ) {}
 
   private paymentStatus(total: Dec, paid: Dec) {
@@ -310,6 +314,8 @@ export class SalesService {
     if (cashback.gt(0)) await tx.saleDiscount.create({ data: { tenantId, saleId: sale.id, scope: 'SALE', amount: cashback, reason: 'Cashback do cliente', authorizedById: ctx.userId } });
     // Fidelidade: uso e ganho de cashback (pedidos de marketplace não geram).
     await this.loyalty.onSale(tx, tenantId, { id: sale.id, number, customerId: customer?.id ?? null, total, deliveryFee }, cashback, !!opts.intermediaryCredit);
+    // Vasilhames: cascos levados x vazios devolvidos.
+    await this.containers.onSale(tx, ctx, { id: sale.id, number, customerId: customer?.id ?? null }, await this.containers.needed(tx, tenantId, lines), input.containerReturns);
     await tx.sale.update({ where: { id: sale.id }, data: { costTotal } });
 
     // 6. Registros financeiros dos pagamentos.
@@ -404,6 +410,7 @@ export class SalesService {
         data: { status: 'CANCELLED', paymentStatus: 'REFUNDED', fulfillmentStatus: 'RETURNED', cancelledAt: new Date(), cancelledById: ctx.userId, cancelReason: reason },
       });
       await this.loyalty.reverse(tx, ctx.tenantId, sale, D(1), 'Cancelamento');
+      await this.containers.reverseSale(tx, ctx, sale);
       await this.audit.log(ctx, 'sale.cancel', 'sale', saleId, { number: sale.number, reason }, tx);
       return { ok: true };
     });
@@ -509,6 +516,9 @@ export class SalesService {
       });
       // Fidelidade: estorna o cashback na proporção devolvida (sobre o valor dos itens).
       const itemsTotal = sum(sale.items.map((i) => i.total));
+      // Vasilhames: o produto cheio volta com o casco.
+      const retProducts = await tx.product.findMany({ where: { tenantId: ctx.tenantId, id: { in: lines.map((l) => l.item.productId) } }, select: { id: true, containerTypeId: true, containerQty: true } });
+      await this.containers.onProductReturn(tx, ctx, sale, await this.containers.needed(tx, ctx.tenantId, lines.map((l) => ({ product: retProducts.find((p) => p.id === l.item.productId)!, base: l.qty }))));
       if (itemsTotal.gt(0)) await this.loyalty.reverse(tx, ctx.tenantId, sale, fullyReturned ? D(1) : total.dividedBy(itemsTotal), 'Devolução');
       await this.audit.log(ctx, 'sale.return', 'sales_return', ret.id, { sale: sale.number, total: total.toString(), method: input.refundMethod }, tx);
       return ret;
