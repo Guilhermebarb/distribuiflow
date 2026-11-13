@@ -2,6 +2,25 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-13 (Brasília) — Publicação G6 (fidelidade e cashback)
+- **Pedido:** etapa G6 da lista de melhorias.
+- **Pré-checagem:** suíte completa local com 182 testes verdes (4 novos); typecheck da API e build da web ok.
+- **Execução:** commit 98b8550.
+  - Extrato `loyalty_entries`: ganho, uso, vencimento, estorno e ajuste.
+  - O cashback usado entra como desconto da venda e não conta no limite de desconto do operador.
+  - Trava do cliente contra uso duplo do saldo.
+  - Cancelamento e devolução estornam de forma proporcional.
+  - Pedidos de marketplace não geram cashback.
+- **Pós-checagem:**
+  - backup feito;
+  - migração `20261114500000_loyalty` aplicada, com RLS forçado em `loyalty_entries`;
+  - API conectada como `distribuiflow_app`;
+  - `/configuracoes` 200, renova 200, radar 401;
+  - CI verde.
+- **Pendências/riscos:**
+  - o cashback vem desligado e cada empresa ativa em Configurações › Operação;
+  - as telas não foram testadas visualmente.
+
 ## 2026-11-13 (Brasília) — Publicações G4 (app instalável, impressora e gaveta) e G5 (comissão)
 - **Pedido:** etapas G4 e G5 da lista de melhorias.
 - **Pré-checagem:** suíte completa local verde; typecheck da API e da web.
