@@ -11,6 +11,7 @@ import { api, ApiError, newKey } from '@/lib/api';
 import { brl, cn, date, maskPhone, num, parseDecimal } from '@/lib/format';
 import { useAction, useDebounced } from '@/lib/hooks';
 import { WhatsappInbox } from '@/components/channels';
+import { printText } from '@/lib/printer';
 import { addressText, APP_CHANNELS, beep, CHANNELS, channelOf, minutesAgo, ORDER_PAYMENT_LABELS, ORDER_STATUS, orderSummaryText, waLink } from '@/lib/orders';
 
 const COLUMNS: { key: string; title: string; statuses: string[] }[] = [
@@ -172,18 +173,15 @@ function NewOrder({ onClose, onCreated, initial }: { onClose: () => void; onCrea
 }
 
 function printOrder(o: any, store: string) {
-  const w = window.open('', '_blank', 'width=380,height=640');
-  if (!w) return;
-  const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]!);
-  w.document.write(`<pre style="font:13px monospace;white-space:pre-wrap">${esc([
+  const text = [
     store, '------------------------------', `PEDIDO #${o.number}  ${channelOf(o.channel).label}${o.externalRef ? ` ${o.externalRef}` : ''}`, date(o.createdAt, true),
     '*** NÃO É DOCUMENTO FISCAL ***', '------------------------------', `Cliente: ${o.customerName}`, o.customerPhone ? `Fone: ${maskPhone(o.customerPhone)}` : '', addressText(o),
-    '------------------------------', ...o.items.map((i: any) => `${num(i.quantity)} ${i.unitCode}  ${i.description}\n   ${brl(i.total)}`), '------------------------------',
+    '------------------------------', ...o.items.map((i: any) => `${num(i.quantity)} ${i.unitCode}  ${i.description}
+   ${brl(i.total)}`), '------------------------------',
     Number(o.deliveryFee) > 0 ? `Entrega: ${brl(o.deliveryFee)}` : '', Number(o.discount) > 0 ? `Desconto: -${brl(o.discount)}` : '', `TOTAL: ${brl(o.total)}`,
     `Pagamento: ${ORDER_PAYMENT_LABELS[o.paymentMethod]}${o.changeFor ? ` · troco p/ ${brl(o.changeFor)}` : ''}`, o.notes ? `Obs.: ${o.notes}` : '',
-  ].filter(Boolean).join('\n'))}</pre>`);
-  w.document.close();
-  w.print();
+  ].filter(Boolean).join('\n');
+  printText(text).catch((e) => alert(e?.message ?? 'Falha ao imprimir'));
 }
 
 /** Editar pedido ainda não despachado: itens, taxa, desconto, pagamento e observações (com motivo). */

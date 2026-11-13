@@ -10,6 +10,7 @@ import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Modal, Select, 
 import { api, newKey } from '@/lib/api';
 import { CameraScanner } from '@/components/camera-scanner';
 import { CardTerminalCharge } from '@/components/channels';
+import { getPrinter, openDrawer, printText } from '@/lib/printer';
 import { brl, cn, date, METHOD_LABELS, num, parseDecimal } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
 
@@ -176,12 +177,9 @@ function HistoryDialog({ open, onClose }: { open: boolean; onClose: () => void }
   );
 }
 
-function printReceipt(text: string) {
-  const w = window.open('', '_blank', 'width=380,height=600');
-  if (!w) return;
-  w.document.write(`<pre style="font:12px monospace;white-space:pre-wrap">${text.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]!)}</pre>`);
-  w.document.close();
-  w.print();
+/** Comprovante pela impressora configurada neste computador (navegador ou térmica direta). */
+function printReceipt(text: string, opts: { drawer?: boolean } = {}) {
+  printText(text, opts).catch((e) => alert(e?.message ?? 'Falha ao imprimir'));
 }
 
 function PdvTerminal() {
@@ -287,6 +285,11 @@ function PdvTerminal() {
       });
       const receipt = await api(`/sales/${sale.id}/receipt`);
       setDone({ sale, receipt: receipt.text });
+      // Impressora deste computador: comprovante automático e gaveta em venda com dinheiro.
+      const pr = getPrinter();
+      const cash = (sale.payments ?? []).some((p: any) => p.methodCode === 'CASH');
+      if (pr.autoPrint) printReceipt(receipt.text, { drawer: pr.mode === 'serial' && pr.drawerOnCash && cash });
+      else if (pr.mode === 'serial' && pr.drawerOnCash && cash) openDrawer().catch(() => undefined);
       qc.invalidateQueries({ queryKey: ['cash-current'] });
       qc.invalidateQueries({ queryKey: ['/sales'] });
       reset();
@@ -437,6 +440,13 @@ function Clock() {
 }
 
 /** Frente de caixa em tela cheia: sem menu administrativo, focada em operação rápida. */
+function DrawerButton() {
+  const [show, setShow] = useState(false);
+  useEffect(() => setShow(getPrinter().mode === 'serial'), []);
+  if (!show) return null;
+  return <button onClick={() => openDrawer().catch((e) => alert(e?.message))} className="rounded-lg bg-white/15 px-3 py-1.5 hover:bg-white/25">Abrir gaveta</button>;
+}
+
 export default function PdvPage() {
   const { data: me, isLoading } = useMe();
   const can = usePerm();
@@ -457,6 +467,7 @@ export default function PdvPage() {
         <div className="ml-auto flex items-center gap-3 text-sm">
           <span className="hidden text-blue-100 lg:inline"><Clock /></span>
           <span className="hidden sm:inline">Operador: <b>{me.user.name}</b></span>
+          {session && can('cash.operate') && <DrawerButton />}
           {session && can('cash.operate') && <Link href="/caixa" className="rounded-lg bg-white/15 px-3 py-1.5 hover:bg-white/25">Sangria / fechar caixa</Link>}
           <Link href={can('dashboard.view') ? '/dashboard' : '/vendas'} className="rounded-lg bg-white/15 px-3 py-1.5 hover:bg-white/25">Sair do PDV</Link>
         </div>

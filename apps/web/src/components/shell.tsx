@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { brl, cn } from '@/lib/format';
 import { Logo } from './logo';
 import { useMe, useModules, usePerm } from './providers';
+import { InstallAppButton } from './app-install';
 import { BillingBanner } from './billing';
 import { TermsGate } from './terms-gate';
 import { Modal, Spinner } from './ui';
@@ -210,6 +211,7 @@ function ProfileMenu() {
           <p className="truncate px-3 py-2 text-xs text-muted">{me?.user.email}</p>
           <Link href="/configuracoes?tab=seguranca" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded px-3 py-2 text-sm hover:bg-surface-2"><KeyRound className="h-4 w-4" /> Senha e sessões</Link>
           {me?.user.isPlatformAdmin && <Link href="/plataforma" className="flex items-center gap-2 rounded px-3 py-2 text-sm hover:bg-surface-2"><Settings className="h-4 w-4" /> Painel da plataforma</Link>}
+          <InstallAppButton compact className="w-full justify-start" />
           <button onClick={logout} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-danger hover:bg-surface-2"><LogOut className="h-4 w-4" /> Sair</button>
         </div>
       )}

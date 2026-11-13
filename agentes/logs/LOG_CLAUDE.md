@@ -2,6 +2,23 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-13 (Brasília) — Publicações G2 (taxa por bairro e acompanhamento) e G3 (promoções e combos)
+- **Pedido:** etapas G2 e G3 da lista de melhorias.
+- **Pré-checagem:**
+  - suíte completa local (G2: 170 testes; G3: 175 testes);
+  - typecheck da API e da web.
+- **Execução:**
+  - G2, commit fccc4d2: tabela de bairros, taxa calculada no servidor e link público `/acompanhar/<token>` sem endereço nem telefone;
+  - G3, commit 9e881da: promoções aplicadas no cálculo de preço (vale o menor preço) e combos/kits que baixam e reservam os componentes; o estoque próprio do kit fica bloqueado.
+- **Pós-checagem:**
+  - backup feito antes de cada publicação;
+  - migrações `20261114200000_delivery_zones_tracking` e `20261114300000_promotions_kits` aplicadas;
+  - `promotions` e `product_kit_items` com RLS forçado;
+  - API conectada como `distribuiflow_app`; páginas novas respondendo 200;
+  - renova 200, radar 401;
+  - CI verde nos dois commits.
+- **Pendências/riscos:** a G2 foi testada visualmente só no ambiente local; promoções e combos ainda não foram testados por um usuário real.
+
 ## 2026-11-13 14:50 (Brasília) — Publicação G1 (arquivos para o contador) concluída após interrupção
 - **Pedido:** publicar a G1; o comando local foi interrompido pelo usuário durante o build remoto.
 - **Pré-checagem:**

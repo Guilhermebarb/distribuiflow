@@ -1,4 +1,5 @@
 'use client';
+import { useServiceWorker } from './app-install';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
 import { ReactNode, useState } from 'react';
@@ -6,6 +7,7 @@ import { api, ApiError } from '@/lib/api';
 import { ToastProvider } from './ui';
 
 export function Providers({ children }: { children: ReactNode }) {
+  useServiceWorker();
   const [client] = useState(
     () =>
       new QueryClient({
