@@ -1,3 +1,4 @@
+import { modulesOf } from '@distribuiflow/shared';
 import { Body, Controller, Get, HttpCode, Injectable, Logger, OnModuleDestroy, OnModuleInit, Post, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
@@ -34,15 +35,21 @@ export class OnboardingService {
       this.prisma.tenantIntegration.count({ where: { ...t, provider: 'focusnfe', enabled: true } }),
     ]);
     const docOk = (company?.document ?? '').replace(/\D/g, '').length >= 11;
+    const mods = modulesOf(settings?.modules);
     const steps: OnboardingStep[] = [
       { key: 'company', title: 'Complete os dados da empresa', hint: 'CNPJ e endereço aparecem no cupom, nas notas e nas cobranças.', href: '/configuracoes?tab=empresa', done: docOk && !!company?.street && !!company?.city },
       { key: 'products', title: 'Cadastre seus produtos', hint: 'Um a um ou importando a planilha do Excel, com caixas, fardos e unidades.', href: '/produtos', done: products > 0 },
       { key: 'stock', title: 'Dê entrada no estoque', hint: 'Lance uma compra recebida, um ajuste de entrada ou faça um inventário.', href: '/estoque', done: stockIn > 0 },
-      { key: 'cash', title: 'Abra o caixa', hint: 'O caixa controla dinheiro, sangrias e o fechamento do dia.', href: '/caixa', done: cash > 0 },
-      { key: 'sale', title: 'Faça a primeira venda', hint: 'No PDV (frente de caixa), com leitor de código de barras ou câmera.', href: '/pdv', done: sales > 0 },
+      ...(mods.counter ? [
+        { key: 'cash', title: 'Abra o caixa', hint: 'O caixa controla dinheiro, sangrias e o fechamento do dia.', href: '/caixa', done: cash > 0 },
+        { key: 'sale', title: 'Faça a primeira venda', hint: 'No PDV (frente de caixa), com leitor de código de barras ou câmera.', href: '/pdv', done: sales > 0 },
+      ] : [
+        { key: 'sale', title: 'Lance o primeiro pedido', hint: 'Na Central de pedidos: o pedido reserva o estoque e vira venda na entrega.', href: '/pedidos', done: sales > 0 },
+      ]),
       { key: 'team', title: 'Convide sua equipe', hint: 'Cada pessoa com o próprio acesso e só as permissões que precisa.', href: '/usuarios', done: members > 1, optional: true },
       { key: 'pix', title: 'Receba Pix com baixa automática', hint: 'Conecte sua conta Asaas em Configurações › Integrações.', href: '/configuracoes?tab=integracoes', done: asaas > 0, optional: true },
-      { key: 'store', title: 'Ative o link de pedidos', hint: 'Seus clientes pedem pelo celular e o pedido cai na Central de pedidos.', href: '/configuracoes?tab=operacao', done: !!settings?.orderLinkEnabled, optional: true },
+      ...(mods.delivery ? [{ key: 'store', title: 'Ative o link de pedidos', hint: 'Seus clientes pedem pelo celular e o pedido cai na Central de pedidos.', href: '/configuracoes?tab=operacao', done: !!settings?.orderLinkEnabled, optional: true }] : []),
+      ...(mods.field ? [{ key: 'field', title: 'Monte a carteira dos vendedores', hint: 'Em Equipe de vendas: cliente → vendedor e dias de visita.', href: '/equipe-vendas', done: (await this.prisma.customer.count({ where: { ...t, sellerId: { not: null } } })) > 0, optional: true }] : []),
       { key: 'fiscal', title: 'Configure a emissão de notas', hint: 'Focus NFe e parametrização do contador em Configurações › Fiscal.', href: '/configuracoes?tab=fiscal', done: focus > 0, optional: true },
     ];
     const required = steps.filter((s) => !s.optional);

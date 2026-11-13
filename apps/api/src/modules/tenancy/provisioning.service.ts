@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ALL_PERMISSIONS, PERMISSIONS, SYSTEM_ROLES, SystemRoleKey } from '@distribuiflow/shared';
+import { ALL_PERMISSIONS, BusinessModules, PERMISSIONS, SYSTEM_ROLES, SystemRoleKey } from '@distribuiflow/shared';
 import { randomBytes } from 'node:crypto';
 import { Tx } from '../../prisma/prisma.service';
 
@@ -14,6 +14,7 @@ export interface ProvisionInput {
   owner: { userId: string };
   planCode?: string;
   isDemo?: boolean;
+  modules?: BusinessModules;
 }
 
 function slugify(s: string) {
@@ -52,7 +53,7 @@ export class ProvisioningService {
     });
     const tenantId = tenant.id;
     await tx.company.create({ data: { tenantId, ...input.company } });
-    await tx.companySettings.create({ data: { tenantId } });
+    await tx.companySettings.create({ data: { tenantId, ...(input.modules ? { modules: input.modules as any } : {}) } });
     await tx.fiscalSettings.create({ data: { tenantId } });
 
     const plan = await tx.plan.findUniqueOrThrow({ where: { code: input.planCode ?? 'essencial' } });

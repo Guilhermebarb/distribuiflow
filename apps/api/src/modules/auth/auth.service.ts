@@ -1,3 +1,4 @@
+import { BusinessModules, modulesOf } from '@distribuiflow/shared';
 import { HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { hash, verify } from '@node-rs/argon2';
 import { createHash, randomBytes } from 'node:crypto';
@@ -39,6 +40,7 @@ export class AuthService {
     company: { legalName: string; tradeName?: string; document?: string; segment?: string; email?: string; phone?: string };
     owner: { name: string; email: string; password: string };
     termsVersion: string;
+    modules?: BusinessModules;
   }, meta: { ip?: string } = {}) {
     if (input.termsVersion !== LEGAL_TERMS_VERSION) {
       throw new BusinessError('TERMS_OUTDATED', 'Os termos de uso foram atualizados. Recarregue a página e aceite a versão vigente.');
@@ -51,7 +53,7 @@ export class AuthService {
       const user = await tx.user.create({
         data: { email, name: input.owner.name, passwordHash, termsVersion: input.termsVersion, termsAcceptedAt: new Date(), termsAcceptedIp: meta.ip?.slice(0, 64) },
       });
-      const { tenantId } = await this.provisioning.provision(tx, { company: input.company, owner: { userId: user.id } });
+      const { tenantId } = await this.provisioning.provision(tx, { company: input.company, owner: { userId: user.id }, modules: input.modules });
       await this.audit.log({ tenantId, userId: user.id, ip: meta.ip }, 'tenant.register', 'tenant', tenantId, { company: input.company.legalName }, tx);
       await this.audit.log({ tenantId, userId: user.id, ip: meta.ip }, 'user.terms_accepted', 'user', user.id, { version: input.termsVersion }, tx);
       return { userId: user.id, tenantId };
@@ -272,6 +274,7 @@ export class AuthService {
     });
     const active = user.memberships.find((m) => m.tenantId === session.activeTenantId);
     const company = active ? await this.prisma.company.findUnique({ where: { tenantId: active.tenantId } }) : null;
+    const settings = active ? await this.prisma.companySettings.findUnique({ where: { tenantId: active.tenantId }, select: { modules: true } }) : null;
     const subscription = active
       ? await this.prisma.subscription.findUnique({ where: { tenantId: active.tenantId }, include: { plan: { include: { features: true } } } })
       : null;
@@ -289,6 +292,7 @@ export class AuthService {
             company: company && { legalName: company.legalName, tradeName: company.tradeName, document: company.document, timezone: company.timezone },
             role: { key: active.role.key, name: active.role.name },
             permissions: active.role.permissions.map((p) => p.permissionKey),
+            modules: modulesOf(settings?.modules),
             plan: subscription?.plan ? {
               code: subscription.plan.code,
               name: subscription.plan.name,

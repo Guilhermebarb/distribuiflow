@@ -6,6 +6,10 @@ import { AllowSuspended, Ctx, Perms, RequestContext } from '../../common/context
 import { BusinessError } from '../../common/errors';
 import { ZBody, zNonNegDecimal } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
+import { BUSINESS_MODULES, modulesOf } from '@distribuiflow/shared';
+
+const modulesSchema = z.object({ counter: z.boolean(), delivery: z.boolean(), wholesale: z.boolean(), field: z.boolean() })
+  .refine((m) => m.counter || m.delivery || m.wholesale || m.field, 'Escolha pelo menos um jeito de vender');
 
 const companySchema = z.object({
   legalName: z.string().min(2).max(150),
@@ -55,6 +59,22 @@ export class SettingsController {
     ]);
     const tenant = await this.prisma.tenant.findUnique({ where: { id: ctx.tenantId }, select: { slug: true } });
     return { storeSlug: tenant?.slug, company, settings, warehouses, registers, accounts, paymentMethods: methods, financialCategories: categories };
+  }
+
+  /** Módulos do negócio: o que a empresa usa (adapta menu e atalhos; desligar só esconde). */
+  @Get('modules')
+  async modules(@Ctx() ctx: RequestContext) {
+    const s = await this.prisma.companySettings.findUnique({ where: { tenantId: ctx.tenantId }, select: { modules: true } });
+    return { modules: modulesOf(s?.modules), catalog: BUSINESS_MODULES, chosen: !!s?.modules };
+  }
+
+  @Put('modules')
+  @Perms('settings.manage')
+  @ZBody(modulesSchema)
+  async saveModules(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof modulesSchema>) {
+    await this.prisma.companySettings.update({ where: { tenantId: ctx.tenantId }, data: { modules: body as any } });
+    await this.audit.log(ctx, 'settings.modules', 'company_settings', ctx.tenantId, body);
+    return this.modules(ctx);
   }
 
   @Put('company')

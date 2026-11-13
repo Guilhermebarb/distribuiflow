@@ -28,6 +28,9 @@ const registerSchema = z.object({
   owner: z.object({ name: z.string().min(2).max(120), email: z.string().email(), password }),
   /** Versão dos Termos/Política que o usuário marcou como lida e aceita. */
   termsVersion: z.string().min(1).max(20),
+  /** Como a empresa vende (adapta o menu). Opcional: sem escolha, tudo fica ligado. */
+  modules: z.object({ counter: z.boolean(), delivery: z.boolean(), wholesale: z.boolean(), field: z.boolean() })
+    .refine((m) => m.counter || m.delivery || m.wholesale || m.field, 'Escolha pelo menos um jeito de vender').optional(),
 });
 const termsSchema = z.object({ version: z.string().min(1).max(20) });
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1).max(128), tenantId: z.string().optional() });

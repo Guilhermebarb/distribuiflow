@@ -31,6 +31,7 @@ export interface Me {
     company: { legalName: string; tradeName: string | null; document: string | null; timezone: string } | null;
     role: { key: string; name: string };
     permissions: string[];
+    modules?: { counter: boolean; delivery: boolean; wholesale: boolean; field: boolean };
     plan: { code: string; name: string; status: string; features: string[] } | null;
     billing?: { status: string; trialEndsAt: string | null; pastDueSince: string | null; suspendAt: string | null; suspendedForBilling: boolean; exempt: boolean; noPlan?: boolean } | null;
   };
@@ -38,6 +39,12 @@ export interface Me {
 
 export function useMe() {
   return useQuery<Me>({ queryKey: ['me'], queryFn: () => api('/auth/me'), staleTime: 60_000 });
+}
+
+/** Módulos do negócio (o que a empresa usa). Sem escolha registrada, tudo ligado. */
+export function useModules() {
+  const { data } = useMe();
+  return data?.activeTenant?.modules ?? { counter: true, delivery: true, wholesale: true, field: true };
 }
 
 export function usePerm() {

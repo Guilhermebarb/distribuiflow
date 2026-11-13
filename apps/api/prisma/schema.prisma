@@ -304,6 +304,8 @@ model CompanySettings {
   automationsState      Json?
   /// Régua de cobrança: dias de aviso, canais, link de pagamento, bloqueio por atraso
   collection            Json?
+  /// Módulos do negócio (balcão, delivery, atacado, vendedores): adaptam menu e atalhos
+  modules               Json?
   collectionState       Json?
   updatedAt             DateTime  @updatedAt
   tenant                Tenant    @relation(fields: [tenantId], references: [id])

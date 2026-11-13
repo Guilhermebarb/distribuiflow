@@ -10,6 +10,7 @@ import { CnpjInput } from '@/components/lookup-fields';
 import { Button, ErrorBox, Field, Input, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { LEGAL } from '@/lib/legal';
+import { BUSINESS_MODULES } from '@distribuiflow/shared';
 
 const SEGMENTS = ['Bebidas', 'Alimentos', 'Produtos de limpeza', 'Embalagens e descartáveis', 'Materiais elétricos', 'Materiais hidráulicos', 'Cosméticos', 'Higiene', 'Atacado diversos', 'Outros'];
 
@@ -33,15 +34,19 @@ export default function RegisterPage() {
   const [error, setError] = useState<unknown>();
   const { register, handleSubmit, formState, setValue, watch, getValues } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { terms: false } });
   const e = formState.errors;
+  const [mods, setMods] = useState({ counter: true, delivery: true, wholesale: false, field: false });
+  const noMod = !mods.counter && !mods.delivery && !mods.wholesale && !mods.field;
 
   const onSubmit = handleSubmit(async (v) => {
     setError(undefined);
+    if (noMod) return;
     try {
       await api('/auth/register', {
         body: {
           company: { legalName: v.legalName, tradeName: v.tradeName || undefined, document: v.document?.replace(/\D/g, '') || undefined, segment: v.segment || undefined },
           owner: { name: v.name, email: v.email, password: v.password },
           termsVersion: LEGAL.version,
+          modules: mods,
         },
       });
       await qc.invalidateQueries();
@@ -73,6 +78,16 @@ export default function RegisterPage() {
         <Field label="Segmento">
           <Select {...register('segment')}><option value="">Selecione…</option>{SEGMENTS.map((s) => <option key={s}>{s}</option>)}</Select>
         </Field>
+      </fieldset>
+      <fieldset className="space-y-2">
+        <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Como sua empresa vende? (marque todos)</legend>
+        {BUSINESS_MODULES.map((m) => (
+          <label key={m.key} className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm ${mods[m.key] ? 'border-brand bg-brand/5' : 'border-base'}`}>
+            <input type="checkbox" className="mt-1" checked={mods[m.key]} onChange={(ev) => setMods({ ...mods, [m.key]: ev.target.checked })} />
+            <span><span className="font-medium">{m.label}</span><span className="block text-xs text-muted">{m.hint}</span></span>
+          </label>
+        ))}
+        {noMod ? <p className="text-xs text-danger">Marque pelo menos uma opção.</p> : <p className="text-xs text-muted">O menu mostra só o que você usa. Dá para mudar depois em Configurações › Módulos.</p>}
       </fieldset>
       <fieldset className="space-y-3">
         <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Proprietário</legend>

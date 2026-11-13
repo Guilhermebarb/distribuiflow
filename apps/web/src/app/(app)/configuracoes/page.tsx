@@ -9,8 +9,9 @@ import { FiscalSettingsCard } from '@/components/fiscal';
 import { AsaasCard } from '@/components/integrations';
 import { IfoodCard, MercadoPagoCard, WhatsappCard } from '@/components/channels';
 import { CollectionCard } from '@/components/collection';
+import { ModulesCard } from '@/components/modules';
 import { MfaManager } from '@/components/mfa';
-import { usePerm } from '@/components/providers';
+import { useModules, usePerm } from '@/components/providers';
 import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Pagination, Select, Spinner, Textarea, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn, date, maskCpfCnpj, maskPhone, parseDecimal } from '@/lib/format';
@@ -164,10 +165,11 @@ function Audit() {
 
 function SettingsInner() {
   const can = usePerm();
+  const mods = useModules();
   const params = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') ?? 'empresa');
   const { data, isLoading } = useQuery({ queryKey: ['settings'], queryFn: () => api('/settings') });
-  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['integracoes', 'Integrações'], ['automacoes', 'Automações'], ['assinatura', 'Assinatura']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
+  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['modulos', 'Módulos'], ['integracoes', 'Integrações'], ['automacoes', 'Automações'], ['assinatura', 'Assinatura']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
   return (
     <div>
       <PageHeader title="Configurações" />
@@ -179,8 +181,9 @@ function SettingsInner() {
         {tab === 'operacao' && <Operation data={data} />}
         {tab === 'fiscal' && <Fiscal />}
         {tab === 'assinatura' && <SubscriptionCard />}
-        {tab === 'automacoes' && <div className="space-y-4"><AutomationsCard /><CollectionCard /></div>}
-        {tab === 'integracoes' && <div className="space-y-4"><AsaasCard /><MercadoPagoCard /><WhatsappCard /><IfoodCard /></div>}
+        {tab === 'automacoes' && <div className="space-y-4"><AutomationsCard />{(mods.wholesale || mods.field) && <CollectionCard />}</div>}
+        {tab === 'modulos' && <ModulesCard />}
+        {tab === 'integracoes' && <div className="space-y-4"><AsaasCard />{mods.counter && <MercadoPagoCard />}<WhatsappCard />{mods.delivery && <IfoodCard />}</div>}
         {tab === 'seguranca' && <Security />}
         {tab === 'auditoria' && <Audit />}
       </>}

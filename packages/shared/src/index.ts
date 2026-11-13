@@ -1,5 +1,6 @@
 export * from './permissions';
 export * from './units';
+export * from './modules';
 
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   CASH: 'Dinheiro',

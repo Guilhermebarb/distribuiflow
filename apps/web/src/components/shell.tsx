@@ -8,21 +8,22 @@ import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { brl, cn } from '@/lib/format';
 import { Logo } from './logo';
-import { useMe, usePerm } from './providers';
+import { useMe, useModules, usePerm } from './providers';
 import { BillingBanner } from './billing';
 import { TermsGate } from './terms-gate';
 import { Modal, Spinner } from './ui';
 
-type NavItem = { href: string; label: string; icon: any; perm?: string; platformAdmin?: boolean };
+type Mods = { counter: boolean; delivery: boolean; wholesale: boolean; field: boolean };
+type NavItem = { href: string; label: string; icon: any; perm?: string; platformAdmin?: boolean; mod?: (m: Mods) => boolean };
 const NAV: { group: string; items: NavItem[] }[] = [
   { group: 'Visão geral', items: [{ href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, perm: 'dashboard.view' }] },
   {
     group: 'Operação',
     items: [
-      { href: '/pedidos', label: 'Central de pedidos', icon: Inbox, perm: 'orders.view' },
-      { href: '/entregas', label: 'Entregas e rotas', icon: Bike, perm: 'deliveries.manage' },
-      { href: '/equipe-vendas', label: 'Equipe de vendas', icon: Target, perm: 'field.manage' },
-      { href: '/pdv', label: 'PDV — Tela de vendas', icon: ShoppingCart, perm: 'sales.create' },
+      { href: '/pedidos', label: 'Central de pedidos', icon: Inbox, perm: 'orders.view', mod: (m) => m.delivery || m.wholesale || m.field },
+      { href: '/entregas', label: 'Entregas e rotas', icon: Bike, perm: 'deliveries.manage', mod: (m) => m.delivery || m.wholesale },
+      { href: '/equipe-vendas', label: 'Equipe de vendas', icon: Target, perm: 'field.manage', mod: (m) => m.field },
+      { href: '/pdv', label: 'PDV — Tela de vendas', icon: ShoppingCart, perm: 'sales.create', mod: (m) => m.counter },
       { href: '/caixa', label: 'Caixa (abertura/fechamento)', icon: Wallet, perm: 'cash.operate' },
       { href: '/vendas', label: 'Vendas', icon: Receipt, perm: 'sales.view' },
     ],
@@ -53,6 +54,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
 
 function Sidebar({ collapsed, onToggle, mobileOpen, onClose }: { collapsed: boolean; onToggle: () => void; mobileOpen: boolean; onClose: () => void }) {
   const can = usePerm();
+  const mods = useModules();
   const { data: me } = useMe();
   const path = usePathname();
   const orders = useQuery({ queryKey: ['orders-summary'], queryFn: () => api('/orders/summary'), enabled: can('orders.view'), refetchInterval: 15_000 });
@@ -73,7 +75,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onClose }: { collapsed: bool
         </div>
         <nav className="flex-1 overflow-y-auto p-2">
           {NAV.map((g) => {
-            const items = g.items.filter((i) => (i.platformAdmin ? !!me?.user.isPlatformAdmin : !i.perm || can(i.perm)));
+            const items = g.items.filter((i) => (i.platformAdmin ? !!me?.user.isPlatformAdmin : (!i.perm || can(i.perm)) && (!i.mod || i.mod(mods))));
             if (!items.length) return null;
             return (
               <div key={g.group} className="mb-3">
