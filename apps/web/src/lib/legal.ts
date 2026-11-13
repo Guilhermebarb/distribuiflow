@@ -11,18 +11,19 @@ export const LEGAL = {
   version: '2026-11-12',
   updatedAt: '12 de novembro de 2026',
   provider: {
-    legalName: '[RAZÃO SOCIAL]',
+    // Conforme o Comprovante de Inscrição e de Situação Cadastral (Receita Federal, 12/11/2026).
+    legalName: '70.116.291 GUILHERME LIMA BARBOSA',
     tradeName: 'DistribuiFlow',
-    document: '[CNPJ]',
-    address: '[ENDEREÇO COMPLETO]',
-    forumCity: '[CIDADE/UF]',
+    document: '70.116.291/0001-63',
+    address: 'Cond. Recanto da Serra, Rua 8, nº 10B, Apto 202, Nova Colina (Sobradinho), Brasília/DF, CEP 73.270-374',
+    forumCity: 'Brasília/DF',
   },
   emails: {
     support: 'suporte@distribuiflow.tech',
     privacy: 'privacidade@distribuiflow.tech',
     billing: 'financeiro@distribuiflow.tech',
   },
-  dpoName: '[NOME DO ENCARREGADO (DPO)]',
+  dpoName: 'Guilherme Lima Barbosa',
   site: 'https://app.distribuiflow.tech',
   /** Suboperadores (art. 39 da LGPD) — manter atualizado. */
   subprocessors: [
