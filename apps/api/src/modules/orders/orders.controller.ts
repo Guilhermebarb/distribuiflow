@@ -36,7 +36,7 @@ const createSchema = z.object({
   confirm: z.boolean().optional(),
 });
 const statusSchema = z.object({ status: z.enum(['CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY']), note: z.string().max(300).optional() });
-const cancelSchema = z.object({ reason: z.string().min(3).max(300) });
+const cancelSchema = z.object({ reason: z.string().min(3).max(300), ifoodReasonCode: z.string().max(20).optional() });
 const editSchema = z.object({
   items: items.optional(),
   deliveryFee: zNonNegDecimal.optional(),
@@ -72,8 +72,8 @@ export class OrdersController {
   constructor(private readonly orders: OrdersService, private readonly whatsapp: WhatsappService, private readonly ifood: IfoodService) {}
 
   /** Depois de mudar o status: avisa o iFood (pedidos de lá) e o cliente pelo WhatsApp (se ligado). Nunca falha a ação. */
-  private async after(ctx: RequestContext, id: string, status: string) {
-    if (status === 'CONFIRMED' || status === 'OUT_FOR_DELIVERY' || status === 'CANCELLED') await this.ifood.onLocalStatus(ctx.tenantId, id, status);
+  private async after(ctx: RequestContext, id: string, status: string, opts: { reasonCode?: string } = {}) {
+    if (status === 'CONFIRMED' || status === 'OUT_FOR_DELIVERY' || status === 'CANCELLED') await this.ifood.onLocalStatus(ctx.tenantId, id, status, opts);
     await this.whatsapp.autoNotify(ctx, id);
   }
 
@@ -132,13 +132,20 @@ export class OrdersController {
     return this.orders.update(ctx, id, body as any);
   }
 
+  /** Motivos aceitos pelo iFood para cancelar este pedido (só pedidos do iFood). */
+  @Get(':id/ifood-cancel-reasons')
+  @Perms('orders.manage')
+  ifoodCancelReasons(@Ctx() ctx: RequestContext, @Param('id') id: string) {
+    return this.ifood.cancelReasons(ctx.tenantId, id);
+  }
+
   @Post(':id/cancel')
   @HttpCode(200)
   @Perms('orders.manage')
   @ZBody(cancelSchema)
   async cancel(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof cancelSchema>) {
     await this.orders.cancel(ctx, id, body.reason);
-    await this.after(ctx, id, 'CANCELLED');
+    await this.after(ctx, id, 'CANCELLED', { reasonCode: body.ifoodReasonCode });
     return this.orders.get(ctx.tenantId, id);
   }
 

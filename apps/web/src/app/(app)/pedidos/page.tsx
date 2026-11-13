@@ -256,7 +256,7 @@ function OrderDetail({ id, onClose, waConnected }: { id: string; onClose: () => 
   const [payMethod, setPayMethod] = useState('');
   const inv = ['orders', 'orders-summary', '/stock/balances'];
   const advance = useAction((status: string) => api(`/orders/${id}/status`, { body: { status } }), { success: 'Pedido atualizado', invalidate: inv, onSuccess: () => refetch() });
-  const cancel = useAction((reason: string) => api(`/orders/${id}/cancel`, { body: { reason } }), { success: 'Pedido cancelado e reserva liberada', invalidate: inv, onSuccess: () => { setCancelOpen(false); refetch(); } });
+  const cancel = useAction((v: string | { reason: string; ifoodReasonCode?: string }) => api(`/orders/${id}/cancel`, { body: typeof v === 'string' ? { reason: v } : v }), { success: 'Pedido cancelado e reserva liberada', invalidate: inv, onSuccess: () => { setCancelOpen(false); refetch(); } });
   const notify = useAction(() => api(`/whatsapp/orders/${id}/notify`, { body: {} }), { success: 'Aviso enviado pelo WhatsApp' });
   const deliver = useAction(() => {
     const m = payMethod || o.paymentMethod;
@@ -324,7 +324,8 @@ function OrderDetail({ id, onClose, waConnected }: { id: string; onClose: () => 
         <div className="mt-2 flex justify-end gap-5 text-sm"><span>Itens {brl(o.itemsTotal)}</span>{Number(o.discount) > 0 && <span>Desconto -{brl(o.discount)}</span>}{Number(o.deliveryFee) > 0 && <span>Entrega {brl(o.deliveryFee)}</span>}<b>Total {brl(o.total)}</b></div>
       </div>
       {editOpen && <EditOrder order={o} onClose={() => setEditOpen(false)} onSaved={() => { setEditOpen(false); refetch(); }} />}
-      <ConfirmDialog open={cancelOpen} danger requireReason title="Cancelar pedido" confirmLabel="Cancelar pedido" loading={cancel.isPending} onClose={() => setCancelOpen(false)} onConfirm={(r) => cancel.mutate(r)} message="A reserva de estoque será liberada. O pedido fica no histórico como cancelado." />
+      {o.channel === 'IFOOD' && cancelOpen && <IfoodCancelDialog orderId={id} loading={cancel.isPending} onClose={() => setCancelOpen(false)} onConfirm={(v) => cancel.mutate(v)} />}
+      <ConfirmDialog open={cancelOpen && o.channel !== 'IFOOD'} danger requireReason title="Cancelar pedido" confirmLabel="Cancelar pedido" loading={cancel.isPending} onClose={() => setCancelOpen(false)} onConfirm={(r) => cancel.mutate(r)} message="A reserva de estoque será liberada. O pedido fica no histórico como cancelado." />
       <Modal open={deliverOpen} onClose={() => setDeliverOpen(false)} title="Finalizar pedido (entregue)" footer={<Button variant="success" loading={deliver.isPending} onClick={() => deliver.mutate(undefined)}>Confirmar entrega e registrar venda</Button>}>
         <div className="space-y-3 text-sm">
           <p>Total: <b className="text-lg">{brl(o.total)}</b></p>
@@ -341,6 +342,38 @@ function OrderDetail({ id, onClose, waConnected }: { id: string; onClose: () => 
           {!deliverError && <ErrorBox error={deliver.error} />}
         </div>
       </Modal>
+    </Modal>
+  );
+}
+
+/** Cancelar pedido do iFood: o motivo vem da lista que o iFood aceita para este pedido (afeta os indicadores da loja). */
+function IfoodCancelDialog({ orderId, loading, onClose, onConfirm }: { orderId: string; loading: boolean; onClose: () => void; onConfirm: (v: { reason: string; ifoodReasonCode?: string }) => void }) {
+  const { data, isLoading } = useQuery({ queryKey: ['ifood-reasons', orderId], queryFn: () => api(`/orders/${orderId}/ifood-cancel-reasons`), staleTime: 0 });
+  const [code, setCode] = useState('');
+  const [note, setNote] = useState('');
+  const chosen = data?.reasons?.find((r: any) => r.code === code);
+  const reason = (note.trim() || chosen?.description || '').trim();
+  const canSend = data?.available ? !!code && reason.length >= 3 : note.trim().length >= 3;
+  return (
+    <Modal open onClose={onClose} title="Cancelar pedido do iFood" footer={<>
+      <Button variant="ghost" onClick={onClose}>Voltar</Button>
+      <Button variant="danger" loading={loading} disabled={!canSend} onClick={() => onConfirm({ reason, ...(data?.available ? { ifoodReasonCode: code } : {}) })}>{data?.available ? 'Cancelar aqui e no iFood' : 'Cancelar só na central'}</Button>
+    </>}>
+      {isLoading ? <Spinner label="Consultando os motivos no iFood…" /> : (
+        <div className="space-y-3 text-sm">
+          {data?.available ? <>
+            <p className="text-muted">O iFood registra o motivo nos indicadores da sua loja. Escolha o que realmente aconteceu.</p>
+            <Field label="Motivo (lista do iFood)">
+              <Select value={code} onChange={(e) => setCode(e.target.value)}>
+                <option value="">Selecione…</option>
+                {data.reasons.map((r: any) => <option key={r.code} value={r.code}>{r.description}</option>)}
+              </Select>
+            </Field>
+          </> : <p className="rounded bg-amber-50 p-2 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">{data?.message ?? 'Não foi possível consultar o iFood.'}</p>}
+          <Field label={data?.available ? 'Observação (opcional; vai para o iFood e para o histórico)' : 'Motivo (fica no histórico)'}><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={chosen?.description ?? ''} /></Field>
+          <p className="text-xs text-muted">A reserva de estoque é liberada e o pedido fica no histórico como cancelado.</p>
+        </div>
+      )}
     </Modal>
   );
 }

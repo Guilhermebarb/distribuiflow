@@ -499,7 +499,24 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
    * Ação feita na central em pedido do iFood → avisa o iFood. Nunca desfaz a ação local:
    * se o iFood recusar, registra no histórico do pedido.
    */
-  async onLocalStatus(tenantId: string, orderId: string, status: 'CONFIRMED' | 'OUT_FOR_DELIVERY' | 'CANCELLED') {
+  /** Motivos de cancelamento que o iFood aceita para este pedido (lista muda por pedido e por momento). */
+  async cancelReasons(tenantId: string, orderId: string) {
+    const o = await this.prisma.order.findFirst({ where: { id: orderId, tenantId } });
+    if (!o) throw new NotFound('Pedido');
+    if (o.channel !== 'IFOOD' || !o.externalRef) return { ifood: false, reasons: [] };
+    const client = await this.client();
+    if (!client || !(await this.find(tenantId))?.enabled) return { ifood: true, available: false, reasons: [], message: 'Integração com o iFood desativada: cancele também no Portal do Parceiro.' };
+    try {
+      const r = await client.cancellationReasons(o.externalRef);
+      const list: any[] = Array.isArray(r) ? r : r?.reasons ?? [];
+      const reasons = list.map((x) => ({ code: String(x.cancelCodeId ?? x.code ?? ''), description: String(x.description ?? '') })).filter((x) => x.code);
+      return { ifood: true, available: reasons.length > 0, reasons, message: reasons.length ? undefined : 'O iFood não aceita mais cancelamento deste pedido pela integração (prazo encerrado). Cancele pelo Portal do Parceiro ou pelo suporte do iFood.' };
+    } catch (err: any) {
+      return { ifood: true, available: false, reasons: [], message: `Não foi possível consultar os motivos no iFood: ${err?.response?.message ?? err?.message}` };
+    }
+  }
+
+  async onLocalStatus(tenantId: string, orderId: string, status: 'CONFIRMED' | 'OUT_FOR_DELIVERY' | 'CANCELLED', opts: { reasonCode?: string } = {}) {
     try {
       const o = await this.prisma.order.findFirst({ where: { id: orderId, tenantId } });
       if (!o || o.channel !== 'IFOOD' || !o.externalRef) return;
@@ -514,7 +531,8 @@ export class IfoodService implements OnModuleInit, OnModuleDestroy {
       if (status === 'CANCELLED' && o.cancelReason !== 'Cancelado no iFood') {
         const r = await client.cancellationReasons(o.externalRef);
         const list: any[] = Array.isArray(r) ? r : r?.reasons ?? [];
-        const first = list[0];
+        // Motivo escolhido pelo operador; sem escolha, o primeiro da lista do iFood.
+        const first = (opts.reasonCode && list.find((x) => String(x.cancelCodeId ?? x.code) === opts.reasonCode)) || list[0];
         const code = first?.cancelCodeId ?? first?.code;
         if (!code) throw new BusinessError('IFOOD_CANCEL', 'o iFood não ofereceu motivo de cancelamento (prazo encerrado?)');
         await client.requestCancellation(o.externalRef, String(code), String(o.cancelReason || first?.description || 'Cancelado pela loja').slice(0, 250));

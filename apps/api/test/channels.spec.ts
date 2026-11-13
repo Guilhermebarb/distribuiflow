@@ -246,7 +246,7 @@ describe('Canais e maquininha (Etapa F)', () => {
         if (call.url.endsWith('/oauth/token')) return String(init.body).includes('clientSecret=segredo-ifood-ok') ? json(200, { accessToken: 'jwt-ifood', type: 'bearer', expiresIn: 21600 }) : json(401, { error: { code: 'Unauthorized' } });
         if (call.url.includes('events:polling')) { const q = queue; queue = []; return q.length ? json(200, q) : new Response(null, { status: 204 }); }
         if (call.url.endsWith('/acknowledgment')) return json(202, undefined);
-        if (call.url.endsWith('/cancellationReasons')) return json(200, [{ cancelCodeId: '501', description: 'Problemas de sistema' }]);
+        if (call.url.endsWith('/cancellationReasons')) return json(200, [{ cancelCodeId: '501', description: 'Problemas de sistema' }, { cancelCodeId: '503', description: 'Item indisponível' }]);
         if (call.method === 'POST') return json(202, { status: 'ACCEPTED' });
         const id = call.url.split('/').pop()!;
         return details[id] ? json(200, details[id]) : json(404, { error: { message: 'not found' } });
@@ -369,9 +369,14 @@ describe('Canais e maquininha (Etapa F)', () => {
       await ifood().pollOnce();
       await ifood().processPending();
       const o3 = await prisma.order.findFirstOrThrow({ where: { tenantId, externalRef: `${R}ord-3` } });
-      await api.post(`/orders/${o3.id}/cancel`, { reason: 'Sem entregador disponível' });
+      const rs = (await api.get(`/orders/${o3.id}/ifood-cancel-reasons`)).body;
+      expect(rs).toMatchObject({ ifood: true, available: true, reasons: [{ code: '501', description: 'Problemas de sistema' }, { code: '503', description: 'Item indisponível' }] });
+      await api.post(`/orders/${o3.id}/cancel`, { reason: 'Acabou o refrigerante', ifoodReasonCode: '503' });
       const req = calls.find((x) => x.url.endsWith(`/orders/${R}ord-3/requestCancellation`))!;
-      expect(req.body).toEqual({ cancellationCode: '501', reason: 'Sem entregador disponível' });
+      expect(req.body).toEqual({ cancellationCode: '503', reason: 'Acabou o refrigerante' });
+      // Pedido que não é do iFood
+      const local = (await api.post('/orders', { channel: 'PHONE', customerName: 'Balcão', deliveryType: 'PICKUP', items: [{ productId, unitCode: 'UN', quantity: '1' }], paymentMethod: 'CASH', idempotencyKey: key() })).body;
+      expect((await api.get(`/orders/${local.id}/ifood-cancel-reasons`)).body).toEqual({ ifood: false, reasons: [] });
     });
   });
 });
