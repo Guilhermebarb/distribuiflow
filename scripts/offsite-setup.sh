@@ -49,8 +49,10 @@ rclone check "$(dirname "$T")" "$TARGET/teste" --include "$(basename "$T")" --on
 
 echo "== Confirmando que a chave NÃO consegue apagar (o esperado é falhar)…"
 if rclone deletefile "$TARGET/teste/$(basename "$T")" --log-level ERROR 2>/dev/null; then
-  if rclone lsf "$TARGET/teste" --include "$(basename "$T")" 2>/dev/null | grep -q .; then
-    echo "OK: arquivo continua lá (bloqueio de exclusão do bucket ativo)"
+  # No B2 a "exclusão" só esconde o arquivo; com o bloqueio (Object Lock) a versão original continua guardada.
+  VERS=""; [ "$OPT" = "1" ] && VERS="--b2-versions"
+  if rclone lsf "$TARGET/teste" $VERS 2>/dev/null | grep -q "$(basename "$T" .txt)"; then
+    echo "OK: a versão original continua guardada (bloqueio de exclusão do bucket ativo)"
   else
     echo "ATENÇÃO: a chave CONSEGUIU apagar. Crie a chave SEM a permissão de apagar (deleteFiles) e/ou ative o Object Lock no bucket, e rode este script de novo."
   fi
