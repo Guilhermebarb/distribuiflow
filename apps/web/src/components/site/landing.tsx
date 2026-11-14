@@ -1,8 +1,8 @@
 import {
-  ArrowRight, BarChart3, Bike, Boxes, Check, ClipboardList, CloudOff, CreditCard, FileText, Gift, Lock, MessageCircle,
-  Printer, QrCode, Recycle, ScanBarcode, Sheet, ShoppingCart, Smartphone, Store, Target, Truck, Wine, Zap,
+  ArrowRight, BarChart3, Bike, Boxes, Check, CloudOff, CreditCard, FileText, Gift, Lock, MessageCircle,
+  Printer, QrCode, Recycle, ScanBarcode, Sheet, ShoppingCart, Smartphone, Target, Wine, Zap,
 } from 'lucide-react';
-import { AnimatedPdv, Reveal } from './motion';
+import { AnimatedPdv, Reveal, Segment, SegmentCarousel } from './motion';
 
 /** Site público do DistribuiFlow (distribuiflow.tech). Componente de servidor: sem JavaScript no navegador. */
 export type PublicPlan = { code: string; name: string; priceMonthly: string; maxUsers: number | null; features: string[] };
@@ -55,11 +55,11 @@ const INTEGRATIONS = [
   { icon: Sheet, name: 'Excel e planilhas', text: 'Importe seus produtos e exporte relatórios quando quiser.', tone: 'bg-green-50 text-green-700' },
 ];
 
-const AUDIENCE = [
-  { icon: Store, title: 'Depósito e disk bebidas', text: 'Balcão rápido, entrega com taxa por bairro, controle de cascos e galões.' },
-  { icon: Wine, title: 'Adega e conveniência', text: 'PDV com leitor, promoções e combos, cashback para o cliente voltar.' },
-  { icon: ClipboardList, title: 'Bar e petiscaria', text: 'Comandas e mesas no celular do garçom, taxa de serviço e conta dividida.' },
-  { icon: Truck, title: 'Distribuidora atacadista', text: 'Tabela de preço, vendedor externo, crediário, rotas e comodato de freezers.' },
+const SEGMENTS: Segment[] = [
+  { title: 'Depósito e disk bebidas', bullets: ['Depósitos de bebidas', 'Disk bebidas', 'Disk água e galões'], image: '/site/seg-deposito.webp', alt: 'Galões de água de 20 litros enfileirados' },
+  { title: 'Adega e conveniência', bullets: ['Adegas', 'Lojas de conveniência', 'Empórios'], image: '/site/seg-adega.webp', alt: 'Prateleiras com vinhos e destilados' },
+  { title: 'Bar e petiscaria', bullets: ['Bares', 'Petiscarias', 'Quiosques e choperias'], image: '/site/seg-bar.webp', alt: 'Amigos à mesa de um bar com petiscos e bebidas' },
+  { title: 'Distribuidora atacadista', bullets: ['Distribuidoras', 'Revenda para bares e mercados', 'Atacarejos'], image: '/site/seg-distribuidora.webp', alt: 'Armazém com paletes e empilhadeira' },
 ];
 
 const FEATURES = [
@@ -191,17 +191,9 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
             <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">Para quem é</p>
             <h2 className="mt-2 max-w-2xl text-3xl font-extrabold tracking-tight sm:text-4xl">Do balcão do bairro à distribuidora que atende centenas de clientes</h2>
             </Reveal>
-            <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {AUDIENCE.map(({ icon: Icon, title, text }, i) => (
-                <Reveal key={title} delay={i * 90}>
-                  <div className="df-lift group h-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                    <span className="df-icon flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Icon className="h-5 w-5" /></span>
-                    <h3 className="mt-4 font-bold">{title}</h3>
-                    <p className="mt-1.5 text-sm leading-relaxed">{text}</p>
-                  </div>
-                </Reveal>
-              ))}
-            </div>
+            <Reveal delay={100} className="mt-10">
+              <SegmentCarousel items={SEGMENTS} href={signup} />
+            </Reveal>
           </div>
         </section>
 

@@ -217,3 +217,5 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   .df-reveal { opacity: 1; transform: none; transition: none; }
   .df-lift:hover { transform: none; }
 }
+.df-no-scrollbar { scrollbar-width: none; }
+.df-no-scrollbar::-webkit-scrollbar { display: none; }

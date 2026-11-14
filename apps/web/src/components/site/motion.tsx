@@ -1,6 +1,6 @@
 'use client';
-import { Bike, Check, CloudOff, MessageCircle, QrCode, ScanBarcode } from 'lucide-react';
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Bike, Check, CloudOff, MessageCircle, QrCode, ScanBarcode } from 'lucide-react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -135,6 +135,76 @@ export function AnimatedPdv() {
           <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${N2.tone}`}><N2.icon className="h-4 w-4" /></span>{N2.text}
         </div>
       </div>
+    </div>
+  );
+}
+
+export type Segment = { title: string; bullets: string[]; image: string; alt: string };
+
+/** Cartões com foto por segmento: passam sozinhos, param ao passar o mouse/tocar, bolinhas clicáveis, arrastáveis no celular. */
+export function SegmentCarousel({ items, href }: { items: Segment[]; href: string }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const [pages, setPages] = useState(items.length);
+  const paused = useRef(false);
+  const measure = useCallback(() => {
+    const el = track.current;
+    const card = el?.firstElementChild as HTMLElement | null;
+    if (!el || !card) return { step: 1, visible: 1 };
+    const step = card.offsetWidth + parseFloat(getComputedStyle(el).columnGap || '0');
+    return { step, visible: Math.max(1, Math.round(el.clientWidth / step)) };
+  }, []);
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    const update = () => {
+      const { step, visible } = measure();
+      setPages(Math.max(1, items.length - visible + 1));
+      setActive(Math.round(el.scrollLeft / step));
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => { el.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
+  }, [items.length, measure]);
+  const go = useCallback((i: number) => {
+    const el = track.current;
+    if (!el) return;
+    el.scrollTo({ left: i * measure().step, behavior: reduced() ? 'auto' : 'smooth' });
+  }, [measure]);
+  useEffect(() => {
+    if (reduced() || pages <= 1) return;
+    const t = setInterval(() => { if (!paused.current) go((active + 1) % pages); }, 4500);
+    return () => clearInterval(t);
+  }, [active, pages, go]);
+  return (
+    <div onMouseEnter={() => { paused.current = true; }} onMouseLeave={() => { paused.current = false; }} onTouchStart={() => { paused.current = true; }}>
+      <div ref={track} className="df-no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-6 overflow-x-auto scroll-smooth px-4 pb-2 sm:mx-0 sm:scroll-px-0 sm:px-0">
+        {items.map((s) => (
+          <a key={s.title} href={href} className="group relative aspect-[9/8] w-[85%] shrink-0 snap-start overflow-hidden rounded-3xl bg-slate-900 shadow-lg sm:w-[calc(50%-12px)] lg:w-[calc((100%-48px)/3)]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={s.image} alt={s.alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
+            <div className="absolute inset-0 bg-gradient-to-t from-blue-950/95 via-blue-950/45 to-blue-950/5" />
+            <div className="absolute inset-x-0 bottom-0 p-6 text-white">
+              <h3 className="text-xl font-extrabold !text-white">{s.title}</h3>
+              <ul className="mt-2 space-y-0.5 text-sm text-blue-50">
+                {s.bullets.map((b) => <li key={b} className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-sky-300" />{b}</li>)}
+              </ul>
+            </div>
+            <span className="absolute bottom-6 right-6 flex h-9 w-9 items-center justify-center rounded-full bg-white text-blue-700 shadow-md transition group-hover:rotate-45 group-hover:scale-110" aria-hidden>
+              <ArrowUpRight className="h-5 w-5" />
+            </span>
+          </a>
+        ))}
+      </div>
+      {pages > 1 && (
+        <div className="mt-6 flex justify-center gap-2" role="tablist" aria-label="Segmentos">
+          {Array.from({ length: pages }, (_, i) => (
+            <button key={i} type="button" role="tab" aria-selected={i === active} aria-label={`Ir para o grupo ${i + 1}`} onClick={() => go(i)}
+              className={`h-2.5 rounded-full transition-all duration-300 ${i === active ? 'w-10 bg-blue-950' : 'w-2.5 bg-slate-300 hover:bg-slate-400'}`} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
