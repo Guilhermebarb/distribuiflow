@@ -1,6 +1,6 @@
 import {
   ArrowRight, BarChart3, Bike, Boxes, Check, ClipboardList, CloudOff, CreditCard, FileText, Gift, Lock, MessageCircle,
-  Recycle, ShoppingCart, Smartphone, Store, Target, Truck, Wine, Zap,
+  Printer, QrCode, Recycle, ScanBarcode, Sheet, ShoppingCart, Smartphone, Store, Target, Truck, Wine, Zap,
 } from 'lucide-react';
 import { AnimatedPdv, Reveal } from './motion';
 
@@ -43,6 +43,17 @@ function Logo({ light }: { light?: boolean }) {
 }
 
 const brl = (v: string | number) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+
+const INTEGRATIONS = [
+  { icon: MessageCircle, name: 'iFood', text: 'Pedidos caem direto na central, com confirmação e cancelamento por lá.', tone: 'bg-red-50 text-red-600' },
+  { icon: Smartphone, name: 'WhatsApp oficial', text: 'Conversas com clientes e avisos de pedido pela API oficial da Meta.', tone: 'bg-emerald-50 text-emerald-600' },
+  { icon: CreditCard, name: 'Mercado Pago Point', text: 'O valor vai direto para a maquininha; a venda fecha quando aprova.', tone: 'bg-sky-50 text-sky-600' },
+  { icon: QrCode, name: 'Asaas', text: 'Pix e boleto com baixa automática quando o cliente paga.', tone: 'bg-blue-50 text-blue-600' },
+  { icon: FileText, name: 'Focus NFe', text: 'Emissão de NFC-e e NF-e direto da venda, com XML guardado.', tone: 'bg-indigo-50 text-indigo-600' },
+  { icon: Printer, name: 'Impressoras térmicas', text: 'Comprovante, conta da mesa e abertura da gaveta de dinheiro.', tone: 'bg-slate-100 text-slate-700' },
+  { icon: ScanBarcode, name: 'Leitores de código de barras', text: 'USB, bluetooth ou a câmera do celular, no caixa e no inventário.', tone: 'bg-amber-50 text-amber-600' },
+  { icon: Sheet, name: 'Excel e planilhas', text: 'Importe seus produtos e exporte relatórios quando quiser.', tone: 'bg-green-50 text-green-700' },
+];
 
 const AUDIENCE = [
   { icon: Store, title: 'Depósito e disk bebidas', text: 'Balcão rápido, entrega com taxa por bairro, controle de cascos e galões.' },
@@ -141,20 +152,37 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
           </div>
         </section>
 
-        {/* Faixa de integrações em movimento */}
-        <div className="df-marquee-wrap overflow-hidden border-b border-slate-200 bg-white py-4" aria-label="Integrações">
-          <div className="df-marquee flex w-max gap-3">
-            {[0, 1].map((k) => (
-              <div key={k} className="flex gap-3" aria-hidden={k === 1}>
-                {['iFood', 'WhatsApp oficial', 'Mercado Pago Point', 'Pix e boleto', 'NFC-e e NF-e', 'Leitor de código de barras', 'Impressora térmica', 'Gaveta de dinheiro', 'App no celular', 'Link de pedidos', 'Arquivos do contador', 'Etiquetas de gôndola'].map((t) => (
-                  <span key={t} className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-4 py-1.5 text-sm font-medium text-slate-600">
-                    <Check className="h-3.5 w-3.5 text-blue-600" /> {t}
-                  </span>
-                ))}
-              </div>
-            ))}
+        {/* Integra com — carrossel (nomes e o que o sistema faz; sem logotipos de terceiros) */}
+        <section className="overflow-hidden border-b border-slate-200 bg-white py-14" aria-labelledby="integra-titulo">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <Reveal>
+              <p className="text-center text-sm font-semibold uppercase tracking-wider text-blue-600">Integra com</p>
+              <h2 id="integra-titulo" className="mt-2 text-center text-2xl font-extrabold tracking-tight sm:text-3xl">Conectado às ferramentas que o seu negócio já usa</h2>
+            </Reveal>
           </div>
-        </div>
+          <div className="df-marquee-wrap relative mt-10">
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-white to-transparent sm:w-32" />
+            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-white to-transparent sm:w-32" />
+            <div className="df-marquee flex w-max gap-4" style={{ animationDuration: '55s' }}>
+              {[0, 1].map((k) => (
+                <div key={k} className="flex gap-4" aria-hidden={k === 1}>
+                  {INTEGRATIONS.map(({ icon: Icon, name, text, tone }) => (
+                    <div key={name} className="df-lift group flex w-72 shrink-0 items-start gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                      <span className={`df-icon flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${tone}`}><Icon className="h-6 w-6" /></span>
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900">{name}</p>
+                        <p className="mt-0.5 text-sm leading-snug">{text}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+          <p className="mx-auto mt-8 max-w-3xl px-4 text-center text-xs text-slate-500">
+            As marcas citadas pertencem aos seus donos. O DistribuiFlow se conecta a esses serviços pelas integrações oficiais de cada um; a conta em cada serviço é da sua empresa.
+          </p>
+        </section>
 
         {/* Para quem é */}
         <section id="para-quem" className="scroll-mt-20 bg-slate-50 py-20">
