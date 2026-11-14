@@ -6,6 +6,13 @@ import { classifyRequest } from '../src/modules/platform/security-monitor';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { app, raw, startApp } from './helpers';
 
+/** O registro na auditoria é feito em segundo plano: espera até aparecer (no máximo 5 s). */
+async function eventually<T>(fn: () => Promise<T>, ok: (v: T) => boolean) {
+  let v = await fn();
+  for (let i = 0; i < 50 && !ok(v); i++) { await new Promise((r) => setTimeout(r, 100)); v = await fn(); }
+  return v;
+}
+
 describe('Monitor de segurança', () => {
   beforeAll(async () => { await startApp(); });
   afterAll(async () => { await app.close(); });
@@ -33,9 +40,8 @@ describe('Monitor de segurança', () => {
     const prisma = app.get(PrismaService);
     const before = await prisma.auditLog.count({ where: { action: 'security.sql_injection' } });
     await raw().get("/api/lookup/cep/01001000?x=1'%20OR%20'1'='1&senha=segredo123");
-    await new Promise((r) => setTimeout(r, 200));
+    expect(await eventually(() => prisma.auditLog.count({ where: { action: 'security.sql_injection' } }), (n) => n > before)).toBe(before + 1);
     const rows = await prisma.auditLog.findMany({ where: { action: 'security.sql_injection' }, orderBy: { createdAt: 'desc' }, take: 1 });
-    expect(await prisma.auditLog.count({ where: { action: 'security.sql_injection' } })).toBe(before + 1);
     expect(JSON.stringify(rows[0].data)).not.toContain('segredo123');
     expect((rows[0].data as any).path).toBe('/api/lookup/cep/01001000');
   });
@@ -49,7 +55,6 @@ describe('Monitor de segurança', () => {
     expect(blocked).toBeGreaterThan(0);
     // Durante o bloqueio, até rotas normais respondem 429 para esse IP.
     expect((await raw().get('/api/health')).body.code).toBe('TEMPORARILY_BLOCKED');
-    await new Promise((r) => setTimeout(r, 200));
-    expect(await app.get(PrismaService).auditLog.count({ where: { action: 'security.temporary_block' } })).toBeGreaterThan(0);
+    expect(await eventually(() => app.get(PrismaService).auditLog.count({ where: { action: 'security.temporary_block' } }), (n) => n > 0)).toBeGreaterThan(0);
   });
 });
