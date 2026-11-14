@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 08:25 (fuso de Brasília) — Reinício do servidor (kernel)
+- **Pedido:** "Vamos reiniciar" (ativar o kernel já instalado; pendência P1 da auditoria).
+- **Pré-checagem:** kernel 6.8.0-142 ativo, 6.8.0-149 instalado; início automático conferido (ssh.socket, docker, caddy, ufw, fail2ban, price-radar.service; containers DistribuiFlow e renova com unless-stopped); backup local e externo feitos.
+- **Execução:** systemd-run --on-active=3 systemctl reboot.
+- **Pós-checagem:** de volta em 54 s; kernel 6.8.0-149; sem reinício pendente; serviços ativos; SSH só por chave e fail2ban mantidos; containers healthy; app, API, site 200; renova 200; radar 401; CSP presente.
+- **Pendências/riscos:** Cloudflare/WAF (depende de troca de DNS); 12 pacotes atualizáveis (unattended-upgrades cuida dos de segurança).
+
 ## 2026-11-14 09:45 (fuso de Brasília) — Backup externo cifrado (P0)
 - **Pedido:** seguir com a cópia externa e cifrada dos backups.
 - **Pré-checagem:** backups só locais e sem cifragem; cópia semanal da Hostinger como única cópia fora do servidor.

@@ -47,7 +47,7 @@ Legenda: **C** = confirmado na auditoria · **P** = risco potencial.
 | 8 | CI com token padrão, sem varredura de segredos nem de dependências | GitHub | Vazamento de segredo despercebido; dependência maliciosa | Baixa | Médio (C) | **Corrigido** | P1 |
 | 9 | Backups legíveis por qualquer usuário do servidor (644) | Backup | Vazamento de dados de clientes | Baixa | Médio (C) | **Corrigido** (700/600) | P1 |
 | 10 | Usuário e banco de **teste** dentro do PostgreSQL de produção | Banco | Conta desnecessária | Baixa | Baixo (C) | **Corrigido** (conta sem login); perfil documentado | P1 |
-| 11 | Kernel com atualização pendente (reinício necessário) | Servidor | Falhas corrigidas não ativas | Baixa | Médio (C) | **Pendente de janela** (§6) | P1 |
+| 11 | Kernel com atualização pendente (reinício necessário) | Servidor | Falhas corrigidas não ativas | Baixa | Médio (C) | **Corrigido em 14/11** (6.8.0-142 → 6.8.0-149) | P1 |
 | 12 | 7 vulnerabilidades em dependências (4 altas, 3 moderadas) | npm | Ver §5: nenhuma alcançável pelo uso atual | Baixa | Baixo (C) | Aceito com justificativa; atualização planejada | P2 |
 | 13 | Sem WAF nem mitigação de DDoS na borda | Rede | Indisponibilidade em ataque volumétrico | Baixa | Médio (P) | Recomendação (§6) | P1 |
 | 14 | Sem firewall de rede no provedor (só UFW) | Rede | Se o UFW for desligado por engano, tudo abre | Baixa | Médio (P) | Recomendação (§6) | P2 |
@@ -101,7 +101,7 @@ Regra: falha **crítica** barra o CI. Altas e moderadas são analisadas uma a um
 
 1. ~~(P0) Endurecer o SSH + fail2ban~~ — **feito em 14/11** (ver §3). Para desfazer: apagar `/etc/ssh/sshd_config.d/00-hardening.conf` e `systemctl reload ssh`. Acesso de emergência: terminal web da Hostinger. Para liberar um IP bloqueado: `fail2ban-client set sshd unbanip <IP>`.
 2. **(P0) Ativar o destino da cópia externa** — a cifragem já roda todo dia. Falta: criar a conta (recomendado Backblaze B2, bucket privado com **Object Lock**, chave restrita ao bucket **sem** `deleteFiles`) e rodar `bash scripts/offsite-setup.sh` no terminal web da Hostinger. **Chave privada:** `C:\Users\guimc\DistribuiFlow-chave-backup` — guardar cópia em pendrive e no gerenciador de senhas.
-3. **(P1) Reiniciar o servidor** para ativar o kernel atualizado: cerca de 1 a 2 minutos fora do ar para os 3 projetos. Escolher uma janela de madrugada.
+3. ~~(P1) Reiniciar o servidor~~ — **feito em 14/11** (backup antes; de volta em 54 s; kernel 6.8.0-149; todos os serviços e os 3 sites conferidos).
 4. **(P1) WAF / proteção contra DDoS na borda**: Cloudflare (plano gratuito) na frente dos domínios. Exige mudar os servidores de DNS do domínio. Depois disso, ajustar `trust proxy` e liberar as portas 80 e 443 só para os IPs da Cloudflare.
 5. **(P2) Firewall de rede da Hostinger** (fora da VPS), só com 22, 80 e 443, como segunda camada além do UFW.
 6. **(P2)** Proteção de branch exige GitHub Pro (ou repositório público). Alternativa: disciplina de PR e o CI obrigatório já existente.
