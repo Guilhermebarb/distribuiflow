@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 07:00 (fuso de Brasília) — Integração liberada sob pedido
+- **Pedido:** o usuário perguntou se a integração não deveria depender de solicitação; seguiu a recomendação (liberação sob pedido + só proprietário).
+- **Pré-checagem:** suíte 213/213; build web ok; tela conferida localmente; backup antes da publicação.
+- **Execução:** commit b3328f8. Campo tenants.apiAccess (NONE/REQUESTED/ENABLED/BLOCKED); pedido pelo proprietário com e-mail à administração; cartão "Liberação da integração" no painel da plataforma (liberar/recusar/bloquear, só metadados); chaves e avisos só funcionam liberados; criação só pelo proprietário; e-mail ao proprietário na liberação. Migração 20261118000000_api_access.
+- **Pós-checagem:** API healthy; migração aplicada; todas as empresas começam em NONE (nenhuma chave existia); app, site e /desenvolvedores 200; renova 200; radar 401.
+- **Pendências/riscos:** nenhuma nova.
+
 ## 2026-11-14 06:20 (fuso de Brasília) — Tela de integração simplificada + página para desenvolvedores
 - **Pedido:** deixar a tela de API adequada para o cliente (dono de depósito, não programador).
 - **Pré-checagem:** build web ok; telas conferidas localmente; backup antes da publicação.
