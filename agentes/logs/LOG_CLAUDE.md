@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 05:30 (fuso de Brasília) — API aberta (chaves de API e webhooks)
+- **Pedido:** seguir com a API aberta + webhooks.
+- **Pré-checagem:** suíte 212/212 no Postgres real; build web ok; teste local (chave criada, consulta pela chave, webhook cadastrado, tela conferida; dados de teste apagados); backup antes da publicação.
+- **Execução:** commit 6162436. Chaves `dfk_` (só hash gravado; permissões = lista segura ∩ escolhidas ∩ as de quem criou; bloqueadas em rotas sem permissão explícita, de conta e da plataforma; exige plano com integrações). Webhooks em /outbound-webhooks (o caminho /webhooks já é de recebimento): fila gravada na mesma transação via auditoria, HMAC-SHA256 `t=,v1=`, 8 tentativas (~2 dias), desliga após 50 falhas, checagem de IP interno na conexão. Tela Configurações › API e webhooks com guia. Migração 20261117000000_open_api (3 tabelas com RLS forçado).
+- **Pós-checagem:** API healthy; migração aplicada; RLS t/t nas 3 tabelas; chave inválida recusada (401 API_KEY_INVALID) em produção; app e site 200; renova 200; radar 401.
+- **Pendências/riscos:** primeira integração real (ex.: loja virtual) para validar o fluxo de pedidos; documentação pública fora do sistema (hoje o guia fica dentro de Configurações).
+
 ## 2026-11-14 04:10 (fuso de Brasília) — Cadastro pelo código de barras
 - **Pedido:** seguir com o cadastro de produto pelo código de barras.
 - **Pré-checagem:** suíte 206/206 no Postgres real; build web ok; teste manual local (EAN real preenchido pela Open Food Facts); backup antes da publicação.
