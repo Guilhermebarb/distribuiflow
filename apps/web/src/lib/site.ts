@@ -18,6 +18,6 @@ export function isSitePath(path: string) {
   return (
     path === '/' ||
     ['/termos', '/privacidade', '/tratamento-de-dados', '/robots.txt', '/sitemap.xml', '/icon.svg', '/favicon.ico', '/manifest.webmanifest'].includes(path) ||
-    path.startsWith('/_next/') || path.startsWith('/marca/') || path.startsWith('/icons/')
+    path.startsWith('/_next/') || path.startsWith('/marca/') || path.startsWith('/icons/') || path.startsWith('/site/')
   );
 }
