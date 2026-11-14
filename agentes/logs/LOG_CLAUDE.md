@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 12:30 (fuso de Brasília) — NCM sem custo (notas de fornecedor + sugestão por tipo de bebida)
+- **Pedido:** Cosmos adiada (R$ 499,99+/mês; token só vale com plano pago); usuário escolheu as duas alternativas gratuitas.
+- **Pré-checagem:** servidor alcança a Cosmos (token falso → 401 "Token Inválido"); mensagem de recusa passou a mostrar a resposta da Cosmos (commit b0d2c5e).
+- **Execução:** commit 3a8515e. learnFromNfe ao guardar nota de fornecedor (EAN válido + NCM 8 dígitos → barcode_catalog, sem fornecedor/preço/empresa; completa NCM de itens da Open Food Facts); renovação preserva o já aprendido; suggestNcm no shared (cerveja, refrigerante, água, gelo, vinho, espumante, vodca, cachaça/rum, gim, licor) com testes; tela de produto mostra a sugestão.
+- **Pós-checagem:** suíte 222/222; shared 6/6; API healthy; app, site, renova 200.
+- **Pendências/riscos:** sugestão é só indicativa (confirmar com contador); energéticos, sucos e chás ficam sem sugestão por falta de NCM inequívoco.
+
 ## 2026-11-14 11:40 (fuso de Brasília) — Plano anual e oferta de cliente fundador
 - **Pedido:** "Sim, manter e criar" — manter preços (149/249/399), criar plano anual (2 meses grátis), oferta de fundador (5 vagas, 50% por 3 mensalidades) e anunciar implantação assistida (R$ 397).
 - **Pré-checagem:** cobrança via assinatura recorrente do Asaas (mensal); suíte 220/220; backup antes da publicação.
