@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 02:50 (fuso de Brasília) — Notas de compra automáticas (SEFAZ via Focus MDe)
+- **Pedido:** seguir com as notas de compra automáticas.
+- **Pré-checagem:** suíte da API 201/201; build web ok; backup feito antes da publicação.
+- **Execução:** commit 238ed3b. Busca de hora em hora das NF-e emitidas contra o CNPJ, ciência automática, importação do XML completo, entrada em um clique (fornecedor, pedido, estoque, custo, parcelas, confirmação na SEFAZ), vínculo aprendido. Tela Compras › Notas de fornecedores. Migração 20261115000000_received_invoices (tabelas received_invoices e supplier_product_links com RLS forçado).
+- **Pós-checagem:** API healthy; migração aplicada; RLS t/t nas duas tabelas; app e site 200; renova 200; radar 401.
+- **Pendências/riscos:** empresas já cadastradas na Focus precisam salvar de novo os dados fiscais para ligar a manifestação; testar com nota real; rever o post #34 do LinkedIn (07/12) — agora a afirmação é verdadeira.
+
 ## 2026-11-13 (Brasília) — Site de apresentação em distribuiflow.tech
 - **Pedido:** página profissional do sistema. Decisões do usuário: mostrar preços, botão principal "Teste grátis", contato só por e-mail.
 - **Pré-checagem:**
