@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 08:30 (fuso de Brasília) — Auditoria e endurecimento de segurança
+- **Pedido:** auditoria de cibersegurança e implementação de proteções por prioridade, sem telas novas.
+- **Pré-checagem:** auditoria completa (aplicação, rotas, banco, servidor, containers, backups, dependências, CI, histórico do git). Restauração do backup testada (OK). Teste ao vivo de falsificação de IP (não falsificável). Suíte 218/218. Backup antes da publicação.
+- **Execução:** commit 866e292. Auditoria só-inclusão no banco; monitor de segurança (X-Request-Id, eventos, alertas, bloqueio temporário); containers com no-new-privileges, cap_drop, limites e rotação de logs; CSP e Permissions-Policy no web; CI com permissões mínimas, varredura de segredos, npm audit (crítico) e assinaturas; Dependabot; backups 700/600; conta de teste do banco sem login. Relatório em docs/SEGURANCA.md.
+- **Pós-checagem:** API healthy; containers com as travas (docker inspect); audit_logs INSERT=t UPDATE=f DELETE=f; cabeçalhos em produção; sondagens registradas com IP real; CI verde; app, site e /desenvolvedores 200; renova 200; radar 401.
+- **Pendências/riscos:** aguardando autorização: SSH sem senha + fail2ban (P0), cópia externa cifrada dos backups (P0), reinício pelo kernel (P1), Cloudflare/WAF (P1), firewall da Hostinger (P2).
+
 ## 2026-11-14 07:00 (fuso de Brasília) — Integração liberada sob pedido
 - **Pedido:** o usuário perguntou se a integração não deveria depender de solicitação; seguiu a recomendação (liberação sob pedido + só proprietário).
 - **Pré-checagem:** suíte 213/213; build web ok; tela conferida localmente; backup antes da publicação.
