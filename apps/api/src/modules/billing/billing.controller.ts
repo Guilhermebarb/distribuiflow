@@ -1,11 +1,12 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { AllowSuspended, Ctx, Perms, PlatformAdmin, Public, RequestContext } from '../../common/context';
 import { BusinessError } from '../../common/errors';
 import { ZBody } from '../../common/zod';
+import { PrismaService } from '../../prisma/prisma.service';
 import { BillingService } from './billing.service';
 
 /** Distribuidora › Configurações › Assinatura. Liberado com a empresa suspensa, para regularizar. */
@@ -111,5 +112,23 @@ export class PlatformBillingWebhookController {
   webhook(@Param('webhookId') webhookId: string, @Req() req: Request & { rawBody?: Buffer }, @Headers('asaas-access-token') token?: string) {
     if (!req.rawBody) throw new BusinessError('RAW_BODY', 'Corpo bruto indisponível');
     return this.billing.handleWebhook(webhookId, token, req.rawBody);
+  }
+}
+
+/** Site público (distribuiflow.tech): planos ativos com preço e recursos — nada além do que está na vitrine. */
+@ApiTags('Assinatura')
+@Controller('public')
+export class PublicPlansController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Public()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get('plans')
+  async plans() {
+    const plans = await this.prisma.plan.findMany({ where: { active: true }, include: { features: { where: { enabled: true } } }, orderBy: { priceMonthly: 'asc' } });
+    return {
+      trialDays: 14,
+      plans: plans.map((p) => ({ code: p.code, name: p.name, priceMonthly: p.priceMonthly.toString(), maxUsers: p.maxUsers, features: p.features.map((f) => f.featureKey) })),
+    };
   }
 }

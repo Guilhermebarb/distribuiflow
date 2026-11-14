@@ -1,0 +1,11 @@
+import type { MetadataRoute } from 'next';
+
+export default function sitemap(): MetadataRoute.Sitemap {
+  const base = 'https://distribuiflow.tech';
+  return [
+    { url: base, changeFrequency: 'weekly', priority: 1 },
+    { url: `${base}/termos`, changeFrequency: 'yearly', priority: 0.2 },
+    { url: `${base}/privacidade`, changeFrequency: 'yearly', priority: 0.2 },
+    { url: `${base}/tratamento-de-dados`, changeFrequency: 'yearly', priority: 0.2 },
+  ];
+}

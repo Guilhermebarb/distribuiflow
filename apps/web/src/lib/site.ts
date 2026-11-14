@@ -1,0 +1,23 @@
+/**
+ * Dois endereços, um só app:
+ *  - distribuiflow.tech (e www): site de apresentação + páginas legais;
+ *  - app.distribuiflow.tech: o sistema.
+ * Em desenvolvimento (localhost) tudo funciona no mesmo endereço.
+ */
+export const SITE_HOSTS = ['distribuiflow.tech', 'www.distribuiflow.tech'];
+export const APP_ORIGIN = 'https://app.distribuiflow.tech';
+
+const bare = (host: string) => host.toLowerCase().split(':')[0];
+export const isSiteHost = (host: string) => SITE_HOSTS.includes(bare(host));
+export const isAppHost = (host: string) => bare(host).startsWith('app.');
+/** Links do site para o sistema: absolutos no domínio público; relativos no desenvolvimento. */
+export const appUrlFor = (host: string) => (isSiteHost(host) ? APP_ORIGIN : '');
+
+/** Caminhos que o domínio do site atende; o resto vai para o sistema. */
+export function isSitePath(path: string) {
+  return (
+    path === '/' ||
+    ['/termos', '/privacidade', '/tratamento-de-dados', '/robots.txt', '/sitemap.xml', '/icon.svg', '/favicon.ico', '/manifest.webmanifest'].includes(path) ||
+    path.startsWith('/_next/') || path.startsWith('/marca/') || path.startsWith('/icons/')
+  );
+}
