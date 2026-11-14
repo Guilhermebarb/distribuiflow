@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 04:10 (fuso de Brasília) — Cadastro pelo código de barras
+- **Pedido:** seguir com o cadastro de produto pelo código de barras.
+- **Pré-checagem:** suíte 206/206 no Postgres real; build web ok; teste manual local (EAN real preenchido pela Open Food Facts); backup antes da publicação.
+- **Execução:** commit 998719c. Consulta por EAN (memória da plataforma → Cosmos com token da plataforma → Open Food Facts); preenchimento de descrição, marca, NCM, CEST, foto e embalagens; aviso de código já cadastrado; cartão da Cosmos no painel da plataforma (token cifrado). Migração 20261116000000_barcode_catalog (tabela da plataforma, sem empresa: dado público de produto).
+- **Pós-checagem:** API healthy; migração aplicada; permissão do usuário da aplicação na tabela nova ok; app e site 200; renova 200; radar 401.
+- **Pendências/riscos:** decidir se assina a Cosmos (sem token, só a base gratuita, sem NCM e com menos produtos brasileiros); conferir nos termos da Cosmos o uso da memória compartilhada entre clientes; documentação oficial da Cosmos bloqueia leitura automática, formato confirmado por biblioteca de terceiros e validado ao salvar o token.
+
 ## 2026-11-14 02:50 (fuso de Brasília) — Notas de compra automáticas (SEFAZ via Focus MDe)
 - **Pedido:** seguir com as notas de compra automáticas.
 - **Pré-checagem:** suíte da API 201/201; build web ok; backup feito antes da publicação.
