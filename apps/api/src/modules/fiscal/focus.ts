@@ -86,6 +86,25 @@ export class FocusClient {
     return { status: res.status, data };
   }
 
+  /** GET que devolve o corpo como texto e os cabeçalhos (XML de notas recebidas; paginação por versão). */
+  async getRaw(path: string): Promise<{ status: number; text: string; headers: Headers }> {
+    let res: Response;
+    try {
+      res = await FocusClient.fetchImpl(`${FOCUS_BASE[this.env]}${path}`, {
+        method: 'GET',
+        headers: { Authorization: `Basic ${Buffer.from(`${this.token}:`).toString('base64')}`, Accept: 'application/json, application/xml' },
+        signal: AbortSignal.timeout(60_000),
+      });
+    } catch {
+      throw new Error('FOCUS_UNAVAILABLE');
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw new BusinessError('FOCUS_UNAUTHORIZED', 'Token da Focus NFe inválido para este ambiente (homologação x produção) ou empresa não habilitada.');
+    }
+    if (res.status === 429) throw new BusinessError('FOCUS_RATE_LIMIT', 'Limite de requisições da Focus NFe atingido. Aguarde um minuto.');
+    return { status: res.status, text: await res.text(), headers: res.headers };
+  }
+
   /** Valida o token: consulta uma referência inexistente (404 = autenticado). */
   async check() {
     await this.request('GET', `/nfce/verificacao-distribuiflow-${Date.now()}`);

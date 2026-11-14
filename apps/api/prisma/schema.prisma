@@ -315,6 +315,8 @@ model CompanySettings {
   loyalty               Json?
   /// Comandas e mesas: { serviceFeePercent, tables }
   tabs                  Json?
+  /// Notas de compra automáticas (SEFAZ): { autoCiencia, lastVersion, lastSyncAt, lastError }
+  purchaseInbox         Json?
   updatedAt             DateTime  @updatedAt
   tenant                Tenant    @relation(fields: [tenantId], references: [id])
 
@@ -861,6 +863,8 @@ model SupplierInvoiceImport {
   parsed     Json
   /// XML original da NF-e do fornecedor (para o contador)
   xml        String?
+  /// Pedido de compra gerado na entrada da nota
+  purchaseOrderId String?
   createdAt  DateTime @default(now())
 
   @@unique([tenantId, accessKey])
@@ -2122,4 +2126,45 @@ model TabItem {
 
   @@index([tenantId, tabId])
   @@map("tab_items")
+}
+
+/// NF-e emitida por fornecedor contra o CNPJ da empresa (consultada na SEFAZ pela Focus).
+model ReceivedInvoice {
+  id             String    @id @default(cuid())
+  tenantId       String
+  accessKey      String
+  emitterDocument String
+  emitterName    String
+  total          Decimal   @db.Decimal(14, 2)
+  issuedAt       DateTime?
+  /// autorizada | cancelada | denegada
+  situacao       String
+  /// nulo | ciencia | confirmacao | desconhecimento | nao_realizada
+  manifestacao   String    @default("nulo")
+  /// XML completo disponível (depois da manifestação)
+  complete       Boolean   @default(false)
+  version        String?
+  /// NEW (só resumo) | READY (XML importado, aguardando entrada) | ENTERED | DISMISSED
+  status         String    @default("NEW")
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([tenantId, accessKey])
+  @@index([tenantId, status])
+  @@map("received_invoices")
+}
+
+/// "Este código do fornecedor é este produto, nesta embalagem" — para a próxima nota já vir ligada.
+model SupplierProductLink {
+  id           String   @id @default(cuid())
+  tenantId     String
+  supplierId   String
+  supplierCode String
+  productId    String
+  unitCode     String
+  updatedAt    DateTime @updatedAt
+
+  @@unique([tenantId, supplierId, supplierCode])
+  @@map("supplier_product_links")
 }

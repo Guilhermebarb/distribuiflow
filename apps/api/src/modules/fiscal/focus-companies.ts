@@ -5,6 +5,7 @@ import { RequestContext } from '../../common/context';
 import { BusinessError } from '../../common/errors';
 import { PrismaService } from '../../prisma/prisma.service';
 import { decryptSecret, encryptSecret } from '../auth/totp';
+import { todayBR } from '../payments/asaas.service';
 import { FocusClient } from './focus';
 
 /**
@@ -93,9 +94,15 @@ export function buildCompanyBody(company: any, input: CompanyInput, creating: bo
     ...(digits(company.phone) ? { telefone: digits(company.phone) } : {}),
     habilita_nfe: input.habilitaNfe,
     habilita_nfce: input.habilitaNfce,
+    // Notas de compra automáticas: busca as NF-e emitidas contra o CNPJ (manifestação do destinatário) e
+    // ignora documentos que não sejam da empresa.
+    habilita_manifestacao: true,
+    habilita_filtro_mde_destinatario_empresa: true,
     enviar_email_destinatario: false,
     discrimina_impostos: true,
   };
+  // Só no cadastro: notas anteriores a hoje não são buscadas (nem cobradas). A Focus não deixa mudar depois.
+  if (creating) body.data_inicio_recebimento_nfe = todayBR();
   if (input.certificateBase64) Object.assign(body, { arquivo_certificado_base64: input.certificateBase64, senha_certificado: input.certificatePassword });
   if (input.cscHomologacao) body.csc_nfce_homologacao = input.cscHomologacao;
   if (input.idTokenHomologacao) body.id_token_nfce_homologacao = Number(digits(input.idTokenHomologacao));

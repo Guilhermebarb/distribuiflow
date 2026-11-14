@@ -2,7 +2,6 @@ import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import { toBaseQuantity } from '@distribuiflow/shared';
-import { XMLParser } from 'fast-xml-parser';
 import { z } from 'zod';
 import { AuditService, SequenceService } from '../../common/audit.service';
 import { onlyDigits } from '../../common/br';
@@ -13,6 +12,8 @@ import { ZBody, ZQuery, zNonNegDecimal, zPage, zPositiveDecimal } from '../../co
 import { PrismaService } from '../../prisma/prisma.service';
 import { FinanceService } from '../finance/finance.service';
 import { StockService } from '../stock/stock.service';
+import { analyzeNfe, matchNfeItems, NfeItem, ParsedNfe, parseNfeXml, storeNfeImport } from './nfe';
+import { ReceivedInvoicesService } from './received-invoices';
 
 const createSchema = z.object({
   supplierId: z.string(),
@@ -44,6 +45,11 @@ const supplierReturnSchema = z.object({
   items: z.array(z.object({ productId: z.string(), baseQuantity: zPositiveDecimal, unitCost: zNonNegDecimal })).min(1),
 });
 const nfeSchema = z.object({ xml: z.string().min(50).max(5_000_000) });
+const nfeEntrySchema = z.object({
+  items: z.array(z.object({ index: z.number().int().min(0), productId: z.string().max(64), unitCode: z.string().min(1).max(10), quantity: zPositiveDecimal.optional(), unitPrice: zNonNegDecimal.optional() })).min(1).max(990),
+  warehouseId: z.string().max(64).optional(),
+  updateCost: z.boolean().optional(),
+});
 const listQuery = zPage.extend({ status: z.string().optional(), supplierId: z.string().optional() });
 
 @ApiTags('Compras')
@@ -55,6 +61,7 @@ export class PurchasesController {
     private readonly finance: FinanceService,
     private readonly audit: AuditService,
     private readonly seq: SequenceService,
+    private readonly inbox: ReceivedInvoicesService,
   ) {}
 
   @Get()
@@ -238,54 +245,99 @@ export class PurchasesController {
   @Perms('purchases.manage')
   @ZBody(nfeSchema)
   async nfeImport(@Ctx() ctx: RequestContext, @Body() body: z.infer<typeof nfeSchema>) {
-    // parseTagValue=false: CNPJ, EAN e chaves preservam zeros à esquerda (são códigos, não números).
-    const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@', processEntities: false, parseTagValue: false, parseAttributeValue: false });
-    let doc: any;
-    try { doc = parser.parse(body.xml); } catch { throw new BusinessError('XML_INVALID', 'XML malformado'); }
-    const inf = doc?.nfeProc?.NFe?.infNFe ?? doc?.NFe?.infNFe;
-    if (!inf) throw new BusinessError('XML_NOT_NFE', 'Estrutura de NF-e não encontrada (infNFe)');
-    const accessKey = String(inf['@Id'] ?? '').replace(/^NFe/, '');
-    if (!/^\d{44}$/.test(accessKey)) throw new BusinessError('XML_ACCESS_KEY', 'Chave de acesso inválida');
-    const company = await this.prisma.company.findUnique({ where: { tenantId: ctx.tenantId } });
-    const destDoc = onlyDigits(String(inf.dest?.CNPJ ?? inf.dest?.CPF ?? ''));
-    if (!company?.document || onlyDigits(company.document) !== destDoc) {
-      throw new BusinessError('XML_WRONG_RECIPIENT', 'O destinatário da NF-e não corresponde ao CNPJ da empresa');
-    }
-    const emitDoc = onlyDigits(String(inf.emit?.CNPJ ?? ''));
-    const supplier = emitDoc ? await this.prisma.supplier.findUnique({ where: { tenantId_document: { tenantId: ctx.tenantId, document: emitDoc } } }) : null;
-    const dets = Array.isArray(inf.det) ? inf.det : inf.det ? [inf.det] : [];
-    if (!dets.length) throw new BusinessError('XML_NO_ITEMS', 'NF-e sem itens');
-    const items = [];
-    for (const d of dets) {
-      const p = d.prod ?? {};
-      const ean = String(p.cEAN ?? '').trim();
-      let match = null as null | { productId: string; description: string; by: string };
-      if (ean && ean !== 'SEM GTIN') {
-        const bc = await this.prisma.productBarcode.findUnique({ where: { tenantId_code: { tenantId: ctx.tenantId, code: ean } }, include: { product: true } });
-        if (bc) match = { productId: bc.productId, description: bc.product.description, by: 'EAN' };
-      }
-      if (!match && p.cProd) {
-        const bySku = await this.prisma.product.findUnique({ where: { tenantId_sku: { tenantId: ctx.tenantId, sku: String(p.cProd) } } });
-        if (bySku) match = { productId: bySku.id, description: bySku.description, by: 'SKU' };
-      }
-      items.push({ code: String(p.cProd ?? ''), ean, description: String(p.xProd ?? ''), ncm: String(p.NCM ?? ''), unit: String(p.uCom ?? ''), quantity: String(p.qCom ?? ''), unitPrice: String(p.vUnCom ?? ''), total: String(p.vProd ?? ''), match });
-    }
-    const parsed = {
-      accessKey, number: String(inf.ide?.nNF ?? ''), series: String(inf.ide?.serie ?? ''), issuedAt: String(inf.ide?.dhEmi ?? ''),
-      emitter: { document: emitDoc, name: String(inf.emit?.xNome ?? '') }, total: String(inf.total?.ICMSTot?.vNF ?? ''), items,
+    const { parsed, supplier, items } = await analyzeNfe(this.prisma, ctx.tenantId, body.xml);
+    const stored = await storeNfeImport(this.prisma, ctx.tenantId, body.xml, parsed, supplier?.id ?? null);
+    if (stored.duplicate) throw new BusinessError('XML_DUPLICATE', 'Esta NF-e já foi importada');
+    await this.audit.log(ctx, 'purchase.nfe_import', 'supplier_invoice_import', parsed.accessKey, { items: items.length });
+    return this.nfeView(parsed, supplier, items, null);
+  }
+
+  private nfeView(parsed: ParsedNfe, supplier: { id: string; name: string } | null, items: NfeItem[], purchaseOrder: { id: string; number: number } | null) {
+    return {
+      ...parsed, items, supplierId: supplier?.id ?? null, supplierName: supplier?.name ?? null,
+      unmatched: items.filter((i) => !i.match).length, purchaseOrder,
       warning: 'Pré-conferência estrutural. A validade fiscal (assinatura e situação na SEFAZ) não foi verificada.',
     };
+  }
+
+  /** Nota de fornecedor já importada (manual ou SEFAZ), com os itens associados de novo (vínculos atuais). */
+  @Get('nfe-imports/:accessKey')
+  @Perms('purchases.view')
+  async nfeImportGet(@Ctx() ctx: RequestContext, @Param('accessKey') accessKey: string) {
+    const imp = await this.prisma.supplierInvoiceImport.findUnique({ where: { tenantId_accessKey: { tenantId: ctx.tenantId, accessKey } } });
+    if (!imp?.xml) throw new NotFound('Nota importada');
+    const parsed = parseNfeXml(imp.xml);
+    const supplier = parsed.emitter.document ? await this.prisma.supplier.findUnique({ where: { tenantId_document: { tenantId: ctx.tenantId, document: parsed.emitter.document } } }) : null;
+    const items = await matchNfeItems(this.prisma, ctx.tenantId, parsed, supplier?.id ?? null);
+    const po = imp.purchaseOrderId ? await this.prisma.purchaseOrder.findFirst({ where: { id: imp.purchaseOrderId, tenantId: ctx.tenantId }, select: { id: true, number: true } }) : null;
+    return this.nfeView(parsed, supplier, items, po);
+  }
+
+  /**
+   * Entrada da nota em um clique: fornecedor (cria se não existir) → vínculos aprendidos → pedido com as
+   * parcelas das duplicatas → aprovação → recebimento (estoque, custo e contas a pagar). Se o recebimento
+   * falhar, o pedido criado é cancelado (nada fica pela metade).
+   */
+  @Post('nfe-imports/:accessKey/entry')
+  @Perms('purchases.receive')
+  @ZBody(nfeEntrySchema)
+  async nfeEntry(@Ctx() ctx: RequestContext, @Param('accessKey') accessKey: string, @Body() body: z.infer<typeof nfeEntrySchema>) {
+    if (!ctx.permissions.has('purchases.manage')) throw new BusinessError('FORBIDDEN', 'Dar entrada na nota também cria o pedido: requer a permissão de gerenciar compras');
+    const imp = await this.prisma.supplierInvoiceImport.findUnique({ where: { tenantId_accessKey: { tenantId: ctx.tenantId, accessKey } } });
+    if (!imp?.xml) throw new NotFound('Nota importada');
+    if (imp.purchaseOrderId) throw new BusinessError('NFE_ALREADY_ENTERED', 'Esta nota já teve entrada');
+    const parsed = parseNfeXml(imp.xml);
+    const company = await this.prisma.company.findUnique({ where: { tenantId: ctx.tenantId } });
+    if (!company?.document || onlyDigits(company.document) !== parsed.recipientDocument) throw new BusinessError('XML_WRONG_RECIPIENT', 'O destinatário da NF-e não corresponde ao CNPJ da empresa');
+
+    // Fornecedor: o cadastrado com o CNPJ do emitente, ou um novo com os dados da nota.
+    let supplier = parsed.emitter.document ? await this.prisma.supplier.findUnique({ where: { tenantId_document: { tenantId: ctx.tenantId, document: parsed.emitter.document } } }) : null;
+    if (!supplier) {
+      if (!parsed.emitter.document) throw new BusinessError('NFE_NO_EMITTER', 'A nota não traz o CNPJ do fornecedor');
+      supplier = await this.prisma.supplier.create({ data: { tenantId: ctx.tenantId, name: parsed.emitter.name.slice(0, 120), document: parsed.emitter.document } });
+      await this.audit.log(ctx, 'supplier.create_from_nfe', 'supplier', supplier.id, { document: parsed.emitter.document });
+    } else if (!supplier.active) throw new BusinessError('SUPPLIER_INACTIVE', 'O fornecedor desta nota está inativo');
+
+    // Itens: todos precisam de produto e embalagem.
+    const chosen = parsed.items.map((it) => {
+      const sel = body.items.find((b) => b.index === it.index);
+      if (!sel) throw new BusinessError('NFE_ITEM_UNMAPPED', `Escolha o produto para "${it.description}"`);
+      return { it, sel };
+    });
+    for (const { it, sel } of chosen) {
+      await this.prisma.supplierProductLink.upsert({
+        where: { tenantId_supplierId_supplierCode: { tenantId: ctx.tenantId, supplierId: supplier.id, supplierCode: it.code } },
+        update: { productId: sel.productId, unitCode: sel.unitCode.toUpperCase() },
+        create: { tenantId: ctx.tenantId, supplierId: supplier.id, supplierCode: it.code, productId: sel.productId, unitCode: sel.unitCode.toUpperCase() },
+      });
+    }
+
+    // Parcelas: pelas duplicatas da nota (senão, 1x em 30 dias).
+    const today = new Date(`${new Date().toISOString().slice(0, 10)}T12:00:00Z`).getTime();
+    const dues = parsed.installments.map((d) => new Date(`${d.dueDate}T12:00:00Z`).getTime()).filter((t) => !Number.isNaN(t)).sort((a, b) => a - b);
+    const installments = Math.min(24, Math.max(1, dues.length));
+    const firstDueDays = dues.length ? Math.max(0, Math.round((dues[0] - today) / 86400_000)) : 30;
+    const intervalDays = dues.length >= 2 ? Math.max(1, Math.round((dues[1] - dues[0]) / 86400_000)) : 30;
+
+    const po = await this.create(ctx, {
+      supplierId: supplier.id, installments, firstDueDays, intervalDays,
+      notes: `NF ${parsed.number}/${parsed.series} — chave ${parsed.accessKey}`,
+      items: chosen.map(({ it, sel }) => ({ productId: sel.productId, unitCode: sel.unitCode, quantity: sel.quantity ?? it.quantity, unitPrice: sel.unitPrice ?? it.unitPrice })),
+    } as any);
     try {
-      await this.prisma.supplierInvoiceImport.create({ data: { tenantId: ctx.tenantId, accessKey, supplierId: supplier?.id, parsed: parsed as any, xml: body.xml } });
-    } catch (e: any) {
-      if (e?.code === 'P2002') {
-        // Importada antes do arquivamento do XML: guarda o arquivo agora (para o contador) e avisa a duplicidade.
-        await this.prisma.supplierInvoiceImport.updateMany({ where: { tenantId: ctx.tenantId, accessKey, xml: null }, data: { xml: body.xml } });
-        throw new BusinessError('XML_DUPLICATE', 'Esta NF-e já foi importada');
-      }
+      await this.approve(ctx, po.id);
+      await this.receive(ctx, po.id, {
+        idempotencyKey: `nfe:${parsed.accessKey}`, invoiceNumber: parsed.number || undefined, warehouseId: body.warehouseId, updateCost: body.updateCost ?? true,
+        additionalCosts: '0',
+        items: po.items.map((pi) => ({ purchaseOrderItemId: pi.id, quantity: pi.quantity.toString() })),
+      } as any);
+    } catch (e) {
+      await this.prisma.purchaseOrder.updateMany({ where: { id: po.id, tenantId: ctx.tenantId, status: { in: ['DRAFT', 'APPROVED'] } }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: 'Entrada da NF-e não concluída' } });
       throw e;
     }
-    await this.audit.log(ctx, 'purchase.nfe_import', 'supplier_invoice_import', accessKey, { items: items.length });
-    return { ...parsed, supplierId: supplier?.id ?? null, unmatched: items.filter((i) => !i.match).length };
+    await this.prisma.supplierInvoiceImport.update({ where: { id: imp.id }, data: { purchaseOrderId: po.id, supplierId: supplier.id, status: 'LINKED' } });
+    await this.inbox.onEntered(ctx, parsed.accessKey);
+    await this.audit.log(ctx, 'purchase.nfe_entry', 'purchase_order', po.id, { accessKey: parsed.accessKey, number: po.number });
+    return { purchaseOrderId: po.id, number: po.number };
   }
 }

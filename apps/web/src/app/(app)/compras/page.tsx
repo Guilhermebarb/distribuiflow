@@ -6,6 +6,7 @@ import { ProductPicker } from '@/components/product-picker';
 import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, ErrorBox, Field, Input, Modal, PageHeader, Pagination, Select, Spinner, StatusBadge, Textarea } from '@/components/ui';
 import { useWarehouses } from '@/components/warehouses';
+import { NfeEntry, SupplierInbox } from '@/components/supplier-invoices';
 import { api, newKey } from '@/lib/api';
 import { brl, date, num, parseDecimal } from '@/lib/format';
 import { useAction, useList } from '@/lib/hooks';
@@ -137,6 +138,8 @@ function NfeImport({ onClose }: { onClose: () => void }) {
   const [xml, setXml] = useState('');
   const [result, setResult] = useState<any>();
   const imp = useAction(() => api('/purchases/nfe-import', { body: { xml } }), { onSuccess: setResult });
+  const [entry, setEntry] = useState<string | null>(null);
+  if (entry) return <NfeEntry accessKey={entry} onClose={onClose} />;
   return (
     <Modal open onClose={onClose} title="Importar XML de NF-e do fornecedor" size="lg" footer={<Button loading={imp.isPending} disabled={!xml} onClick={() => imp.mutate(undefined)}>Analisar XML</Button>}>
       <p className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Pré-conferência estrutural: valida estrutura, destinatário e associa itens. NÃO verifica assinatura digital nem situação na SEFAZ.</p>
@@ -150,7 +153,7 @@ function NfeImport({ onClose }: { onClose: () => void }) {
             { key: 'unitPrice', label: 'Preço', align: 'right', render: (i: any) => brl(i.unitPrice) },
             { key: 'match', label: 'Produto no sistema', render: (i: any) => (i.match ? <span>{i.match.description} <Badge tone="green">{i.match.by}</Badge></span> : <Badge tone="red">Sem correspondência</Badge>) },
           ]} />
-          <p className="text-xs text-muted">Use os dados para lançar o pedido e o recebimento. A geração automática do pedido a partir do XML é uma pendência conhecida.</p>
+          <div className="flex justify-end"><Button onClick={() => setEntry(result.accessKey)}>Escolher produtos e dar entrada</Button></div>
         </div>
       )}
     </Modal>
@@ -164,14 +167,20 @@ export default function PurchasesPage() {
   const [creating, setCreating] = useState(false);
   const [nfe, setNfe] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [tab, setTab] = useState<'pedidos' | 'notas'>('pedidos');
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader title="Compras" description="Pedidos a fornecedores, recebimento total ou parcial e conferência."
         actions={can('purchases.manage') && <>
           <Button variant="secondary" onClick={() => setNfe(true)}><FileCode2 className="h-4 w-4" /> Importar XML NF-e</Button>
           <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Novo pedido</Button>
         </>} />
-      <Card>
+      <div className="flex border-b border-base">
+        {([['pedidos', 'Pedidos de compra'], ['notas', 'Notas de fornecedores (SEFAZ)']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={`border-b-2 px-4 py-2 text-sm ${tab === k ? 'border-brand font-medium text-brand' : 'border-transparent text-muted'}`}>{l}</button>
+        ))}
+      </div>
+      {tab === 'notas' ? <SupplierInbox /> : <Card>
         <div className="mb-3 flex flex-wrap gap-2">
           <Input className="max-w-xs" placeholder="Buscar fornecedor" value={list.q} onChange={(e) => list.setQ(e.target.value)} />
           <Select className="max-w-48" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Todas situações</option>{Object.entries(PO_STATUS).map(([s, l]) => <option key={s} value={s}>{l}</option>)}</Select>
@@ -184,7 +193,7 @@ export default function PurchasesPage() {
           ]} />
         )}
         {list.data && <Pagination page={list.page} pageSize={list.pageSize} total={list.data.total} onPage={list.setPage} />}
-      </Card>
+      </Card>}
       {creating && <NewOrder onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOpenId(id); }} />}
       {openId && <OrderDetail id={openId} onClose={() => setOpenId(null)} />}
       {nfe && <NfeImport onClose={() => setNfe(false)} />}
