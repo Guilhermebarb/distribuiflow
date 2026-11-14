@@ -131,12 +131,13 @@ export class AuthGuard implements CanActivate {
     }
     const membership = await this.prisma.membership.findUnique({
       where: { tenantId_userId: { tenantId: key.tenantId, userId: key.createdById } },
-      include: { user: { select: { name: true, active: true } }, tenant: { select: { status: true, subscription: { select: { planId: true, plan: { select: { features: { where: { enabled: true }, select: { featureKey: true } } } } } } } }, role: { select: { permissions: { select: { permissionKey: true } } } } },
+      include: { user: { select: { name: true, active: true } }, tenant: { select: { status: true, apiAccess: true, subscription: { select: { planId: true, plan: { select: { features: { where: { enabled: true }, select: { featureKey: true } } } } } } } }, role: { select: { permissions: { select: { permissionKey: true } } } } },
     });
     if (!membership?.active || !membership.user.active) {
       throw new UnauthorizedException({ code: 'API_KEY_OWNER_INACTIVE', message: 'A pessoa que criou esta chave não tem mais acesso à empresa. Crie uma nova chave.' });
     }
     if (membership.tenant.status === 'CANCELLED') throw new Forbidden('Empresa cancelada', 'TENANT_CANCELLED');
+    if (membership.tenant.apiAccess !== 'ENABLED') throw new Forbidden('A integração desta empresa não está liberada. Fale com o suporte do DistribuiFlow.', 'API_ACCESS_DISABLED');
     if (membership.tenant.status === 'SUSPENDED' && !SAFE_METHODS.has(req.method)) throw new Forbidden('Empresa suspensa: acesso somente para consulta', 'TENANT_SUSPENDED');
     if (membership.tenant.subscription && !membership.tenant.subscription.planId && !SAFE_METHODS.has(req.method)) throw new Forbidden('Nenhum plano ativo.', 'NO_PLAN');
     const features = membership.tenant.subscription?.plan?.features.map((f) => f.featureKey) ?? [];

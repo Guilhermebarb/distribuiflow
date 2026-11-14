@@ -7,8 +7,8 @@ import { api } from '@/lib/api';
 import { date } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { CopyField } from './integrations';
-import { usePerm, usePlanFeature } from './providers';
-import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, ErrorBox, Field, Input, Modal, Spinner } from './ui';
+import { useMe, usePerm, usePlanFeature } from './providers';
+import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, ErrorBox, Field, Input, Modal, Spinner, Textarea } from './ui';
 
 /** Instruções técnicas ficam numa página pública, para o dono mandar o link ao programador. */
 export const DEV_DOCS_URL = 'https://distribuiflow.tech/desenvolvedores';
@@ -46,7 +46,8 @@ function Intro() {
           <p className="font-medium">Ligue o DistribuiFlow à sua loja virtual, a outro sistema ou a uma planilha</p>
           <p className="text-muted">Você só precisa disto se um programador (ou a empresa da sua loja virtual) for fazer essa ligação. O passo a passo é:</p>
           <ol className="list-decimal space-y-1 pl-5 text-muted">
-            <li>Crie uma <b>chave de acesso</b> abaixo e entregue ao programador.</li>
+            <li>O proprietário pede a <b>liberação</b> (nossa equipe confirma com você).</li>
+            <li>Depois de liberado, o proprietário cria uma <b>chave de acesso</b> e entrega ao programador.</li>
             <li>Se ele pedir, cadastre o endereço para os <b>avisos automáticos</b>.</li>
             <li>Mande para ele o link das instruções técnicas.</li>
           </ol>
@@ -59,7 +60,7 @@ function Intro() {
   );
 }
 
-function AccessKeys() {
+function AccessKeys({ owner }: { owner: boolean }) {
   const can = usePerm();
   const { data, refetch, isLoading } = useQuery({ queryKey: ['api-keys'], queryFn: () => api('/api-keys') });
   const [open, setOpen] = useState(false);
@@ -72,8 +73,8 @@ function AccessKeys() {
   const options = API_KEY_SCOPES.filter((s) => can(s)).map((s) => [s, PERMISSIONS[s]] as [string, string]);
   const active = (data ?? []).filter((k: any) => !k.revokedAt);
   return (
-    <Card title="Chaves de acesso" actions={<Button size="sm" onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Nova chave</Button>}>
-      <p className="mb-3 text-sm text-muted">Cada sistema ligado recebe a própria chave, só com o que ele precisa fazer. Usuários, configurações, caixa e notas fiscais continuam só aqui no sistema.</p>
+    <Card title="Chaves de acesso" actions={owner && <Button size="sm" onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Nova chave</Button>}>
+      <p className="mb-3 text-sm text-muted">Cada sistema ligado recebe a própria chave, só com o que ele precisa fazer. Usuários, configurações, caixa e notas fiscais continuam só aqui no sistema.{!owner && ' Só o proprietário cria chaves; você pode cancelar uma chave se precisar.'}</p>
       {isLoading ? <Spinner /> : !active.length ? <Empty title="Nenhuma chave ativa" description="Crie uma quando for ligar outro sistema." /> : (
         <DataTable rows={active} columns={[
           { key: 'name', label: 'Para quem', render: (k: any) => k.name },
@@ -128,7 +129,7 @@ function History({ endpoint, onClose }: { endpoint: any; onClose: () => void }) 
   );
 }
 
-function Notifications() {
+function Notifications({ owner }: { owner: boolean }) {
   const { data, refetch, isLoading } = useQuery({ queryKey: ['outbound-webhooks'], queryFn: () => api('/outbound-webhooks') });
   const [form, setForm] = useState<{ id?: string; url: string; description: string; events: string[] } | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
@@ -146,7 +147,7 @@ function Notifications() {
   const del = useAction((id: string) => api(`/outbound-webhooks/${id}`, { method: 'DELETE' }), { success: 'Avisos removidos', onSuccess: () => { setRemove(null); refetch(); } });
   const events = Object.entries(WEBHOOK_EVENTS) as [string, string][];
   return (
-    <Card title="Avisos automáticos (opcional)" actions={<Button size="sm" variant="secondary" onClick={() => setForm({ url: '', description: '', events: ['order.created', 'sale.completed'] })}><Plus className="h-4 w-4" /> Cadastrar endereço</Button>}>
+    <Card title="Avisos automáticos (opcional)" actions={owner && <Button size="sm" variant="secondary" onClick={() => setForm({ url: '', description: '', events: ['order.created', 'sale.completed'] })}><Plus className="h-4 w-4" /> Cadastrar endereço</Button>}>
       <p className="mb-3 text-sm text-muted">Só se o programador pedir. O DistribuiFlow avisa o outro sistema na hora em que algo acontece (pedido novo, venda concluída, produto alterado…). Se o outro sistema estiver fora do ar, tentamos de novo por até 2 dias.</p>
       {isLoading ? <Spinner /> : !data?.length ? null : (
         <div className="space-y-2">
@@ -164,11 +165,11 @@ function Notifications() {
                     {tr && <p className={`mt-1 text-xs ${tr.status === 'DELIVERED' ? 'text-green-700 dark:text-green-400' : 'text-warning'}`}>Teste: {tr.status === 'DELIVERED' ? 'chegou certinho' : `não chegou — ${friendly({ lastStatusCode: tr.statusCode, lastError: tr.error })}`}</p>}
                   </div>
                   <div className="flex flex-wrap gap-1">
-                    <Button size="sm" variant="secondary" loading={test.isPending && test.variables === e.id} onClick={() => test.mutate(e.id)}><Send className="h-4 w-4" /> Testar</Button>
+                    {owner && <Button size="sm" variant="secondary" loading={test.isPending && test.variables === e.id} onClick={() => test.mutate(e.id)}><Send className="h-4 w-4" /> Testar</Button>}
                     <Button size="sm" variant="ghost" onClick={() => setLogs(e)}>Histórico</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setForm({ id: e.id, url: e.url, description: e.description ?? '', events: e.events })}>Editar</Button>
-                    <Button size="sm" variant="ghost" onClick={() => toggle.mutate({ id: e.id, active: !e.active })}>{e.active ? 'Desligar' : 'Religar'}</Button>
-                    <Button size="sm" variant="ghost" onClick={() => rotate.mutate(e.id)}>Novo código de segurança</Button>
+                    {owner && <Button size="sm" variant="ghost" onClick={() => setForm({ id: e.id, url: e.url, description: e.description ?? '', events: e.events })}>Editar</Button>}
+                    {(owner || e.active) && <Button size="sm" variant="ghost" onClick={() => toggle.mutate({ id: e.id, active: !e.active })}>{e.active ? 'Desligar' : 'Religar'}</Button>}
+                    {owner && <Button size="sm" variant="ghost" onClick={() => rotate.mutate(e.id)}>Novo código de segurança</Button>}
                     <Button size="sm" variant="ghost" onClick={() => setRemove(e)}>Excluir</Button>
                   </div>
                 </div>
@@ -212,11 +213,58 @@ export function OpenApiSettings() {
       </Card>
     );
   }
+  return <Gate />;
+}
+
+/** Situação da liberação: pedir, aguardando, bloqueada ou liberada. */
+function Gate() {
+  const me = useMe();
+  const owner = me.data?.activeTenant?.role.key === 'owner';
+  const { data, refetch, isLoading } = useQuery({ queryKey: ['api-access'], queryFn: () => api('/api-keys/access') });
+  const [ask, setAsk] = useState(false);
+  const [message, setMessage] = useState('');
+  const request = useAction(() => api('/api-keys/access/request', { body: { message: message || undefined } }), { success: 'Pedido enviado', onSuccess: () => { setAsk(false); refetch(); } });
+  if (isLoading || !data) return <Spinner />;
+  if (data.status === 'ENABLED') {
+    return (
+      <div className="space-y-4">
+        <Intro />
+        <AccessKeys owner={owner} />
+        <Notifications owner={owner} />
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
       <Intro />
-      <AccessKeys />
-      <Notifications />
+      <Card>
+        {data.status === 'REQUESTED' && (
+          <div className="text-sm">
+            <Badge tone="yellow">Pedido enviado</Badge>
+            <p className="mt-2">Recebemos o pedido de liberação{data.requestedAt ? ` em ${date(data.requestedAt, true)}` : ''}. Nossa equipe vai falar com você e liberar em seguida. Você recebe um e-mail quando estiver pronto.</p>
+          </div>
+        )}
+        {data.status === 'BLOCKED' && (
+          <div className="text-sm">
+            <Badge tone="red">Bloqueada</Badge>
+            <p className="mt-2">A integração desta empresa está bloqueada. Para entender o motivo ou pedir de novo, fale com o suporte: <a className="text-brand" href="mailto:suporte@distribuiflow.tech">suporte@distribuiflow.tech</a>.</p>
+          </div>
+        )}
+        {data.status === 'NONE' && (
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <p>A integração é liberada sob pedido, para combinarmos com você como ela vai ser usada.</p>
+            {owner ? <Button onClick={() => setAsk(true)}>Solicitar liberação</Button> : <p className="text-muted">Peça ao proprietário da empresa para solicitar.</p>}
+          </div>
+        )}
+      </Card>
+      <Modal open={ask} onClose={() => setAsk(false)} title="Solicitar liberação da integração"
+        footer={<Button loading={request.isPending} onClick={() => request.mutate(undefined)}>Enviar pedido</Button>}>
+        <div className="space-y-3 text-sm">
+          <p className="text-muted">Nossa equipe recebe o pedido e fala com você antes de liberar.</p>
+          <Field label="O que você quer ligar? (opcional)"><Textarea value={message} placeholder="Ex.: minha loja virtual na Nuvemshop, feita pelo programador João" onChange={(e) => setMessage(e.target.value)} /></Field>
+          <ErrorBox error={request.error} />
+        </div>
+      </Modal>
     </div>
   );
 }

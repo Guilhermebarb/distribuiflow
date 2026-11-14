@@ -6,7 +6,7 @@
 import { createHmac } from 'node:crypto';
 import { checkWebhookUrl, isBlockedAddress, WebhooksService } from '../src/modules/integrations/open-api';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { Api, app, registerCompany, startApp, uid } from './helpers';
+import { Api, app, enableMfa, login, registerCompany, startApp, uid, userWithRole } from './helpers';
 
 describe('API aberta: chaves e webhooks', () => {
   let prisma: PrismaService;
@@ -21,6 +21,8 @@ describe('API aberta: chaves e webhooks', () => {
     prisma = app.get(PrismaService);
     const r = await registerCompany(undefined, undefined, 'pro');
     owner = r.api; tenantId = r.tenantId;
+    // Empresa já liberada pela plataforma (o fluxo de pedido/liberação tem teste próprio abaixo).
+    await prisma.tenant.update({ where: { id: tenantId }, data: { apiAccess: 'ENABLED' } });
     WebhooksService.send = async (url, body, headers) => { received.push({ url, body, headers }); return { status: reply }; };
   });
   afterAll(async () => { WebhooksService.send = original; await app.close(); });
@@ -65,7 +67,7 @@ describe('API aberta: chaves e webhooks', () => {
 
   it('plano sem integrações não cria chave; chave para de funcionar se o plano cair', async () => {
     const basic = await registerCompany();
-    expect((await basic.api.post('/api-keys', { name: 'X', scopes: ['products.view'] })).body.code).toBe('PLAN_FEATURE');
+    expect((await basic.api.post('/api-keys', { name: 'Teste', scopes: ['products.view'] })).body.code).toBe('PLAN_FEATURE');
     const k = (await owner.post('/api-keys', { name: 'Temporária', scopes: ['products.view'] })).body;
     const sub = await prisma.subscription.findUniqueOrThrow({ where: { tenantId } });
     const essencial = await prisma.plan.findFirstOrThrow({ where: { features: { none: { featureKey: 'integrations', enabled: true } } } });
@@ -138,6 +140,37 @@ describe('API aberta: chaves e webhooks', () => {
     expect(ep.disabledReason).toContain('50 falhas');
     // Reativar zera as falhas
     expect((await owner.patch(`/outbound-webhooks/${c.id}`, { active: true })).body).toMatchObject({ active: true, consecutiveFailures: 0 });
+  });
+
+  it('liberação: o proprietário pede, a plataforma libera ou bloqueia; só o proprietário cria chaves', async () => {
+    const c = await registerCompany(undefined, undefined, 'pro');
+    expect((await c.api.get('/api-keys/access')).body).toMatchObject({ status: 'NONE' });
+    expect((await c.api.post('/api-keys', { name: 'Teste', scopes: ['products.view'] })).body.code).toBe('API_ACCESS_DISABLED');
+    expect((await c.api.post('/outbound-webhooks', { url: 'https://hooks.exemplo.com.br/x', events: ['product.created'] })).body.code).toBe('API_ACCESS_DISABLED');
+    const adminRole = await userWithRole(c.api, 'admin');
+    expect((await adminRole.post('/api-keys/access/request', {})).body.code).toBe('OWNER_ONLY');
+    expect((await c.api.post('/api-keys/access/request', { message: 'Vamos ligar a loja virtual' })).body).toMatchObject({ status: 'REQUESTED' });
+
+    // Administração da plataforma (com 2FA) vê o pedido e libera
+    const a = await registerCompany();
+    await prisma.user.update({ where: { email: a.email }, data: { isPlatformAdmin: true } });
+    const admin = new Api((await login(a.email, a.password)).body.token);
+    await enableMfa(admin);
+    expect((await c.api.get('/platform/api-access')).status).toBe(403);
+    const pending = (await admin.get('/platform/api-access')).body.find((t: any) => t.id === c.tenantId);
+    expect(pending).toMatchObject({ apiAccess: 'REQUESTED', apiAccessNote: 'Vamos ligar a loja virtual', activeKeys: 0 });
+    expect((await admin.patch(`/platform/api-access/${c.tenantId}`, { status: 'ENABLED' })).body).toMatchObject({ status: 'ENABLED' });
+
+    expect((await adminRole.post('/api-keys', { name: 'Teste', scopes: ['products.view'] })).body.code).toBe('OWNER_ONLY');
+    const k = (await c.api.post('/api-keys', { name: 'Loja', scopes: ['products.view'] })).body;
+    expect((await new Api(k.token).get('/products')).status).toBe(200);
+    expect((await admin.get('/platform/api-access')).body.find((t: any) => t.id === c.tenantId).activeKeys).toBe(1);
+
+    // Bloqueio: a chave para na hora e o cliente não pede de novo
+    await admin.patch(`/platform/api-access/${c.tenantId}`, { status: 'BLOCKED' });
+    expect((await new Api(k.token).get('/products')).body.code).toBe('API_ACCESS_DISABLED');
+    expect((await c.api.post('/api-keys/access/request', {})).body.code).toBe('API_ACCESS_BLOCKED');
+    expect((await c.api.get('/api-keys/access')).body.status).toBe('BLOCKED');
   });
 
   it('outra empresa não vê nem mexe nos webhooks e chaves desta', async () => {

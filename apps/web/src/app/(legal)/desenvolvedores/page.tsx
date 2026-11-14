@@ -84,7 +84,7 @@ export default function Page() {
 
         <section className="space-y-2">
           <h2 className="text-lg font-semibold">1. Autenticação</h2>
-          <p>O cliente cria a chave em <b>Configurações › Conectar sistemas</b> e escolhe o que ela pode fazer. Envie em todas as requisições:</p>
+          <p>O proprietário da empresa pede a liberação e, depois de liberado pela nossa equipe, cria a chave em <b>Configurações › Conectar sistemas</b>, escolhendo o que ela pode fazer. Envie em todas as requisições:</p>
           <Code>{`Authorization: Bearer dfk_…`}</Code>
           <p className="text-sm text-muted">Endereço base: <C>{BASE}</C>. Limite de 300 requisições por minuto. A chave age em nome da pessoa que a criou e só acessa os dados daquela empresa.</p>
           <Code>{`curl -H "Authorization: Bearer dfk_…" "${BASE}/products?pageSize=10"`}</Code>

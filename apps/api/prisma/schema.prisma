@@ -65,6 +65,10 @@ model Tenant {
   slug         String           @unique
   status       TenantStatus     @default(ACTIVE)
   isDemo       Boolean          @default(false)
+  /// Liberação da API aberta (pedida pelo cliente, aprovada no painel da plataforma): NONE | REQUESTED | ENABLED | BLOCKED
+  apiAccess            String    @default("NONE")
+  apiAccessRequestedAt DateTime?
+  apiAccessNote        String?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
   company      Company?

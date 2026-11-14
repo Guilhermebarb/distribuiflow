@@ -45,7 +45,7 @@ import { pixProviderFactory } from './modules/payments/pix.provider';
 import { LookupController } from './modules/integrations/lookup.controller';
 import { LookupService } from './modules/integrations/lookup.service';
 import { BarcodeInfoService } from './modules/catalog/barcode-info';
-import { ApiKeysController, ApiKeysService, OutboundWebhooksController, WebhooksService } from './modules/integrations/open-api';
+import { ApiKeysController, ApiKeysService, OutboundWebhooksController, PlatformApiAccessController, WebhooksService } from './modules/integrations/open-api';
 import { ReconciliationController } from './modules/integrations/reconciliation.controller';
 import { ReconciliationService } from './modules/integrations/reconciliation.service';
 import { WhatsappController, WhatsappIntegrationController, WhatsappService, WhatsappWebhookController } from './modules/integrations/whatsapp';
@@ -89,7 +89,7 @@ class HealthController {
   ],
   controllers: [
     HealthController, AuthController, UsersController, RolesController, SettingsController,
-    ApiKeysController, OutboundWebhooksController, ProductsController, CategoriesController, PriceListsController, CustomersController, SuppliersController,
+    ApiKeysController, OutboundWebhooksController, PlatformApiAccessController, ProductsController, CategoriesController, PriceListsController, CustomersController, SuppliersController,
     StockController, PurchasesController, CashController, SalesController, PaymentsController, WebhooksController,
     FinanceController, ReportsController, DashboardController, FiscalController, PlatformController,
     LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, PublicPlansController, FilesController, OnboardingController, AutomationsController, WarehousesController, CollectionController, DeliveriesController, FieldSalesController, AccountingController, DeliveryZonesController, PromotionsController, CommissionsController, LoyaltyController, ContainersController, AssetsController, LabelsController, InventoryCountController, TabsController, ReceivedInvoicesController,

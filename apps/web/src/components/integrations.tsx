@@ -157,6 +157,44 @@ export function FocusPlatformCard() {
   );
 }
 
+/** Painel da plataforma › liberação da integração (API) por empresa. */
+export function ApiAccessPlatformCard() {
+  const { data, refetch } = useQuery({ queryKey: ['p-api-access'], queryFn: () => api('/platform/api-access') });
+  const set = useAction((v: { id: string; status: string }) => api(`/platform/api-access/${v.id}`, { method: 'PATCH', body: { status: v.status } }), { success: 'Atualizado', onSuccess: () => refetch() });
+  const [block, setBlock] = useState<any>(null);
+  if (!data) return null;
+  const tone: Record<string, 'yellow' | 'green' | 'red'> = { REQUESTED: 'yellow', ENABLED: 'green', BLOCKED: 'red' };
+  const label: Record<string, string> = { REQUESTED: 'Pedido', ENABLED: 'Liberada', BLOCKED: 'Bloqueada' };
+  const pending = data.filter((t: any) => t.apiAccess === 'REQUESTED').length;
+  return (
+    <Card title="Liberação da integração (API)" actions={pending > 0 && <Badge tone="yellow">{pending} pedido(s)</Badge>}>
+      <p className="mb-3 text-sm text-muted">As empresas pedem em Configurações › Conectar sistemas; você recebe um e-mail. Ao liberar, o proprietário é avisado e passa a criar as chaves. Bloquear para todas as chaves e avisos da empresa na hora.</p>
+      {!data.length ? <p className="text-sm text-muted">Nenhum pedido até agora.</p> : (
+        <div className="space-y-2">
+          {data.map((t: any) => (
+            <div key={t.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-base p-3 text-sm">
+              <div className="min-w-0">
+                <p className="font-medium">{t.company?.tradeName || t.company?.legalName || t.name} <Badge tone={tone[t.apiAccess]}>{label[t.apiAccess]}</Badge></p>
+                <p className="text-xs text-muted">{t.company?.document ?? ''} · {t.subscription?.plan?.name ?? 'sem plano'}{t.apiAccessRequestedAt ? ` · pedido em ${date(t.apiAccessRequestedAt, true)}` : ''}</p>
+                {t.apiAccessNote && <p className="mt-1 text-xs">“{t.apiAccessNote}”</p>}
+                {t.apiAccess === 'ENABLED' && <p className="mt-1 text-xs text-muted">{t.activeKeys} chave(s) ativa(s) · {t.activeWebhooks} aviso(s) ligado(s)</p>}
+              </div>
+              <div className="flex gap-1">
+                {t.apiAccess !== 'ENABLED' && <Button size="sm" loading={set.isPending && set.variables?.id === t.id} onClick={() => set.mutate({ id: t.id, status: 'ENABLED' })}>Liberar</Button>}
+                {t.apiAccess !== 'BLOCKED' && <Button size="sm" variant="ghost" onClick={() => setBlock(t)}>{t.apiAccess === 'REQUESTED' ? 'Recusar' : 'Bloquear'}</Button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <ErrorBox error={set.error} />
+      <ConfirmDialog open={!!block} title={`${block?.apiAccess === 'REQUESTED' ? 'Recusar' : 'Bloquear'} a integração de ${block?.company?.tradeName || block?.name}?`}
+        message="As chaves e os avisos automáticos desta empresa param na hora. Dá para liberar de novo depois." confirmLabel="Confirmar" danger loading={set.isPending}
+        onConfirm={() => { set.mutate({ id: block.id, status: 'BLOCKED' }); setBlock(null); }} onClose={() => setBlock(null)} />
+    </Card>
+  );
+}
+
 /** Painel da plataforma › token da Cosmos (base de produtos por código de barras para todas as empresas). */
 export function CosmosPlatformCard() {
   const { data, refetch } = useQuery({ queryKey: ['p-cosmos'], queryFn: () => api('/platform/settings/cosmos') });

@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Injectable, Logger, OnModuleDestroy, OnModuleInit, Param, Patch, Post, Query } from '@nestjs/common';
+import { MailService } from '../auth/mail.service';
 import { ApiTags } from '@nestjs/swagger';
 import { API_KEY_SCOPES, WEBHOOK_EVENTS } from '@distribuiflow/shared';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -7,8 +8,8 @@ import { request as httpsRequest } from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit.service';
-import { Ctx, Feature, Perms, RequestContext } from '../../common/context';
-import { BusinessError, NotFound } from '../../common/errors';
+import { Ctx, Feature, Perms, PlatformAdmin, RequestContext } from '../../common/context';
+import { BusinessError, Forbidden, NotFound } from '../../common/errors';
 import { ZBody } from '../../common/zod';
 import { PrismaService, tenantContext } from '../../prisma/prisma.service';
 import { sha256 } from '../auth/auth.service';
@@ -74,12 +75,46 @@ export function signWebhook(secret: string, timestamp: number, body: string) {
   return createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
 }
 
+// ---------------------------------------------------------------- liberação por empresa
+export type ApiAccess = 'NONE' | 'REQUESTED' | 'ENABLED' | 'BLOCKED';
+
+/** Criar chaves e cadastrar avisos: só com a empresa liberada e só pelo proprietário. */
+async function assertCanConfigure(prisma: PrismaService, ctx: RequestContext) {
+  if (ctx.apiKeyId) throw new Forbidden('Chaves de API não configuram integrações', 'API_KEY_ROUTE');
+  const t = await prisma.tenant.findUnique({ where: { id: ctx.tenantId }, select: { apiAccess: true } });
+  if (t?.apiAccess !== 'ENABLED') throw new BusinessError('API_ACCESS_DISABLED', 'A integração ainda não foi liberada para esta empresa. Solicite a liberação.');
+  if (ctx.roleKey !== 'owner') throw new Forbidden('Só o proprietário da empresa pode criar chaves e cadastrar avisos', 'OWNER_ONLY');
+}
+
 // ---------------------------------------------------------------- chaves de API
 const keySchema = z.object({ name: z.string().trim().min(2).max(60), scopes: z.array(z.string()).min(1).max(API_KEY_SCOPES.length) });
 
 @Injectable()
 export class ApiKeysService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService) {}
+
+  async access(tenantId: string) {
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { apiAccess: true, apiAccessRequestedAt: true } });
+    return { status: t.apiAccess as ApiAccess, requestedAt: t.apiAccessRequestedAt };
+  }
+
+  /** O proprietário pede a liberação; a administração da plataforma recebe um e-mail. */
+  async requestAccess(ctx: RequestContext, message?: string) {
+    if (ctx.roleKey !== 'owner') throw new Forbidden('Só o proprietário da empresa pode solicitar a liberação', 'OWNER_ONLY');
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId }, include: { company: { select: { legalName: true, tradeName: true } } } });
+    if (t.apiAccess === 'ENABLED') throw new BusinessError('API_ACCESS_ALREADY', 'A integração já está liberada');
+    if (t.apiAccess === 'BLOCKED') throw new BusinessError('API_ACCESS_BLOCKED', 'A integração desta empresa está bloqueada. Fale com o suporte.');
+    const note = message?.trim().slice(0, 500) || null;
+    await this.prisma.tenant.update({ where: { id: ctx.tenantId }, data: { apiAccess: 'REQUESTED', apiAccessRequestedAt: new Date(), apiAccessNote: note } });
+    await this.audit.log(ctx, 'api_access.request', 'tenant', ctx.tenantId, { note });
+    const company = t.company?.tradeName || t.company?.legalName || t.name;
+    const admins = await this.prisma.user.findMany({ where: { isPlatformAdmin: true, active: true }, select: { email: true } });
+    for (const a of admins) {
+      await this.mail.send(a.email, `Pedido de liberação da integração — ${company}`,
+        `A empresa ${company} pediu a liberação da integração com outros sistemas (API).\n\nPedido feito por: ${ctx.userName}\n${note ? `Mensagem: ${note}\n` : ''}\nPara liberar ou recusar: painel da plataforma › Integrações › Liberação da integração.`).catch(() => undefined);
+    }
+    return this.access(ctx.tenantId);
+  }
 
   async list(tenantId: string) {
     const rows = await this.prisma.apiKey.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' }, take: 100 });
@@ -88,7 +123,7 @@ export class ApiKeysService {
   }
 
   async create(ctx: RequestContext, body: z.infer<typeof keySchema>) {
-    if (ctx.apiKeyId) throw new BusinessError('API_KEY_ROUTE', 'Chaves de API não criam outras chaves');
+    await assertCanConfigure(this.prisma, ctx);
     const scopes = [...new Set(body.scopes)];
     const bad = scopes.filter((s) => !(API_KEY_SCOPES as string[]).includes(s));
     if (bad.length) throw new BusinessError('API_KEY_SCOPE', `Permissão não disponível para chaves de API: ${bad.join(', ')}`);
@@ -120,6 +155,21 @@ export class ApiKeysController {
   @Perms('settings.manage')
   list(@Ctx() ctx: RequestContext) {
     return this.keys.list(ctx.tenantId);
+  }
+
+  @Get('access')
+  @Perms('settings.manage')
+  access(@Ctx() ctx: RequestContext) {
+    return this.keys.access(ctx.tenantId);
+  }
+
+  @Post('access/request')
+  @HttpCode(200)
+  @Perms('settings.manage')
+  @Feature('integrations')
+  @ZBody(z.object({ message: z.string().max(500).optional() }))
+  requestAccess(@Ctx() ctx: RequestContext, @Body() body: { message?: string }) {
+    return this.keys.requestAccess(ctx, body.message);
   }
 
   @Post()
@@ -178,6 +228,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   }
 
   async create(ctx: RequestContext, body: z.infer<typeof endpointSchema>) {
+    await assertCanConfigure(this.prisma, ctx);
     const url = checkWebhookUrl(body.url);
     if ((await this.prisma.webhookEndpoint.count({ where: { tenantId: ctx.tenantId } })) >= 10) throw new BusinessError('WEBHOOK_LIMIT', 'Limite de 10 endereços de webhook');
     const secret = `whsec_${randomBytes(24).toString('hex')}`;
@@ -195,6 +246,8 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
 
   async update(ctx: RequestContext, id: string, body: z.infer<typeof endpointPatch>) {
     await this.get(ctx.tenantId, id);
+    // Desligar pode qualquer administrador; o resto, só o proprietário com a empresa liberada.
+    if (!(Object.keys(body).length === 1 && body.active === false)) await assertCanConfigure(this.prisma, ctx);
     const data: Record<string, unknown> = {};
     if (body.url !== undefined) data.url = checkWebhookUrl(body.url);
     if (body.description !== undefined) data.description = body.description || null;
@@ -208,6 +261,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
 
   async rotate(ctx: RequestContext, id: string) {
     await this.get(ctx.tenantId, id);
+    await assertCanConfigure(this.prisma, ctx);
     const secret = `whsec_${randomBytes(24).toString('hex')}`;
     await this.prisma.webhookEndpoint.update({ where: { id }, data: { secretEnc: encryptSecret(secret) } });
     await this.audit.log(ctx, 'webhook.rotate_secret', 'webhook_endpoint', id, {});
@@ -234,6 +288,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   async resend(ctx: RequestContext, deliveryId: string) {
     const d = await this.prisma.webhookDelivery.findFirst({ where: { id: deliveryId, tenantId: ctx.tenantId } });
     if (!d) throw new NotFound('Envio');
+    await assertCanConfigure(this.prisma, ctx);
     await this.prisma.webhookDelivery.update({ where: { id: d.id }, data: { status: 'PENDING', attempts: 0, nextAttemptAt: new Date(), lastError: null } });
     await this.audit.log(ctx, 'webhook.resend', 'webhook_delivery', d.id, { event: d.event });
     const e = await this.get(ctx.tenantId, d.endpointId);
@@ -243,6 +298,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   /** Evento de teste enviado na hora (mostra o resultado na tela). */
   async test(ctx: RequestContext, id: string) {
     const e = await this.get(ctx.tenantId, id);
+    await assertCanConfigure(this.prisma, ctx);
     const eventId = `evt_${randomBytes(12).toString('hex')}`;
     const d = await this.prisma.webhookDelivery.create({
       data: { tenantId: ctx.tenantId, endpointId: e.id, eventId, event: 'webhook.test', payload: { id: eventId, type: 'webhook.test', createdAt: new Date().toISOString(), data: { message: 'Teste do DistribuiFlow' } } },
@@ -305,8 +361,8 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
       const endpoints = await this.prisma.webhookEndpoint.findMany({ where: { id: { in: [...new Set(due.map((d) => d.endpointId))] } } });
       const allowed = new Map<string, boolean>();
       for (const t of new Set(due.map((d) => d.tenantId))) {
-        const tenant = await this.prisma.tenant.findUnique({ where: { id: t }, select: { status: true } });
-        allowed.set(t, tenant?.status !== 'CANCELLED' && (await this.plans.hasFeature(t, 'integrations')));
+        const tenant = await this.prisma.tenant.findUnique({ where: { id: t }, select: { status: true, apiAccess: true } });
+        allowed.set(t, tenant?.status !== 'CANCELLED' && tenant?.apiAccess === 'ENABLED' && (await this.plans.hasFeature(t, 'integrations')));
       }
       // Um endereço por vez (mantém a ordem dos eventos); endereços diferentes em paralelo.
       const groups = new Map<string, typeof due>();
@@ -316,7 +372,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
         const e = endpoints.find((x) => x.id === endpointId);
         for (const d of list) {
           if (!e) { await this.prisma.webhookDelivery.update({ where: { id: d.id }, data: { status: 'FAILED', lastError: 'Endereço removido' } }); continue; }
-          if (!allowed.get(d.tenantId)) { await this.prisma.webhookDelivery.update({ where: { id: d.id }, data: { status: 'FAILED', lastError: 'Plano sem integrações' } }); continue; }
+          if (!allowed.get(d.tenantId)) { await this.prisma.webhookDelivery.update({ where: { id: d.id }, data: { status: 'FAILED', lastError: 'Integração não liberada ou plano sem integrações' } }); continue; }
           const r = await tenantContext.run({ tenantId: d.tenantId }, () => this.deliver(d, e));
           if (r.status === 'DELIVERED') sent++;
           else if (!e.active) break;
@@ -395,5 +451,50 @@ export class OutboundWebhooksController {
   @Feature('integrations')
   resend(@Ctx() ctx: RequestContext, @Param('deliveryId') deliveryId: string) {
     return this.hooks.resend(ctx, deliveryId);
+  }
+}
+
+// ---------------------------------------------------------------- painel da plataforma
+const accessSchema = z.object({ status: z.enum(['ENABLED', 'BLOCKED', 'NONE']) });
+
+/** Painel da plataforma › liberação da integração por empresa (só metadados; nenhum dado de cliente). */
+@ApiTags('Plataforma — liberação da API')
+@PlatformAdmin()
+@Controller('platform/api-access')
+export class PlatformApiAccessController {
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService) {}
+
+  @Get()
+  async list() {
+    const rows = await this.prisma.tenant.findMany({
+      where: { apiAccess: { not: 'NONE' } }, orderBy: [{ apiAccessRequestedAt: 'desc' }],
+      select: { id: true, name: true, status: true, apiAccess: true, apiAccessRequestedAt: true, apiAccessNote: true, company: { select: { legalName: true, tradeName: true, document: true } }, subscription: { select: { plan: { select: { name: true } } } } },
+    });
+    const ids = rows.map((r) => r.id);
+    const [keys, hooks] = await Promise.all([
+      this.prisma.apiKey.groupBy({ by: ['tenantId'], where: { tenantId: { in: ids }, revokedAt: null }, _count: true }),
+      this.prisma.webhookEndpoint.groupBy({ by: ['tenantId'], where: { tenantId: { in: ids }, active: true }, _count: true }),
+    ]);
+    return rows.map((r) => ({
+      ...r, activeKeys: keys.find((k) => k.tenantId === r.id)?._count ?? 0, activeWebhooks: hooks.find((k) => k.tenantId === r.id)?._count ?? 0,
+    }));
+  }
+
+  @Patch(':tenantId')
+  @ZBody(accessSchema)
+  async set(@Ctx() ctx: RequestContext, @Param('tenantId') tenantId: string, @Body() body: z.infer<typeof accessSchema>) {
+    const t = await this.prisma.tenant.findUnique({ where: { id: tenantId }, include: { company: { select: { legalName: true, tradeName: true } } } });
+    if (!t) throw new NotFound('Empresa');
+    await this.prisma.tenant.update({ where: { id: tenantId }, data: { apiAccess: body.status } });
+    invalidateWebhookCache(tenantId);
+    await this.audit.log({ tenantId, userId: ctx.userId, ip: ctx.ip }, `platform.api_access_${body.status.toLowerCase()}`, 'tenant', tenantId, { from: t.apiAccess });
+    if (body.status === 'ENABLED' && t.apiAccess !== 'ENABLED') {
+      const owners = await this.prisma.membership.findMany({ where: { tenantId, active: true, role: { key: 'owner' } }, select: { user: { select: { email: true, active: true } } } });
+      for (const o of owners.filter((x) => x.user.active)) {
+        await this.mail.send(o.user.email, 'Integração liberada — DistribuiFlow',
+          'A integração com outros sistemas foi liberada para a sua empresa.\n\nAgora você já pode criar as chaves de acesso em Configurações › Conectar sistemas e entregar ao programador.').catch(() => undefined);
+      }
+    }
+    return { ok: true, status: body.status };
   }
 }
