@@ -97,6 +97,12 @@ model Subscription {
   suspendedForBilling    Boolean               @default(false)
   /// Isenta de cobrança (contas internas, parceiros, cortesias)
   billingExempt          Boolean               @default(false)
+  /// MONTHLY | YEARLY (anual: 10 mensalidades cobradas uma vez, valem 12 meses)
+  billingCycle           String                @default("MONTHLY")
+  /// Oferta "cliente fundador" (concedida no painel da plataforma): desconto nas primeiras mensalidades pagas
+  founderGrantedAt       DateTime?
+  founderDiscountPct     Int                   @default(0)
+  founderChargesLeft     Int                   @default(0)
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
   tenant                 Tenant                @relation(fields: [tenantId], references: [id])

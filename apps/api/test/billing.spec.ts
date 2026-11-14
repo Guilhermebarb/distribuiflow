@@ -45,6 +45,13 @@ function fakeAsaas() {
       return json(200, subs.get(m[1]));
     }
     if (m && init.method === 'DELETE') { subs.delete(m[1]); return json(200, { deleted: true, id: m[1] }); }
+    if (path === '/payments' && init.method === 'POST') {
+      const p = { id: `pay_${uid()}`, subscription: null, customer: body.customer, value: body.value, dueDate: body.dueDate, status: 'PENDING', billingType: 'UNDEFINED', externalReference: body.externalReference, invoiceUrl: `https://sandbox.asaas.com/i/${uid()}` };
+      payments.set(p.id, p);
+      return json(200, p);
+    }
+    m = path.match(/^\/payments\/([^/]+)$/);
+    if (m && init.method === 'GET' && payments.has(m[1])) return json(200, payments.get(m[1]));
     return json(404, { errors: [{ description: 'não simulado' }] });
   }) as any;
   return { calls, subs, payments };
@@ -265,6 +272,76 @@ describe('Assinaturas — cobrança automática pela plataforma', () => {
     expect((await r.api.post('/customers', { name: 'Liberado' })).status).toBe(201);
     const audit = (await r.api.get('/reports/audit')).body.rows.map((x: any) => x.action);
     expect(audit).toEqual(expect.arrayContaining(['platform.plan_removed', 'billing.plan_change']));
+  });
+
+  it('cliente fundador: 50% nas 3 primeiras mensalidades pagas, depois volta ao valor cheio; só 5 vagas, só no mensal', async () => {
+    // A base de testes acumula execuções: zera as vagas usadas antes.
+    await prisma.subscription.updateMany({ where: { founderGrantedAt: { not: null } }, data: { founderGrantedAt: null, founderDiscountPct: 0, founderChargesLeft: 0 } });
+    const r = await registerCompany(undefined, fakeCnpj());
+    expect((await raw().get('/api/public/plans')).body.founder).toMatchObject({ slotsLeft: 5, pct: 50, charges: 3 });
+    expect((await r.api.patch(`/platform/tenants/${r.tenantId}/founder`, { enabled: true })).status).toBe(403);
+    expect((await admin.patch(`/platform/tenants/${r.tenantId}/founder`, { enabled: true })).body).toMatchObject({ founder: true, chargesLeft: 3, slotsLeft: 4 });
+    const full = Number((await prisma.subscription.findUniqueOrThrow({ where: { tenantId: r.tenantId } })).priceMonthly);
+    expect((await r.api.post('/billing/subscribe')).body).toMatchObject({ chargeValue: (full / 2).toFixed(2), founder: { pct: 50, chargesLeft: 3 } });
+    const sub = await prisma.subscription.findUniqueOrThrow({ where: { tenantId: r.tenantId } });
+    expect(fake.subs.get(sub.providerSubscriptionId!)).toMatchObject({ value: full / 2, cycle: 'MONTHLY' });
+    // Três mensalidades pagas com desconto; a 4ª (já gerada) volta ao valor cheio sozinha.
+    const pays = [...fake.payments.values()].filter((x) => x.subscription === sub.providerSubscriptionId);
+    for (let i = 1; i < 4; i++) {
+      const p = { id: `pay_${uid()}`, subscription: sub.providerSubscriptionId, customer: pays[0].customer, value: full / 2, dueDate: ymd(new Date(Date.now() + i * 30 * DAY)), status: 'PENDING', billingType: 'UNDEFINED', invoiceUrl: `https://sandbox.asaas.com/i/${uid()}` };
+      fake.payments.set(p.id, p);
+      pays.push(p);
+    }
+    for (let i = 0; i < 3; i++) {
+      expect((await send('PAYMENT_RECEIVED', { ...pays[i], status: 'RECEIVED' })).body.status).toBe('PROCESSED');
+      expect((await prisma.subscription.findUniqueOrThrow({ where: { tenantId: r.tenantId } })).founderChargesLeft).toBe(2 - i);
+    }
+    expect(fake.subs.get(sub.providerSubscriptionId!).value).toBe(full);
+    expect(fake.payments.get(pays[3].id).value).toBe(full);
+    expect((await r.api.get('/billing')).body.chargeValue).toBe(full.toFixed(2));
+    // Vagas: no máximo 5.
+    for (let i = 0; i < 4; i++) {
+      const o = await registerCompany();
+      expect((await admin.patch(`/platform/tenants/${o.tenantId}/founder`, { enabled: true })).body.founder).toBe(true);
+    }
+    const sixth = await registerCompany();
+    expect((await admin.patch(`/platform/tenants/${sixth.tenantId}/founder`, { enabled: true })).body.code).toBe('FOUNDER_SLOTS');
+    expect((await raw().get('/api/public/plans')).body.founder.slotsLeft).toBe(0);
+    // Anual não acumula com fundador.
+    await prisma.subscription.updateMany({ where: { tenantId: sixth.tenantId }, data: { billingCycle: 'YEARLY' } });
+    await admin.patch(`/platform/tenants/${r.tenantId}/founder`, { enabled: false });
+    expect((await admin.patch(`/platform/tenants/${sixth.tenantId}/founder`, { enabled: true })).body.code).toBe('FOUNDER_YEARLY');
+  });
+
+  it('plano anual: 10 mensalidades por 12 meses; upgrade no meio do ano cobra só a diferença dos dias restantes', async () => {
+    const r = await registerCompany(undefined, fakeCnpj());
+    await r.api.post('/billing/subscribe');
+    const sub = await prisma.subscription.findUniqueOrThrow({ where: { tenantId: r.tenantId } });
+    const monthly = Number(sub.priceMonthly);
+    const y = (await r.api.post('/billing/cycle', { cycle: 'YEARLY' })).body;
+    expect(y).toMatchObject({ billingCycle: 'YEARLY', chargeValue: (monthly * 10).toFixed(2) });
+    expect(fake.subs.get(sub.providerSubscriptionId!)).toMatchObject({ cycle: 'YEARLY', value: monthly * 10 });
+    const p = [...fake.payments.values()].find((x) => x.subscription === sub.providerSubscriptionId)!;
+    expect(p.value).toBe(monthly * 10); // a cobrança já gerada passou a ser a anual
+    await send('PAYMENT_RECEIVED', { ...p, status: 'RECEIVED' });
+    const paid = await prisma.subscription.findUniqueOrThrow({ where: { tenantId: r.tenantId } });
+    expect(Math.round((paid.currentPeriodEnd.getTime() - paid.currentPeriodStart.getTime()) / DAY)).toBeGreaterThanOrEqual(365);
+    // Upgrade: diferença proporcional numa cobrança avulsa; pagar a avulsa não mexe no período.
+    const pro = await prisma.plan.findUniqueOrThrow({ where: { code: 'pro' } });
+    await r.api.post('/billing/plan', { planCode: 'pro' });
+    const oneOff = [...fake.payments.values()].find((x) => x.externalReference === `df-sub:${sub.id}`)!;
+    const days = Math.floor((paid.currentPeriodEnd.getTime() - Date.now()) / DAY);
+    expect(oneOff.value).toBeCloseTo(((Number(pro.priceMonthly) - monthly) * 10 * days) / 365, 1);
+    const inv = await prisma.subscriptionInvoice.findUniqueOrThrow({ where: { providerPaymentId: oneOff.id } });
+    expect(inv.reference).toMatch(/^Diferença de plano \(anual/);
+    expect((await send('PAYMENT_RECEIVED', { ...oneOff, status: 'RECEIVED' })).body.status).toBe('PROCESSED');
+    const after = await prisma.subscription.findUniqueOrThrow({ where: { tenantId: r.tenantId } });
+    expect(after.currentPeriodEnd.getTime()).toBe(paid.currentPeriodEnd.getTime());
+    expect((await prisma.subscriptionInvoice.findUniqueOrThrow({ where: { providerPaymentId: oneOff.id } })).status).toBe('PAID');
+    // Próxima anuidade já com o valor do novo plano; voltar ao mensal também atualiza no Asaas.
+    expect(fake.subs.get(sub.providerSubscriptionId!).value).toBe(Number(pro.priceMonthly) * 10);
+    await r.api.post('/billing/cycle', { cycle: 'MONTHLY' });
+    expect(fake.subs.get(sub.providerSubscriptionId!)).toMatchObject({ cycle: 'MONTHLY', value: Number(pro.priceMonthly) });
   });
 
   it('rotina agendada não roda nos testes e trava com lock para uma instância só', () => {

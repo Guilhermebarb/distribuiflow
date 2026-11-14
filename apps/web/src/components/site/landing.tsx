@@ -6,6 +6,7 @@ import { AnimatedPdv, Reveal, Segment, SegmentCarousel } from './motion';
 
 /** Site público do DistribuiFlow (distribuiflow.tech). Componente de servidor: sem JavaScript no navegador. */
 export type PublicPlan = { code: string; name: string; priceMonthly: string; maxUsers: number | null; features: string[] };
+export type Founder = { slotsLeft: number; pct: number; charges: number };
 
 const FEATURE_LABELS: Record<string, string> = {
   sales: 'PDV, vendas e comandas',
@@ -97,7 +98,7 @@ const FAQ = [
   ['Meus dados ficam seguros?', 'Sim. As informações de cada empresa ficam isoladas, cada pessoa só acessa o que o perfil permite e há cópias de segurança. Seguimos a LGPD.'],
 ];
 
-export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[] | null; appUrl: string; trialDays?: number }) {
+export function Landing({ plans, appUrl, trialDays = 14, yearlyMonths = 10, founder = null }: { plans: PublicPlan[] | null; appUrl: string; trialDays?: number; yearlyMonths?: number; founder?: Founder | null }) {
   const signup = `${appUrl}/cadastro`;
   const login = `${appUrl}/login`;
   const recommended = plans && plans.length >= 3 ? plans[1].code : null;
@@ -265,6 +266,12 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
             <p className="text-center text-sm font-semibold uppercase tracking-wider text-blue-600">Planos</p>
             <h2 className="mt-2 text-center text-3xl font-extrabold tracking-tight sm:text-4xl">Um plano para cada tamanho de operação</h2>
             <p className="mx-auto mt-4 max-w-2xl text-center text-lg">Teste grátis por {trialDays} dias no plano Essencial, sem cartão. Troque de plano quando quiser, direto no sistema.</p>
+            {founder && founder.slotsLeft > 0 && (
+              <p className="mx-auto mt-6 max-w-2xl rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3 text-center text-sm text-amber-900">
+                <b>Oferta de lançamento — cliente fundador:</b> {founder.pct}% de desconto nas {founder.charges} primeiras mensalidades.{' '}
+                Restam <b>{founder.slotsLeft} de 5 vagas</b>. <a className="font-semibold underline" href="mailto:suporte@distribuiflow.tech?subject=Quero%20ser%20cliente%20fundador">Quero uma vaga</a>
+              </p>
+            )}
             </Reveal>
             {plans?.length ? (
               <div className={`mt-12 grid gap-6 ${plans.length >= 3 ? 'lg:grid-cols-3' : 'md:grid-cols-2'}`}>
@@ -277,6 +284,7 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
                       {hot && <span className="absolute -top-3 left-7 rounded-full bg-blue-600 px-3 py-1 text-xs font-bold text-white">Recomendado</span>}
                       <h3 className="text-xl font-extrabold">{p.name}</h3>
                       <p className="mt-4 flex items-end gap-1"><span className="text-4xl font-extrabold text-slate-900">{brl(p.priceMonthly)}</span><span className="pb-1 text-sm">/mês</span></p>
+                      <p className="mt-1 text-sm text-emerald-700">ou {brl(String(Number(p.priceMonthly) * yearlyMonths))}/ano — {12 - yearlyMonths} meses grátis</p>
                       <p className="mt-1 text-sm">{p.maxUsers ? `Até ${p.maxUsers} usuários` : 'Usuários ilimitados'}</p>
                       <ul className="mt-6 flex-1 space-y-2.5 text-sm">
                         {feats.map((k) => <li key={k} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" /> {FEATURE_LABELS[k]}</li>)}
@@ -290,6 +298,10 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
             ) : (
               <div className="mt-10 text-center"><a href={signup} className="inline-flex rounded-xl bg-blue-600 px-6 py-3.5 font-bold text-white hover:bg-blue-700">Começar teste grátis</a></div>
             )}
+            <p className="mx-auto mt-8 max-w-2xl text-center text-sm">
+              <b>Implantação assistida (opcional): R$ 397</b> — cadastramos seus produtos, configuramos a nota fiscal e treinamos sua equipe em 2 horas.
+              Prefere fazer sozinho? O sistema tem passo a passo e é grátis.
+            </p>
           </div>
         </section>
 

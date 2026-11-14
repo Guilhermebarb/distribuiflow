@@ -22,6 +22,14 @@ import { todayBR } from '../payments/asaas.service';
 export const ASAAS_PLATFORM_KEY = 'asaas';
 export const PLATFORM_PROVIDER = 'asaas-platform';
 export const SUSPEND_AFTER_DAYS = 10;
+/** Plano anual: paga 10 mensalidades e usa 12 meses. */
+export const YEARLY_MONTHS = 10;
+/** Oferta "cliente fundador": vagas, desconto e quantas mensalidades pagas recebem o desconto. */
+export const FOUNDER_SLOTS = 5;
+export const FOUNDER_PCT = 50;
+export const FOUNDER_CHARGES = 3;
+const MONTHLY_REF = 'Mensalidade';
+const ONE_OFF_PREFIX = 'df-sub:';
 const DAY = 86400_000;
 
 export interface PlatformAsaasSettings {
@@ -35,6 +43,17 @@ export interface PlatformAsaasSettings {
 type Actor = { tenantId?: string; userId?: string | null; ip?: string };
 const dateOnly = (s: string) => new Date(`${s}T12:00:00-03:00`);
 const addMonth = (d: Date) => { const x = new Date(d); x.setMonth(x.getMonth() + 1); return x; };
+const addYear = (d: Date) => { const x = new Date(d); x.setFullYear(x.getFullYear() + 1); return x; };
+
+type Chargeable = { billingCycle: string; priceMonthly: { toString(): string }; founderChargesLeft: number; founderDiscountPct: number };
+/** Valor de cada cobrança da assinatura: anual = 10 mensalidades; fundador = desconto enquanto restarem mensalidades. */
+export function chargeValue(s: Chargeable) {
+  const m = D(s.priceMonthly.toString());
+  if (s.billingCycle === 'YEARLY') return Number(m.mul(YEARLY_MONTHS).toFixed(2));
+  if (s.founderChargesLeft > 0 && s.founderDiscountPct > 0) return Number(m.mul(100 - s.founderDiscountPct).div(100).toFixed(2));
+  return Number(m.toFixed(2));
+}
+const cycleLabel = (c: string) => (c === 'YEARLY' ? 'anual' : 'mensal');
 
 @Injectable()
 export class BillingService implements OnModuleInit, OnModuleDestroy {
@@ -138,11 +157,11 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const today = todayBR();
     const trialEnd = sub.currentPeriodEnd.toISOString().slice(0, 10);
     const created = await client.request<{ id: string }>('POST', '/subscriptions', {
-      customer, billingType: 'UNDEFINED', value: Number(sub.priceMonthly), nextDueDate: trialEnd > today ? trialEnd : today,
-      cycle: 'MONTHLY', description: `DistribuiFlow — Plano ${plan.name}`.slice(0, 500), externalReference: tenantId,
+      customer, billingType: 'UNDEFINED', value: chargeValue(sub), nextDueDate: trialEnd > today ? trialEnd : today,
+      cycle: sub.billingCycle === 'YEARLY' ? 'YEARLY' : 'MONTHLY', description: `DistribuiFlow — Plano ${plan.name} (${cycleLabel(sub.billingCycle)})`.slice(0, 500), externalReference: tenantId,
     });
     await this.prisma.subscription.update({ where: { id: sub.id }, data: { providerCustomerId: customer, providerSubscriptionId: created.id } });
-    await this.audit.log({ tenantId, userId: actor.userId ?? null, ip: actor.ip } as any, 'billing.subscription_created', 'subscription', sub.id, { plan: plan.code, value: sub.priceMonthly.toString() });
+    await this.audit.log({ tenantId, userId: actor.userId ?? null, ip: actor.ip } as any, 'billing.subscription_created', 'subscription', sub.id, { plan: plan.code, value: chargeValue(sub), cycle: sub.billingCycle });
     await this.syncInvoices(tenantId);
     return this.summary(tenantId);
   }
@@ -154,6 +173,12 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     if (!sub?.providerSubscriptionId || !client) return;
     const list = await client.request<{ data: AsaasPayment[] }>('GET', `/subscriptions/${sub.providerSubscriptionId}/payments`).catch(() => null);
     for (const p of list?.data ?? []) await this.upsertInvoice(sub.id, tenantId, p);
+    const oneOffs = await this.prisma.subscriptionInvoice.findMany({ where: { tenantId, reference: { not: MONTHLY_REF }, status: { in: ['OPEN', 'OVERDUE'] }, providerPaymentId: { not: null } } });
+    for (const inv of oneOffs) {
+      const p = await client.request<AsaasPayment>('GET', `/payments/${inv.providerPaymentId}`).catch(() => null);
+      if (p) await this.upsertInvoice(sub.id, tenantId, p, undefined, inv.reference ?? undefined);
+    }
+    await this.refreshFounder(tenantId);
   }
 
   private statusFor(p: AsaasPayment): string {
@@ -163,7 +188,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     return 'OPEN';
   }
 
-  private async upsertInvoice(subscriptionId: string, tenantId: string, p: AsaasPayment, forced?: string) {
+  private async upsertInvoice(subscriptionId: string, tenantId: string, p: AsaasPayment, forced?: string, reference = MONTHLY_REF) {
     const status = forced ?? this.statusFor(p);
     const data = { amount: D(p.value).toFixed(2), dueDate: dateOnly(p.dueDate), invoiceUrl: p.invoiceUrl ?? null, status, ...(status === 'PAID' ? { paidAt: new Date() } : {}) };
     const existing = await this.prisma.subscriptionInvoice.findUnique({ where: { providerPaymentId: p.id } });
@@ -172,7 +197,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       if (existing.status === 'PAID' && status !== 'REFUNDED') return existing;
       return this.prisma.subscriptionInvoice.update({ where: { id: existing.id }, data: { ...data, paidAt: status === 'PAID' ? existing.paidAt ?? new Date() : null } });
     }
-    return this.prisma.subscriptionInvoice.create({ data: { ...data, subscriptionId, tenantId, providerPaymentId: p.id, reference: 'Mensalidade' } });
+    return this.prisma.subscriptionInvoice.create({ data: { ...data, subscriptionId, tenantId, providerPaymentId: p.id, reference } });
   }
 
   /** Atualiza o valor da assinatura no Asaas após troca de plano (inclusive cobranças ainda não pagas). */
@@ -181,7 +206,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const client = await this.client();
     if (!sub?.providerSubscriptionId || !client || !sub.plan) return;
     await client.request('PUT', `/subscriptions/${sub.providerSubscriptionId}`, {
-      value: Number(sub.priceMonthly), description: `DistribuiFlow — Plano ${sub.plan.name}`.slice(0, 500), updatePendingPayments: true,
+      value: chargeValue(sub), cycle: sub.billingCycle === 'YEARLY' ? 'YEARLY' : 'MONTHLY',
+      description: `DistribuiFlow — Plano ${sub.plan.name} (${cycleLabel(sub.billingCycle)})`.slice(0, 500), updatePendingPayments: true,
     });
     await this.syncInvoices(tenantId);
   }
@@ -221,7 +247,11 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
 
     const p: AsaasPayment | undefined = body.payment;
     const subId = p?.subscription ?? body.subscription?.id;
-    const sub = subId ? await this.prisma.subscription.findUnique({ where: { providerSubscriptionId: subId } }) : null;
+    const ext = String(p?.externalReference ?? '');
+    const sub = subId ? await this.prisma.subscription.findUnique({ where: { providerSubscriptionId: subId } })
+      : ext.startsWith(ONE_OFF_PREFIX) ? await this.prisma.subscription.findUnique({ where: { id: ext.slice(ONE_OFF_PREFIX.length) } }) : null;
+    // Cobrança avulsa (ex.: diferença de plano anual) mantém a própria descrição na fatura.
+    const ref = subId ? MONTHLY_REF : (await this.prisma.subscriptionInvoice.findUnique({ where: { providerPaymentId: p?.id ?? '' } }))?.reference ?? 'Cobrança avulsa';
     const record = (status: string, message?: string) => this.prisma.paymentProviderEvent.create({
       data: { provider: PLATFORM_PROVIDER, eventId: String(body.id), type: String(body.event), payload: body, signatureValid: true, status, message, tenantId: sub?.tenantId },
     }).catch(() => undefined); // corrida com reentrega: a outra execução já registrou
@@ -231,17 +261,18 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
 
     const ev = String(body.event);
     if (['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED'].includes(ev)) {
-      await this.upsertInvoice(sub.id, sub.tenantId, p, 'PAID');
+      await this.upsertInvoice(sub.id, sub.tenantId, p, 'PAID', ref);
       await this.onPaid(sub.tenantId, p);
+      await this.refreshFounder(sub.tenantId);
     } else if (ev === 'PAYMENT_OVERDUE') {
-      await this.upsertInvoice(sub.id, sub.tenantId, p, 'OVERDUE');
+      await this.upsertInvoice(sub.id, sub.tenantId, p, 'OVERDUE', ref);
       await this.markPastDue(sub.tenantId);
     } else if (ev === 'PAYMENT_DELETED') {
-      await this.upsertInvoice(sub.id, sub.tenantId, p, 'CANCELLED');
+      await this.upsertInvoice(sub.id, sub.tenantId, p, 'CANCELLED', ref);
     } else if (['PAYMENT_REFUNDED', 'PAYMENT_PARTIALLY_REFUNDED'].includes(ev)) {
-      await this.upsertInvoice(sub.id, sub.tenantId, p, 'REFUNDED');
+      await this.upsertInvoice(sub.id, sub.tenantId, p, 'REFUNDED', ref);
     } else if (['PAYMENT_CREATED', 'PAYMENT_UPDATED', 'PAYMENT_RESTORED'].includes(ev)) {
-      await this.upsertInvoice(sub.id, sub.tenantId, p);
+      await this.upsertInvoice(sub.id, sub.tenantId, p, undefined, ref);
     } else {
       await record('IGNORED', 'Tipo de evento não tratado');
       return { status: 'IGNORED' };
@@ -258,7 +289,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       where: { id: sub.id },
       data: {
         status: open ? 'PAST_DUE' : 'ACTIVE', pastDueSince: open ? open.dueDate : null,
-        ...(due >= sub.currentPeriodStart ? { currentPeriodStart: due, currentPeriodEnd: addMonth(due) } : {}),
+        // Só a mensalidade/anuidade da assinatura renova o período (cobrança avulsa não).
+        ...(p.subscription && due >= sub.currentPeriodStart ? { currentPeriodStart: due, currentPeriodEnd: sub.billingCycle === 'YEARLY' ? addYear(due) : addMonth(due) } : {}),
       },
     });
     await this.audit.log({ tenantId, userId: null } as any, 'billing.invoice_paid', 'subscription', sub.id, { payment: p.id, value: String(p.value) });
@@ -356,7 +388,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       this.prisma.membership.count({ where: { tenantId, active: true } }),
     ]);
     return {
-      currentPlanId: sub?.planId ?? null, activeUsers: users,
+      currentPlanId: sub?.planId ?? null, activeUsers: users, billingCycle: sub?.billingCycle ?? 'MONTHLY', yearlyMonths: YEARLY_MONTHS,
       plans: plans.map((p) => ({
         code: p.code, name: p.name, priceMonthly: p.priceMonthly.toString(), maxUsers: p.maxUsers, maxUnits: p.maxUnits,
         features: p.features.map((f) => f.featureKey), current: p.id === sub?.planId,
@@ -391,6 +423,9 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     await this.audit.log(actor as any, 'billing.plan_change', 'subscription', sub.id, { from: from?.code ?? 'none', to: plan.code, value: plan.priceMonthly.toString() });
     if (from) {
       try { await this.onPlanChanged(tenantId); } catch (e: any) { this.log.warn(`Plano trocado, mas o Asaas não atualizou: ${e?.message}`); }
+      if (sub.billingCycle === 'YEARLY' && D(plan.priceMonthly.toString()).gt(D(from.priceMonthly.toString()))) {
+        try { await this.chargeYearlyUpgrade(tenantId, from.priceMonthly, plan.priceMonthly); } catch (e: any) { this.log.warn(`Diferença do plano anual não cobrada: ${e?.message}`); }
+      }
     } else if (trialOver && !sub.billingExempt && (await this.settings())) {
       // Cria a assinatura na hora; sem CNPJ/CPF, a rotina trata como avaliação vencida (aviso e prazo).
       await this.startSubscription(tenantId, actor).catch((e) => { if (e?.code !== 'BILLING_DOCUMENT') this.log.warn(`Assinatura não criada: ${e?.message}`); });
@@ -418,6 +453,86 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     return { ok: true };
   }
 
+  // ───────── cliente fundador ─────────
+  /**
+   * Recalcula quantas mensalidades com desconto ainda restam (pelas faturas pagas desde a concessão).
+   * Ao acabar, o valor da assinatura no Asaas volta ao normal (inclusive cobranças já geradas e não pagas).
+   */
+  async refreshFounder(tenantId: string) {
+    const sub = await this.prisma.subscription.findUnique({ where: { tenantId } });
+    if (!sub?.founderGrantedAt || sub.founderChargesLeft <= 0) return;
+    const paid = await this.prisma.subscriptionInvoice.count({ where: { tenantId, reference: MONTHLY_REF, status: 'PAID', paidAt: { gte: sub.founderGrantedAt } } });
+    const left = Math.max(0, FOUNDER_CHARGES - paid);
+    if (left === sub.founderChargesLeft) return;
+    await this.prisma.subscription.update({ where: { id: sub.id }, data: { founderChargesLeft: left } });
+    if (left === 0) {
+      await this.audit.log({ tenantId, userId: null } as any, 'billing.founder_ended', 'subscription', sub.id, {});
+      try { await this.onPlanChanged(tenantId); } catch (e: any) { this.log.warn(`Fim do desconto de fundador não atualizou o Asaas: ${e?.message}`); }
+    }
+  }
+
+  async foundersLeft() {
+    return Math.max(0, FOUNDER_SLOTS - (await this.prisma.subscription.count({ where: { founderGrantedAt: { not: null } } })));
+  }
+
+  /** Painel da plataforma: concede (ou retira) a oferta de cliente fundador. */
+  async setFounder(actor: Actor, tenantId: string, enabled: boolean) {
+    const sub = await this.prisma.subscription.findUnique({ where: { tenantId } });
+    if (!sub) throw new NotFound('Assinatura');
+    if (enabled) {
+      if (sub.founderGrantedAt) return this.founderView(tenantId);
+      if ((await this.foundersLeft()) <= 0) throw new BusinessError('FOUNDER_SLOTS', `As ${FOUNDER_SLOTS} vagas de cliente fundador já foram usadas.`);
+      if (sub.billingCycle === 'YEARLY') throw new BusinessError('FOUNDER_YEARLY', 'A oferta de fundador vale para o plano mensal (o anual já tem desconto).');
+      await this.prisma.subscription.update({ where: { id: sub.id }, data: { founderGrantedAt: new Date(), founderDiscountPct: FOUNDER_PCT, founderChargesLeft: FOUNDER_CHARGES } });
+    } else {
+      await this.prisma.subscription.update({ where: { id: sub.id }, data: { founderGrantedAt: null, founderDiscountPct: 0, founderChargesLeft: 0 } });
+    }
+    await this.audit.log({ tenantId, userId: actor.userId ?? null, ip: actor.ip } as any, enabled ? 'platform.founder_granted' : 'platform.founder_removed', 'subscription', sub.id, { pct: FOUNDER_PCT, charges: FOUNDER_CHARGES });
+    try { await this.onPlanChanged(tenantId); } catch (e: any) { this.log.warn(`Oferta de fundador não atualizou o Asaas: ${e?.message}`); }
+    return this.founderView(tenantId);
+  }
+
+  private async founderView(tenantId: string) {
+    const sub = await this.prisma.subscription.findUniqueOrThrow({ where: { tenantId } });
+    return { founder: !!sub.founderGrantedAt, chargesLeft: sub.founderChargesLeft, pct: sub.founderDiscountPct, slotsLeft: await this.foundersLeft() };
+  }
+
+  // ───────── ciclo de cobrança (mensal/anual) ─────────
+  /** A empresa escolhe mensal ou anual. Vale para a próxima cobrança (inclusive a já gerada e não paga). */
+  async setCycle(actor: Actor & { tenantId: string }, cycle: 'MONTHLY' | 'YEARLY') {
+    const tenantId = actor.tenantId;
+    const sub = await this.prisma.subscription.findUnique({ where: { tenantId } });
+    if (!sub) throw new NotFound('Assinatura');
+    if (sub.status === 'CANCELLED') throw new BusinessError('SUBSCRIPTION_CANCELLED', 'Assinatura cancelada');
+    if (sub.billingCycle === cycle) return this.summary(tenantId);
+    // Fundador que passa para o anual troca o desconto das mensalidades pelo desconto do anual.
+    const endFounder = cycle === 'YEARLY' && sub.founderChargesLeft > 0;
+    await this.prisma.subscription.update({ where: { id: sub.id }, data: { billingCycle: cycle, ...(endFounder ? { founderChargesLeft: 0 } : {}) } });
+    await this.audit.log(actor as any, 'billing.cycle_change', 'subscription', sub.id, { from: sub.billingCycle, to: cycle, founderEnded: endFounder });
+    try { await this.onPlanChanged(tenantId); } catch (e: any) { this.log.warn(`Ciclo trocado, mas o Asaas não atualizou: ${e?.message}`); }
+    return this.summary(tenantId);
+  }
+
+  /** Plano anual já pago: subir de plano no meio do período gera cobrança avulsa só da diferença dos dias restantes. */
+  private async chargeYearlyUpgrade(tenantId: string, oldMonthly: { toString(): string }, newMonthly: { toString(): string }) {
+    const sub = await this.prisma.subscription.findUnique({ where: { tenantId }, include: { plan: true } });
+    const client = await this.client();
+    if (!sub || !client || !sub.providerSubscriptionId || !sub.providerCustomerId || sub.billingCycle !== 'YEARLY') return null;
+    const now = Date.now();
+    const remainingDays = Math.floor((sub.currentPeriodEnd.getTime() - now) / DAY);
+    if (remainingDays <= 0) return null;
+    const diff = D(newMonthly.toString()).minus(D(oldMonthly.toString())).mul(YEARLY_MONTHS).mul(remainingDays).div(365);
+    if (diff.lte(1)) return null;
+    const value = Number(diff.toFixed(2));
+    const reference = `Diferença de plano (anual, ${remainingDays} dias)`;
+    const p = await client.request<AsaasPayment>('POST', '/payments', {
+      customer: sub.providerCustomerId, billingType: 'UNDEFINED', value, dueDate: todayBR(new Date(now + 3 * DAY)),
+      description: `DistribuiFlow — ${reference} para o plano ${sub.plan?.name ?? ''}`.slice(0, 500), externalReference: `${ONE_OFF_PREFIX}${sub.id}`,
+    });
+    await this.upsertInvoice(sub.id, tenantId, p, undefined, reference);
+    return value;
+  }
+
   // ───────── visão da empresa ─────────
   async summary(tenantId: string) {
     const sub = await this.prisma.subscription.findUnique({ where: { tenantId }, include: { plan: true, tenant: { include: { company: true } } } });
@@ -428,6 +543,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const pending = invoices.filter((i) => ['OPEN', 'OVERDUE'].includes(i.status)).sort((a, b) => +a.dueDate - +b.dueDate)[0] ?? null;
     return {
       plan: sub.plan ? { code: sub.plan.code, name: sub.plan.name } : null, noPlan: !sub.plan, priceMonthly: sub.priceMonthly.toString(), status: sub.status,
+      billingCycle: sub.billingCycle, chargeValue: chargeValue(sub).toFixed(2), yearlyMonths: YEARLY_MONTHS,
+      founder: sub.founderGrantedAt ? { pct: sub.founderDiscountPct, chargesLeft: sub.founderChargesLeft } : null,
       trialEndsAt: sub.status === 'TRIALING' ? sub.currentPeriodEnd : null,
       currentPeriodEnd: sub.currentPeriodEnd, pastDueSince: sub.pastDueSince,
       suspendAt: sub.pastDueSince && !sub.suspendedForBilling ? new Date(sub.pastDueSince.getTime() + SUSPEND_AFTER_DAYS * DAY) : null,

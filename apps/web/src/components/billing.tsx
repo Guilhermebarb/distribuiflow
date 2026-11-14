@@ -19,14 +19,22 @@ export function SubscriptionCard() {
   const { data, error, refetch } = useQuery({ queryKey: ['billing'], queryFn: () => api('/billing') });
   const subscribe = useAction(() => api('/billing/subscribe', { body: {} }), { success: 'Assinatura criada — a fatura já está disponível', invalidate: ['me'], onSuccess: () => refetch() });
   const sync = useAction(() => api('/billing/sync', { body: {} }), { invalidate: ['me'], onSuccess: () => refetch() });
+  const [cycleTo, setCycleTo] = useState<'MONTHLY' | 'YEARLY' | null>(null);
+  const cycle = useAction(() => api('/billing/cycle', { body: { cycle: cycleTo } }), { success: 'Forma de cobrança alterada', invalidate: ['billing-plans'], onSuccess: () => { setCycleTo(null); refetch(); } });
   if (!data) return <><ErrorBox error={error} /><Spinner /></>;
+  const yearly = data.billingCycle === 'YEARLY';
   const next = data.nextInvoice;
   return (
     <div className="space-y-4">
       <Card title={<span className="flex items-center gap-2"><CreditCard className="h-4 w-4" /> Minha assinatura</span>} actions={<StatusBadge status={data.status} />}>
         <div className="grid gap-3 text-sm md:grid-cols-3">
           <div className="rounded-lg bg-surface-2 p-3"><p className="text-xs text-muted">Plano</p><p className="text-base font-semibold">{data.plan?.name ?? 'Nenhum'}</p></div>
-          <div className="rounded-lg bg-surface-2 p-3"><p className="text-xs text-muted">Mensalidade</p><p className="text-base font-semibold">{brl(data.priceMonthly)}</p></div>
+          <div className="rounded-lg bg-surface-2 p-3">
+            <p className="text-xs text-muted">{yearly ? 'Anuidade (12 meses)' : 'Mensalidade'}</p>
+            <p className="text-base font-semibold">{brl(data.chargeValue ?? data.priceMonthly)}</p>
+            {yearly && <p className="text-xs text-success">{12 - (data.yearlyMonths ?? 10)} meses grátis</p>}
+            {data.founder && data.founder.chargesLeft > 0 && <p className="text-xs text-success">Cliente fundador: {data.founder.pct}% nas próximas {data.founder.chargesLeft} mensalidade(s)</p>}
+          </div>
           <div className="rounded-lg bg-surface-2 p-3">
             <p className="text-xs text-muted">{data.trialEndsAt ? 'Avaliação gratuita até' : 'Período atual até'}</p>
             <p className="text-base font-semibold">{date(data.trialEndsAt ?? data.currentPeriodEnd)}</p>
@@ -65,8 +73,28 @@ export function SubscriptionCard() {
             <Button loading={subscribe.isPending} onClick={() => subscribe.mutate(undefined)}>Ativar assinatura</Button>
           </div>
         )}
-        <ErrorBox error={subscribe.error ?? sync.error} />
-        <p className="mt-4 text-xs text-muted">Cobrança mensal processada pelo Asaas. Em caso de atraso: aviso por e-mail no 1º dia e suspensão do acesso (somente consulta, sem perda de dados) após 10 dias.</p>
+        {!data.exempt && !data.noPlan && (
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-base p-3 text-sm">
+            <span className="font-medium">Forma de cobrança:</span>
+            <span className="inline-flex overflow-hidden rounded-lg border border-base">
+              <button className={`px-3 py-1.5 ${!yearly ? 'bg-brand text-white' : ''}`} onClick={() => yearly && setCycleTo('MONTHLY')}>Mensal</button>
+              <button className={`px-3 py-1.5 ${yearly ? 'bg-brand text-white' : ''}`} onClick={() => !yearly && setCycleTo('YEARLY')}>Anual — {12 - (data.yearlyMonths ?? 10)} meses grátis</button>
+            </span>
+          </div>
+        )}
+        <ErrorBox error={subscribe.error ?? sync.error ?? cycle.error} />
+        <p className="mt-4 text-xs text-muted">Cobrança {yearly ? 'anual' : 'mensal'} processada pelo Asaas. Em caso de atraso: aviso por e-mail no 1º dia e suspensão do acesso (somente consulta, sem perda de dados) após 10 dias.</p>
+        <ConfirmDialog open={!!cycleTo} title={cycleTo === 'YEARLY' ? 'Passar para o plano anual' : 'Voltar para o mensal'} confirmLabel="Confirmar" loading={cycle.isPending}
+          onClose={() => setCycleTo(null)} onConfirm={() => cycle.mutate(undefined)}
+          message={<div className="space-y-2 text-sm">
+            {cycleTo === 'YEARLY' ? <>
+              <p>Você paga <b>{brl(String(Number(data.priceMonthly) * (data.yearlyMonths ?? 10)))}</b> uma vez e usa por 12 meses ({12 - (data.yearlyMonths ?? 10)} meses grátis).</p>
+              <p>Vale a partir da próxima cobrança (inclusive a que já está em aberto).</p>
+              {data.founder && data.founder.chargesLeft > 0 && <p className="text-warning">O desconto de cliente fundador nas mensalidades restantes deixa de valer (o anual já tem desconto).</p>}
+            </> : <>
+              <p>A cobrança volta a ser mensal, de <b>{brl(data.priceMonthly)}</b>, a partir da próxima cobrança. O período anual já pago continua valendo até o fim.</p>
+            </>}
+          </div>} />
       </Card>
 
       <PlansCompare onChanged={() => refetch()} />
@@ -187,6 +215,7 @@ function PlansCompare({ onChanged }: { onChanged: () => void }) {
               {p.current && <Badge tone="blue">Plano atual</Badge>}
             </div>
             <p className="mt-1"><span className="text-2xl font-bold">{brl(p.priceMonthly)}</span><span className="text-sm text-muted"> /mês</span></p>
+            <p className="text-xs text-muted">ou {brl(String(Number(p.priceMonthly) * (data.yearlyMonths ?? 10)))}/ano</p>
             <ul className="mt-3 flex-1 space-y-1.5 text-sm">
               <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />{p.maxUsers == null ? 'Usuários ilimitados' : `Até ${p.maxUsers} usuário${p.maxUsers > 1 ? 's' : ''}`}</li>
               <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />{p.maxUnits == null ? 'Unidades ilimitadas' : `${p.maxUnits} unidade${p.maxUnits > 1 ? 's' : ''} (loja/depósito)`}</li>
@@ -210,7 +239,9 @@ function PlansCompare({ onChanged }: { onChanged: () => void }) {
         onClose={() => setTarget(null)} onConfirm={() => change.mutate(undefined)}
         message={target && <div className="space-y-2 text-sm">
           <p>{current ? <>A mensalidade passa de <b>{brl(current.priceMonthly)}</b> para <b>{brl(target.priceMonthly)}</b>.</> : <>A mensalidade será de <b>{brl(target.priceMonthly)}</b>.</>}</p>
-          <p>Os recursos do novo plano ficam disponíveis na hora. O novo valor vale para as faturas ainda não pagas e as próximas; não há cobrança proporcional.</p>
+          {data.billingCycle === 'YEARLY'
+            ? <p>Os recursos do novo plano ficam disponíveis na hora. No plano anual, ao subir de plano é gerada uma cobrança avulsa só com a diferença dos dias que faltam; a próxima anuidade já vem com o novo valor.</p>
+            : <p>Os recursos do novo plano ficam disponíveis na hora. O novo valor vale para as faturas ainda não pagas e as próximas; não há cobrança proporcional.</p>}
         </div>} />
       <ErrorBox error={change.error} />
     </Card>

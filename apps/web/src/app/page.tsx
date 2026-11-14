@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { Landing, PublicPlan } from '@/components/site/landing';
+import { Founder, Landing, PublicPlan } from '@/components/site/landing';
 import { appUrlFor, isAppHost } from '@/lib/site';
 
 const SITE_URL = 'https://distribuiflow.tech';
@@ -25,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-async function loadPlans(): Promise<{ plans: PublicPlan[]; trialDays: number } | null> {
+async function loadPlans(): Promise<{ plans: PublicPlan[]; trialDays: number; yearlyMonths?: number; founder?: Founder } | null> {
   try {
     const api = process.env.API_INTERNAL_URL ?? 'http://localhost:3333';
     const r = await fetch(`${api}/api/public/plans`, { next: { revalidate: 600 } });
@@ -48,7 +48,7 @@ export default async function Home() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
-      <Landing plans={data?.plans ?? null} trialDays={data?.trialDays ?? 14} appUrl={appUrlFor(host)} />
+      <Landing plans={data?.plans ?? null} trialDays={data?.trialDays ?? 14} yearlyMonths={data?.yearlyMonths ?? 10} founder={data?.founder ?? null} appUrl={appUrlFor(host)} />
     </>
   );
 }

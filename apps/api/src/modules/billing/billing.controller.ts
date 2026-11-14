@@ -7,7 +7,7 @@ import { AllowSuspended, Ctx, Perms, PlatformAdmin, Public, RequestContext } fro
 import { BusinessError } from '../../common/errors';
 import { ZBody } from '../../common/zod';
 import { PrismaService } from '../../prisma/prisma.service';
-import { BillingService } from './billing.service';
+import { BillingService, FOUNDER_CHARGES, FOUNDER_PCT, YEARLY_MONTHS } from './billing.service';
 
 /** Distribuidora › Configurações › Assinatura. Liberado com a empresa suspensa, para regularizar. */
 @ApiTags('Assinatura')
@@ -34,6 +34,16 @@ export class BillingController {
   @ZBody(z.object({ planCode: z.string().min(1).max(40) }))
   changePlan(@Ctx() ctx: RequestContext, @Body() body: { planCode: string }) {
     return this.billing.changePlan(ctx, body.planCode);
+  }
+
+  /** Mensal ou anual (anual: paga 10 mensalidades e usa 12 meses). */
+  @Post('cycle')
+  @Perms('settings.manage')
+  @AllowSuspended()
+  @HttpCode(200)
+  @ZBody(z.object({ cycle: z.enum(['MONTHLY', 'YEARLY']) }))
+  setCycle(@Ctx() ctx: RequestContext, @Body() body: { cycle: 'MONTHLY' | 'YEARLY' }) {
+    return this.billing.setCycle(ctx, body.cycle);
   }
 
   /** Começa a assinatura agora (antes do fim da avaliação ou para regularizar). */
@@ -93,6 +103,12 @@ export class PlatformBillingController {
     return this.billing.setExempt(ctx, id, body.exempt);
   }
 
+  @Patch('tenants/:id/founder')
+  @ZBody(z.object({ enabled: z.boolean() }))
+  founder(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: { enabled: boolean }) {
+    return this.billing.setFounder(ctx, id, body.enabled);
+  }
+
   @Post('tenants/:id/subscribe')
   @HttpCode(200)
   subscribe(@Ctx() ctx: RequestContext, @Param('id') id: string) {
@@ -119,7 +135,7 @@ export class PlatformBillingWebhookController {
 @ApiTags('Assinatura')
 @Controller('public')
 export class PublicPlansController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly billing: BillingService) {}
 
   @Public()
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
@@ -127,7 +143,8 @@ export class PublicPlansController {
   async plans() {
     const plans = await this.prisma.plan.findMany({ where: { active: true }, include: { features: { where: { enabled: true } } }, orderBy: { priceMonthly: 'asc' } });
     return {
-      trialDays: 14,
+      trialDays: 14, yearlyMonths: YEARLY_MONTHS,
+      founder: { slotsLeft: await this.billing.foundersLeft(), pct: FOUNDER_PCT, charges: FOUNDER_CHARGES },
       plans: plans.map((p) => ({ code: p.code, name: p.name, priceMonthly: p.priceMonthly.toString(), maxUsers: p.maxUsers, features: p.features.map((f) => f.featureKey) })),
     };
   }
