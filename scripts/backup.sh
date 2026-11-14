@@ -9,6 +9,8 @@
 # IMPORTANTE: copie os arquivos para FORA do servidor (S3/R2/Backblaze, outro datacenter) e
 # execute scripts/restore-test.sh periodicamente — backup sem restauração testada não é backup.
 set -eu
+# Backups contêm dados de clientes: só o administrador do servidor lê (arquivos 600, pasta 700).
+umask 077
 
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
@@ -19,6 +21,7 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 FILE="$BACKUP_DIR/distribuiflow-$STAMP.dump"
 
 mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
 docker compose --env-file "$ENV_FILE" exec -T postgres pg_dump -U "$USER" -d "$DB" --format=custom --compress=6 --no-owner > "$FILE"
 
 SIZE=$(wc -c < "$FILE")

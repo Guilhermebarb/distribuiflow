@@ -4,7 +4,7 @@ import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { Public } from '../../common/context';
 import { BusinessError, NotFound } from '../../common/errors';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -33,7 +33,8 @@ export class FilesService {
 
   private pathOf(key: string) {
     const p = resolve(join(this.root, key));
-    if (!p.startsWith(this.root)) throw new BusinessError('INVALID_KEY', 'Arquivo inválido');
+    // Impede sair da pasta de envios (inclusive pastas "vizinhas" como uploads2/).
+    if (!p.startsWith(this.root + sep)) throw new BusinessError('INVALID_KEY', 'Arquivo inválido');
     return p;
   }
 

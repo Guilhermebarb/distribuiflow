@@ -28,6 +28,14 @@ describe('Isolamento por empresa no banco (RLS)', () => {
     expect(r).toEqual({ rolsuper: false, rolbypassrls: false });
   });
 
+  (real ? it : it.skip)('auditoria só aceita registros novos: a aplicação não altera nem apaga o histórico', async () => {
+    const row = await prisma.auditLog.create({ data: { tenantId: a.tenantId, action: 'test.append_only', entity: 'test' } });
+    await expect(prisma.$executeRaw`UPDATE audit_logs SET action = 'adulterado' WHERE id = ${row.id}`).rejects.toThrow(/permission denied|permissão negada/i);
+    await expect(prisma.$executeRaw`DELETE FROM audit_logs WHERE id = ${row.id}`).rejects.toThrow(/permission denied|permissão negada/i);
+    await expect(prisma.$executeRaw`TRUNCATE audit_logs`).rejects.toThrow(/permission denied|permissão negada|must be owner/i);
+    expect((await prisma.auditLog.findUniqueOrThrow({ where: { id: row.id } })).action).toBe('test.append_only');
+  });
+
   it('toda tabela com empresa tem a regra ligada e forçada', async () => {
     const rows = await prisma.$queryRaw<{ table_name: string; rls: boolean; forced: boolean; policy: string | null }[]>`
       SELECT c.table_name, cl.relrowsecurity AS rls, cl.relforcerowsecurity AS forced,

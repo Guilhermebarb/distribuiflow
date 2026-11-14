@@ -36,7 +36,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return res.status(422).json({ statusCode: 422, code: 'CONSTRAINT', message: 'Operação violaria uma regra de integridade dos dados' });
     }
     const errorId = randomUUID();
-    this.log.error(JSON.stringify({ errorId, method: req.method, path: req.path, error: msg.slice(0, 500) }));
+    this.log.error(JSON.stringify({ errorId, requestId: (req as any).requestId, method: req.method, path: req.path, error: msg.slice(0, 500) }));
     // Registro agrupado para o Painel da plataforma › Saúde (sem esperar; nunca derruba a resposta).
     void this.monitor?.recordError({ method: req.method, path: req.path, message: msg || 'Erro sem mensagem', errorId, tenantId: (req as any).ctx?.tenantId || null });
     return res.status(500).json({ statusCode: 500, code: 'INTERNAL', message: 'Erro interno. Informe o código ao suporte.', errorId });

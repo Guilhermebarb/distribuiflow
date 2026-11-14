@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { JsonLogger } from './common/logger';
+import { SecurityMonitorService } from './modules/platform/security-monitor';
 
 export function buildOpenApi(app: INestApplication) {
   const config = new DocumentBuilder()
@@ -26,6 +27,8 @@ export async function createApp(opts: { logger?: boolean } = {}): Promise<INestA
   // Quantos proxies confiáveis ficam na frente da API (para obter o IP real do cliente):
   // Docker padrão = 2 (proxy HTTPS → Next.js → API). Errar este número faz o rate limit agrupar usuários.
   app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
+  // Primeiro: correlação, bloqueio temporário de varreduras e registro de eventos de segurança.
+  app.use(app.get(SecurityMonitorService).middleware());
   app.use(helmet());
   app.use(cookieParser());
   app.useBodyParser('json', { limit: '6mb' });

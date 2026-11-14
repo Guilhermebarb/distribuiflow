@@ -6,6 +6,10 @@ on:
     branches: [main]
   pull_request:
 
+# Token do GitHub com o mínimo necessário (só leitura do código).
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -34,6 +38,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: Segurança — varredura de segredos no código
+        run: sh scripts/secret-scan.sh
+      - name: Segurança — dependências com falha CRÍTICA conhecida barram o envio
+        run: npm audit --omit=dev --audit-level=critical
+      - name: Segurança — assinaturas dos pacotes baixados (procedência)
+        run: npm audit signatures
       - name: Pacote compartilhado (build + testes)
         run: npm run build:shared && npm test -w @distribuiflow/shared
       - name: Typecheck da API (o build do Next também verifica os tipos do frontend)
@@ -48,6 +58,8 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     needs: test
+    permissions:
+      contents: read
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4

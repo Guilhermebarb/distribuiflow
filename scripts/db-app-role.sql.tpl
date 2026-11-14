@@ -17,3 +17,5 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO __APP_USER__;
 -- O sistema não mexe no histórico de migrações.
 REVOKE ALL ON TABLE "_prisma_migrations" FROM __APP_USER__;
+-- Auditoria só aceita registros novos: a aplicação não altera nem apaga o histórico (rastro de segurança).
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE "audit_logs" FROM __APP_USER__;

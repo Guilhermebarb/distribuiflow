@@ -23,6 +23,7 @@ import { FocusCompaniesService } from './modules/fiscal/focus-companies';
 import { BillingController, PlatformBillingController, PlatformBillingWebhookController, PublicPlansController } from './modules/billing/billing.controller';
 import { BillingService } from './modules/billing/billing.service';
 import { MonitorService } from './modules/platform/monitor.service';
+import { SecurityMonitorService } from './modules/platform/security-monitor';
 import { FilesController, FilesService } from './modules/files/files';
 import { WarehousesController } from './modules/stock/warehouses.controller';
 import { CollectionController, CollectionService } from './modules/finance/collection';
@@ -97,7 +98,7 @@ class HealthController {
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
-    CashService, SalesService, PaymentsService, ReportsService, LookupService, BarcodeInfoService, ApiKeysService, WebhooksService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, FilesService, OnboardingService, AutomationsService,
+    CashService, SalesService, PaymentsService, ReportsService, LookupService, BarcodeInfoService, ApiKeysService, WebhooksService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, SecurityMonitorService, FilesService, OnboardingService, AutomationsService,
     WhatsappService, MercadoPagoService, IfoodService, CollectionService, DeliveriesService, FieldSalesService, AccountingService, DeliveryZonesService, PromotionsService, KitsService, CommissionsService, LoyaltyService, ContainersService, AssetsService, LabelsService, InventoryCountService, TabsService, ReceivedInvoicesService,
     { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
     { provide: APP_GUARD, useClass: ThrottlerGuard },

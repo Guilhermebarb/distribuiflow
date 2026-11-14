@@ -11,10 +11,21 @@
 
 name: distribuiflow
 
+# Endurecimento comum: sem ganho de privilégios dentro do container, logs com tamanho limitado
+# (evita encher o disco) e limite de processos (contém "fork bombs" e abusos).
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
 services:
   postgres:
+    <<: *hardening
     image: postgres:17-alpine
     restart: unless-stopped
+    mem_limit: 1g
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-distribuiflow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env.docker}
@@ -36,6 +47,10 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
       target: runtime
+    <<: *hardening
+    # A API roda como usuário comum (node) e não precisa de nenhuma capacidade especial do Linux.
+    cap_drop: [ALL]
+    mem_limit: 768m
     restart: unless-stopped
     depends_on:
       postgres:
@@ -85,6 +100,9 @@ services:
     # Também em execução: a página inicial (site) busca os planos na API pelo endereço interno.
     environment:
       API_INTERNAL_URL: http://api:3333
+    <<: *hardening
+    cap_drop: [ALL]
+    mem_limit: 512m
     restart: unless-stopped
     depends_on:
       - api
@@ -94,6 +112,8 @@ services:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
 
   # Executa a suíte de testes da API contra o PostgreSQL real (banco separado "distribuiflow_test").
+  # SEGURANÇA: use só em desenvolvimento/homologação. Nunca rode no servidor de produção
+  # (os testes criam empresas e um usuário de banco no mesmo PostgreSQL dos clientes).
   api-test:
     profiles: ["test"]
     build:
