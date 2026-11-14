@@ -6,7 +6,7 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node --test dist/units.test.js"
+    "test": "node --test dist/units.test.js dist/ncm.test.js"
   },
   "devDependencies": {
     "@types/node": "22.15.30",

@@ -2,6 +2,7 @@ export * from './permissions';
 export * from './units';
 export * from './modules';
 export * from './open-api';
+export * from './ncm';
 
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   CASH: 'Dinheiro',

@@ -2,6 +2,7 @@ import { XMLParser } from 'fast-xml-parser';
 import { onlyDigits } from '../../common/br';
 import { BusinessError } from '../../common/errors';
 import { PrismaService, Tx } from '../../prisma/prisma.service';
+import { learnFromNfe } from '../catalog/barcode-info';
 
 /**
  * NF-e de fornecedor (XML): leitura e associação dos itens aos produtos da empresa.
@@ -9,7 +10,7 @@ import { PrismaService, Tx } from '../../prisma/prisma.service';
  * Ordem de associação: vínculo já aprendido com o fornecedor → código de barras (EAN) → SKU.
  */
 export interface NfeItem {
-  index: number; code: string; ean: string; description: string; ncm: string; unit: string;
+  index: number; code: string; ean: string; description: string; ncm: string; cest?: string; unit: string;
   quantity: string; unitPrice: string; total: string;
   match: null | { productId: string; description: string; by: 'VINCULO' | 'EAN' | 'SKU'; unitCode: string; baseUnit: string; units: { code: string; factor: string }[] };
 }
@@ -49,7 +50,7 @@ export function parseNfeXml(xml: string): ParsedNfe {
     items: dets.map((d: any, i: number) => {
       const p = d.prod ?? {};
       return {
-        index: i, code: String(p.cProd ?? ''), ean: String(p.cEAN ?? '').trim(), description: String(p.xProd ?? ''), ncm: String(p.NCM ?? ''),
+        index: i, code: String(p.cProd ?? ''), ean: String(p.cEAN ?? '').trim(), description: String(p.xProd ?? ''), ncm: String(p.NCM ?? ''), cest: String(p.CEST ?? ''),
         unit: String(p.uCom ?? '').toUpperCase(), quantity: String(p.qCom ?? ''), unitPrice: String(p.vUnCom ?? ''), total: String(p.vProd ?? ''),
       };
     }),
@@ -105,6 +106,8 @@ export async function analyzeNfe(db: PrismaService | Tx, tenantId: string, xml: 
 export async function storeNfeImport(db: PrismaService | Tx, tenantId: string, xml: string, parsed: ParsedNfe, supplierId: string | null) {
   try {
     await db.supplierInvoiceImport.create({ data: { tenantId, accessKey: parsed.accessKey, supplierId, parsed: parsed as any, xml } });
+    // A nota ensina o NCM/CEST de cada código de barras (ajuda o cadastro de produtos de todas as empresas).
+    await learnFromNfe(db, parsed.items).catch(() => undefined);
     return { duplicate: false };
   } catch (e: any) {
     if (e?.code !== 'P2002') throw e;

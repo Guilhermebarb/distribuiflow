@@ -3,7 +3,8 @@ import { AuditService } from '../../common/audit.service';
 import { RequestContext } from '../../common/context';
 import { BusinessError } from '../../common/errors';
 import { decryptSecret, encryptSecret } from '../auth/totp';
-import { PrismaService } from '../../prisma/prisma.service';
+import { suggestNcm } from '@distribuiflow/shared';
+import { PrismaService, Tx } from '../../prisma/prisma.service';
 
 export interface BarcodeInfo {
   gtin: string;
@@ -14,7 +15,9 @@ export interface BarcodeInfo {
   imageUrl: string | null;
   /** Outras embalagens do mesmo produto (ex.: fardo com 12), quando a base informa. */
   packages: { gtin: string; type: string; quantity: number }[];
-  source: 'Cosmos' | 'Open Food Facts';
+  source: 'Cosmos' | 'Open Food Facts' | 'NF-e de fornecedor';
+  /** Quando nenhuma base informa o NCM: sugestão pelo tipo de bebida (confirmar com o contador). */
+  ncmSuggestion?: { ncm: string; label: string } | null;
 }
 
 type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
@@ -35,6 +38,33 @@ export function isValidGtin(code: string) {
 }
 
 const str = (v: unknown) => (v === null || v === undefined || String(v).trim() === '' ? null : String(v).trim());
+
+/**
+ * Aprende com as notas de fornecedor: cada item traz código de barras, descrição, NCM e CEST informados pelo
+ * fornecedor. Guarda só isso (sem fornecedor, preço ou empresa) na memória da plataforma:
+ *  - código ainda desconhecido (ou "não encontrado") → passa a ser conhecido com os dados da nota;
+ *  - já conhecido sem NCM (ex.: veio da Open Food Facts) → completa o NCM/CEST, mantendo nome e foto.
+ */
+export async function learnFromNfe(db: PrismaService | Tx, items: { ean: string; description: string; ncm: string; cest?: string }[]) {
+  for (const it of items) {
+    const gtin = String(it.ean ?? '').replace(/\D/g, '');
+    const ncm = String(it.ncm ?? '').replace(/\D/g, '');
+    if (!isValidGtin(gtin) || ncm.length !== 8) continue;
+    const cest = String(it.cest ?? '').replace(/\D/g, '').slice(0, 10) || null;
+    const cur = await db.barcodeCatalog.findUnique({ where: { gtin } });
+    if (cur?.found) {
+      const data = cur.data as unknown as BarcodeInfo;
+      if (data?.ncm) continue;
+      await db.barcodeCatalog.update({ where: { gtin }, data: { data: { ...data, ncm, cest: data.cest ?? cest } as any } });
+      continue;
+    }
+    const description = String(it.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (description.length < 2) continue;
+    const info: BarcodeInfo = { gtin, description, brand: null, ncm, cest, imageUrl: null, packages: [], source: 'NF-e de fornecedor' };
+    const row = { found: true, data: info as any, source: info.source, fetchedAt: new Date() };
+    await db.barcodeCatalog.upsert({ where: { gtin }, update: row, create: { gtin, ...row } });
+  }
+}
 
 /**
  * Cadastro pelo código de barras: descrição, marca, NCM, CEST, foto e embalagens a partir do EAN.
@@ -172,6 +202,11 @@ export class BarcodeInfoService {
 
   /** Dados do produto pelo código de barras, ou null se nenhuma base conhece. */
   async lookup(raw: string): Promise<BarcodeInfo | null> {
+    const info = await this.lookupBase(raw);
+    return info ? { ...info, ncmSuggestion: info.ncm ? null : suggestNcm(info.description) } : null;
+  }
+
+  private async lookupBase(raw: string): Promise<BarcodeInfo | null> {
     const gtin = String(raw ?? '').replace(/\D/g, '');
     if (!isValidGtin(gtin)) throw new BusinessError('INVALID_GTIN', 'Código de barras inválido (confira os números)');
     const token = await this.cosmosToken();
@@ -193,6 +228,12 @@ export class BarcodeInfoService {
     if (!info) {
       const o = await this.fromOpenFoodFacts(gtin);
       if (o === 'error') failed = true; else info = o;
+    }
+    // O que já se sabia (ex.: NCM aprendido de nota de fornecedor) não se perde na renovação.
+    const known = cached?.found ? (cached.data as unknown as BarcodeInfo) : null;
+    if (known) {
+      if (!info) info = known;
+      else if (!info.ncm && known.ncm) info = { ...info, ncm: known.ncm, cest: info.cest ?? known.cest };
     }
     // Erro de rede/limite não vira "não encontrado" na memória (tenta de novo na próxima).
     if (info || !failed) {

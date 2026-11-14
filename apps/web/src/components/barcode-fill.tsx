@@ -7,6 +7,7 @@ import { Button, Input } from './ui';
 export type BarcodeInfo = {
   gtin: string; description: string; brand: string | null; ncm: string | null; cest: string | null; imageUrl: string | null;
   packages: { gtin: string; type: string; quantity: number }[]; source: string;
+  ncmSuggestion?: { ncm: string; label: string } | null;
 };
 
 /** Código curto para a embalagem sugerida pela base (Fardo → FD, Caixa → CX…). */
@@ -41,7 +42,9 @@ export function BarcodeFill({ value, onChange, onFound }: {
       else {
         const photo = r.info.imageUrl ? await api('/products/barcode-info/image', { query: { code } }).then((x: any) => x.data).catch(() => null) : null;
         onFound(r.info, photo);
-        setMsg({ tone: 'ok', text: `Dados preenchidos pela base ${r.info.source}. Confira antes de salvar${r.info.ncm ? ' (o NCM também deve ser confirmado com o contador)' : ''}.` });
+        const fonte = r.info.source === 'NF-e de fornecedor' ? 'pela nota fiscal de um fornecedor' : `pela base ${r.info.source}`;
+        const ncmTxt = r.info.ncm ? ' (confirme o NCM com o contador)' : r.info.ncmSuggestion ? '. Sem NCM na base: veja a sugestão abaixo do campo NCM' : '';
+        setMsg({ tone: 'ok', text: `Dados preenchidos ${fonte}. Confira antes de salvar${ncmTxt}.` });
       }
     } catch (e: any) {
       setMsg({ tone: 'warn', text: e?.message ?? 'Consulta indisponível. Preencha manualmente.' });

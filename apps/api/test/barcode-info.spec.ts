@@ -4,7 +4,7 @@
  */
 import { BarcodeInfoService, isValidGtin } from '../src/modules/catalog/barcode-info';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { Api, app, enableMfa, login, registerCompany, setupStore, startApp, uid } from './helpers';
+import { Api, app, enableMfa, fakeCnpj, login, registerCompany, setupStore, startApp, uid } from './helpers';
 
 const gtin = (prefix12: string) => {
   const d = prefix12.split('').map(Number);
@@ -23,6 +23,7 @@ describe('Cadastro pelo código de barras', () => {
   const COSMOS = gtin(`${base}2`);
   const NONE = gtin(`${base}3`);
   const FARDO = gtin(`${base}4`);
+  const LEARN = gtin(`${base}5`);
   const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
 
   beforeAll(async () => {
@@ -115,5 +116,37 @@ describe('Cadastro pelo código de barras', () => {
     const p = await api.post('/products', { sku: `CV-${uid()}`, description: r.description, brand: r.brand, ncm: r.ncm, cest: r.cest, baseUnit: 'UN', costPrice: '3', salePrice: '5', barcodes: [COSMOS], units: [{ code: 'FD', name: 'Fardo', factor: '12', barcode: FARDO }] });
     expect(p.status).toBe(201);
     expect((await api.get(`/products/barcode-info?code=${FARDO}`)).body.existing.id).toBe(p.body.id);
+  });
+
+  it('sem NCM na base: sugere pelo tipo de bebida', async () => {
+    const r = (await api.get(`/products/barcode-info?code=${OFF}`)).body.info;
+    expect(r.ncm).toBeNull();
+    expect(r.ncmSuggestion).toEqual({ ncm: '22011000', label: 'água mineral' });
+  });
+
+  it('aprende NCM e CEST com as notas de fornecedor (código novo e completando a base gratuita) e não perde na renovação', async () => {
+    const cnpj = fakeCnpj();
+    const c = await registerCompany(undefined, cnpj, 'pro');
+    const item = (n: number, ean: string, desc: string, ncm: string, cest: string) =>
+      `<det nItem="${n}"><prod><cProd>P${n}</cProd><cEAN>${ean}</cEAN><xProd>${desc}</xProd><NCM>${ncm}</NCM><CEST>${cest}</CEST><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>5.00</vUnCom><vProd>5.00</vProd></prod></det>`;
+    const key = `${'35'.repeat(22)}`.slice(0, 44 - 6) + String(Date.now()).slice(-6);
+    const xml = `<?xml version="1.0"?><nfeProc versao="4.00"><NFe><infNFe Id="NFe${key}"><ide><nNF>77</nNF><serie>1</serie><dhEmi>2026-11-14T10:00:00-03:00</dhEmi></ide>`
+      + `<emit><CNPJ>${fakeCnpj()}</CNPJ><xNome>Fornecedor de Bebidas Ltda</xNome></emit><dest><CNPJ>${cnpj}</CNPJ></dest>`
+      + item(1, LEARN, 'CERVEJA PILSEN LT 350ML', '22030000', '0302100') + item(2, OFF, 'AGUA MIN S/GAS 500ML', '22011000', '0300600') + item(3, 'SEM GTIN', 'GELO 5KG', '22019000', '')
+      + `<total><ICMSTot><vNF>15.00</vNF></ICMSTot></total></infNFe></NFe></nfeProc>`;
+    expect((await c.api.post('/purchases/nfe-import', { xml })).status).toBe(201);
+
+    // Código que nenhuma base conhecia: passa a vir da nota (com NCM e CEST)
+    const learned = (await api.get(`/products/barcode-info?code=${LEARN}`)).body.info;
+    expect(learned).toMatchObject({ description: 'CERVEJA PILSEN LT 350ML', ncm: '22030000', cest: '0302100', source: 'NF-e de fornecedor', ncmSuggestion: null });
+    // Código da base gratuita (sem NCM): mantém nome e foto, ganha o NCM da nota
+    const off = (await api.get(`/products/barcode-info?code=${OFF}`)).body.info;
+    expect(off).toMatchObject({ description: 'Água mineral sem gás 500 ml', ncm: '22011000', cest: '0300600', source: 'Open Food Facts', ncmSuggestion: null });
+    // Só código de barras, descrição, NCM e CEST: nada do fornecedor, preço ou empresa
+    const row = await app.get(PrismaService).barcodeCatalog.findUniqueOrThrow({ where: { gtin: LEARN } });
+    expect(JSON.stringify(row.data)).not.toMatch(/Fornecedor de Bebidas|5\.00|77/);
+    // Renovação depois de 90 dias (as bases externas não conhecem o código): o NCM aprendido continua
+    await app.get(PrismaService).barcodeCatalog.update({ where: { gtin: LEARN }, data: { fetchedAt: new Date(Date.now() - 100 * 86400_000) } });
+    expect((await api.get(`/products/barcode-info?code=${LEARN}`)).body.info).toMatchObject({ ncm: '22030000', source: 'NF-e de fornecedor' });
   });
 });

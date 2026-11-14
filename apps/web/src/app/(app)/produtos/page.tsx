@@ -9,6 +9,7 @@ import { ExportButtons, SpreadsheetImport } from '@/components/spreadsheet';
 import { ProductPhoto } from '@/components/product-photo';
 import { KitEditor } from '@/components/kit-editor';
 import { BarcodeFill, BarcodeInfo, packageCode } from '@/components/barcode-fill';
+import { formatNcm, suggestNcm } from '@distribuiflow/shared';
 import { api, download } from '@/lib/api';
 import { brl, date, num, parseDecimal, pct } from '@/lib/format';
 import { useAction, useList } from '@/lib/hooks';
@@ -111,7 +112,17 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
         <Field label="Estoque mínimo"><Input inputMode="decimal" value={f.minStock} onChange={set('minStock')} /></Field>
         <Field label="Estoque máximo"><Input inputMode="decimal" value={f.maxStock} onChange={set('maxStock')} /></Field>
         <Field label="Localização no depósito"><Input value={f.location} onChange={set('location')} /></Field>
-        <Field label="NCM" hint="8 dígitos (confirme com o contador)"><Input inputMode="numeric" value={f.ncm} onChange={set('ncm')} /></Field>
+        <div className="flex flex-col gap-1">
+          <Field label="NCM" hint="8 dígitos (confirme com o contador)"><Input inputMode="numeric" value={f.ncm} onChange={set('ncm')} /></Field>
+          {!f.ncm && (() => {
+            const s = suggestNcm(f.description);
+            return s && (
+              <button type="button" className="text-left text-xs text-brand hover:underline" onClick={() => setF({ ...f, ncm: s.ncm })}>
+                Sugestão: {formatNcm(s.ncm)} ({s.label}) — usar
+              </button>
+            );
+          })()}
+        </div>
         <label className="flex items-start gap-2 self-end pb-2 text-sm md:col-span-2"><input type="checkbox" className="mt-1" checked={!!f.tracksLots} onChange={(e) => setF({ ...f, tracksLots: e.target.checked })} /><span>Controla lote e validade<span className="block text-xs text-muted">Entradas pedem lote e validade; as vendas saem do lote que vence primeiro.</span></span></label>
         <Field label="CEST"><Input value={f.cest} onChange={set('cest')} /></Field>
         {editing && <Field label="Motivo da alteração de preço" className="md:col-span-2"><Input value={f.priceChangeReason} onChange={set('priceChangeReason')} /></Field>}
