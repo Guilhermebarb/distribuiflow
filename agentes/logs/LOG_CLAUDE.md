@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 11:40 (fuso de Brasília) — Plano anual e oferta de cliente fundador
+- **Pedido:** "Sim, manter e criar" — manter preços (149/249/399), criar plano anual (2 meses grátis), oferta de fundador (5 vagas, 50% por 3 mensalidades) e anunciar implantação assistida (R$ 397).
+- **Pré-checagem:** cobrança via assinatura recorrente do Asaas (mensal); suíte 220/220; backup antes da publicação.
+- **Execução:** commit b85eb7e. Subscription: billingCycle, founderGrantedAt/DiscountPct/ChargesLeft (migração 20261119000000_billing_cycle_founder). Valor da cobrança = chargeValue (anual ×10; fundador −50% enquanto restarem mensalidades pagas desde a concessão; ao zerar, Asaas volta ao cheio com updatePendingPayments). Upgrade no anual gera cobrança avulsa proporcional (externalReference df-sub:<id>, tratada no webhook e no sync; não renova o período). Endpoints: POST /billing/cycle; PATCH /platform/tenants/:id/founder; /public/plans com founder e yearlyMonths. Telas: assinatura (mensal/anual), painel (Fundador 50%), site (preço anual, faixa de vagas, implantação).
+- **Pós-checagem:** API healthy; migração aplicada; /public/plans com founder.slotsLeft=5; app, site, renova 200.
+- **Pendências/riscos:** cobrança da implantação assistida é feita manualmente (fatura avulsa no painel); vagas de fundador são concedidas manualmente após o acordo com o cliente.
+
 ## 2026-11-14 11:00 (fuso de Brasília) — Termos e privacidade publicados + alerta de segurança real
 - **Pedido:** usuário informou documentos aprovados pelo advogado; checar Focus; propor preços.
 - **Pré-checagem:** dados do prestador já preenchidos; faltavam suboperadores novos (Cloudflare, Backblaze, integrações) e cláusula de transferência internacional (servidor nos EUA).
