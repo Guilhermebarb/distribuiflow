@@ -1,0 +1,7 @@
+Compra em caixa, vende em unidade, às vezes em fardo. Se o sistema não converte sozinho, o estoque nunca bate. 📦
+
+No DistribuiFlow, cada produto tem suas embalagens (UN, CX, FD) com o fator certo, e a baixa é sempre na unidade base.
+
+distribuiflow.tech
+
+#depositodebebidas #distribuidoradebebidas #gestaodenegocios #controledeestoque #pdv #pequenasempresas #empreendedorismo #bebidas #distribuiflow

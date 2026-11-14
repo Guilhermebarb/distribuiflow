@@ -1,8 +1,28 @@
 {
-  "periodo": "16/11/2026 a 14/12/2026",
+  "periodo": "15/11/2026 a 14/12/2026",
   "conceito": "Balcão Vivo: as artes imitam objetos do depósito (painel de LED do PDV, cupom fiscal, etiqueta de gôndola e a tela do sistema). Reels semanais animados.",
   "hashtags": "#depositodebebidas #distribuidoradebebidas #gestaodenegocios #controledeestoque #pdv #pequenasempresas #empreendedorismo #bebidas #distribuiflow",
   "instagram": [
+    {
+      "data": "2026-11-15",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "led",
+      "slug": "caixa-todo-dia",
+      "cards": [
+        {
+          "kicker": "FECHAMENTO",
+          "titulo": "Seu depósito vende todo dia. Seu caixa fecha todo dia?",
+          "texto": "Fechar só no fim do mês esconde onde o dinheiro sumiu.",
+          "painel": [
+            "CAIXAS FECHADOS NA SEMANA",
+            "7/7",
+            "lime"
+          ]
+        }
+      ],
+      "legenda": "Depósito que vende todo dia precisa fechar o caixa todo dia. É o único jeito de achar a diferença enquanto ela ainda é pequena. 🔍\n\nNo DistribuiFlow, o operador informa o que contou e o sistema mostra a diferença na hora, por forma de pagamento.\n\nQuantos dias por semana você fecha o caixa? 👇\n\ndistribuiflow.tech"
+    },
     {
       "data": "2026-11-16",
       "hora": "11:30",
@@ -53,6 +73,21 @@
         }
       ],
       "legenda": "Caixa com diferença quase nunca é roubo. Na maioria das vezes é processo: venda sem registro, sangria sem anotação, fiado no caderno e Pix que ninguém conferiu.\n\nArrasta pro lado e veja os 5 motivos mais comuns, e como o DistribuiFlow resolve cada um.\n\nQual desses acontece no seu depósito? Conta nos comentários. 👇\n\nTeste grátis por 14 dias: distribuiflow.tech"
+    },
+    {
+      "data": "2026-11-17",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "etiqueta",
+      "slug": "print-de-pix",
+      "etiqueta": {
+        "topo": "ATENÇÃO NO BALCÃO",
+        "grande": "PRINT",
+        "meio": "de Pix não é dinheiro na conta",
+        "rodape": "CONFIRME SEMPRE",
+        "faixa": "ALERTA"
+      },
+      "legenda": "Todo depósito já levou um golpe do print de Pix ou conhece alguém que levou. 📱\n\nPrint não é pagamento. Pagamento é o dinheiro na conta.\n\nCom Pix e maquininha integrados ao DistribuiFlow, o sistema confirma o recebimento sozinho, sem depender do print.\n\ndistribuiflow.tech"
     },
     {
       "data": "2026-11-18",
@@ -122,6 +157,41 @@
       "legenda": "15 cascos sumidos num sábado. Parece pouco? Multiplica por R$ 25 e por 4 sábados no mês. 😬\n\nVasilhame é dinheiro parado na casa do cliente. Sem controle, vira prejuízo silencioso.\n\nNo DistribuiFlow, cada venda registra o casco que saiu e o que voltou, e o saldo fica na ficha do cliente. Comodato com termo impresso para assinar.\n\nSalva esse post pra fazer a conta do seu depósito.\n\ndistribuiflow.tech"
     },
     {
+      "data": "2026-11-19",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "cupom-unico",
+      "slug": "termo-comodato",
+      "cupom": {
+        "titulo": "TERMO DE COMODATO",
+        "subtitulo": "engradados emprestados",
+        "linhas": [
+          [
+            "Cliente",
+            "Bar do Zé"
+          ],
+          [
+            "Engradados",
+            "10"
+          ],
+          [
+            "Garrafas 600 ml",
+            "240"
+          ],
+          [
+            "Devolução",
+            "30 dias"
+          ]
+        ],
+        "total": [
+          "ASSINATURA",
+          "OK"
+        ],
+        "rodape": "Comodato sem termo vira presente"
+      },
+      "legenda": "Engradado emprestado ao bar sem papel assinado é difícil de cobrar depois. 📝\n\nNo DistribuiFlow, o comodato fica registrado na ficha do cliente e o termo sai impresso, pronto para assinar.\n\nCasco também é dinheiro. distribuiflow.tech"
+    },
+    {
       "data": "2026-11-20",
       "hora": "18:00",
       "tipo": "reels",
@@ -139,9 +209,25 @@
         "topo": "OFERTA DE FUNDADOR",
         "grande": "50% OFF",
         "meio": "nas 3 primeiras mensalidades",
-        "rodape": "SÓ 5 VAGAS"
+        "rodape": "SÓ 5 VAGAS",
+        "faixa": "OFERTA"
       },
       "legenda": "Estamos escolhendo os 5 primeiros clientes fundadores do DistribuiFlow. 🏷️\n\nQuem entrar agora paga metade nas 3 primeiras mensalidades e ajuda a decidir as próximas funções do sistema.\n\nComo funciona: você testa grátis por 14 dias e, se fizer sentido, garante sua vaga com a gente.\n\nQuer uma vaga? Manda \"FUNDADOR\" no direct ou escreva para suporte@distribuiflow.tech"
+    },
+    {
+      "data": "2026-11-22",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "tela",
+      "slug": "por-que-existimos",
+      "cards": [
+        {
+          "kicker": "POR QUE EXISTIMOS",
+          "titulo": "Depósito de bebidas é um dos negócios mais difíceis de controlar",
+          "texto": "Caixa e unidade, casco, fiado, gelo, entrega, iFood e WhatsApp. Por isso criamos o DistribuiFlow."
+        }
+      ],
+      "legenda": "Quem trabalha com bebida sabe: é caixa e unidade, casco que vai e volta, fiado, gelo, entrega, iFood e WhatsApp tocando ao mesmo tempo. 🍻\n\nSistema genérico não dá conta. Por isso criamos o DistribuiFlow, feito só para depósitos e distribuidoras de bebidas.\n\nTeste grátis por 14 dias: distribuiflow.tech"
     },
     {
       "data": "2026-11-23",
@@ -195,6 +281,26 @@
       "legenda": "Estoque que mente custa caro duas vezes: no produto que some e no dinheiro parado no que você comprou sem precisar.\n\n5 sinais de que o seu está mentindo. Quantos você marcou? 👇\n\nNo DistribuiFlow: caixa e unidade convertidas sozinhas, controle de lote e validade (sai primeiro o que vence primeiro) e inventário pelo celular.\n\ndistribuiflow.tech"
     },
     {
+      "data": "2026-11-24",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "led",
+      "slug": "caixa-e-unidade",
+      "cards": [
+        {
+          "kicker": "CONVERSÃO",
+          "titulo": "1 caixa = 24 unidades. Sempre.",
+          "texto": "Compra em caixa e vende em unidade? O sistema tem que converter sozinho, senão o estoque nunca fecha.",
+          "painel": [
+            "ESTOQUE",
+            "10 CX = 240 UN",
+            "lime"
+          ]
+        }
+      ],
+      "legenda": "Compra em caixa, vende em unidade, às vezes em fardo. Se o sistema não converte sozinho, o estoque nunca bate. 📦\n\nNo DistribuiFlow, cada produto tem suas embalagens (UN, CX, FD) com o fator certo, e a baixa é sempre na unidade base.\n\ndistribuiflow.tech"
+    },
+    {
       "data": "2026-11-25",
       "hora": "11:30",
       "tipo": "carrossel",
@@ -234,6 +340,37 @@
         }
       ],
       "legenda": "Quanto tempo você gasta por semana digitando nota de compra? ⌛\n\nNo DistribuiFlow, as notas emitidas para o seu CNPJ chegam sozinhas da SEFAZ. Os produtos já vêm ligados, você confere e, com um clique, entra no estoque, atualiza o custo e lança as contas a pagar.\n\nNa próxima nota do mesmo fornecedor, o sistema já lembra de tudo.\n\ndistribuiflow.tech"
+    },
+    {
+      "data": "2026-11-26",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "cupom-unico",
+      "slug": "horas-digitando-nota",
+      "cupom": {
+        "titulo": "TEMPO DIGITANDO NOTAS",
+        "subtitulo": "num depósito médio",
+        "linhas": [
+          [
+            "Notas por semana",
+            "6"
+          ],
+          [
+            "Minutos por nota",
+            "40"
+          ],
+          [
+            "Semanas no mês",
+            "4"
+          ]
+        ],
+        "total": [
+          "HORAS POR MÊS",
+          "16 h"
+        ],
+        "rodape": "Com a nota em 1 clique, sobra tempo para vender"
+      },
+      "legenda": "16 horas por mês digitando nota de fornecedor. Dois dias de trabalho. ⌛\n\nNo DistribuiFlow, a nota chega sozinha da SEFAZ, os produtos já vêm ligados e a entrada é feita com um clique (planos Pro e Business).\n\ndistribuiflow.tech"
     },
     {
       "data": "2026-11-27",
@@ -277,6 +414,21 @@
         "rodape": "Um sistema completo custa a partir de R$ 149,00/mês"
       },
       "legenda": "Faz a conta com a gente. 🧾\n\nCerveja vencida, fiado esquecido, casco perdido e diferença de caixa. Somando, o prejuízo de um mês desorganizado costuma passar de R$ 2 mil.\n\nO DistribuiFlow começa em R$ 149 por mês. A conta fecha rápido.\n\nTeste grátis por 14 dias: distribuiflow.tech"
+    },
+    {
+      "data": "2026-11-29",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "etiqueta",
+      "slug": "validade-pvps",
+      "etiqueta": {
+        "topo": "VALIDADE",
+        "grande": "PVPS",
+        "meio": "primeiro que vence, primeiro que sai",
+        "rodape": "LOTE E VALIDADE",
+        "faixa": "DICA"
+      },
+      "legenda": "Cerveja vencendo no fundo da câmara é dinheiro jogado fora. 🍺⏳\n\nA regra é PVPS: primeiro que vence, primeiro que sai. No DistribuiFlow, produtos com controle de lote e validade saem do lote que vence primeiro, automaticamente.\n\ndistribuiflow.tech"
     },
     {
       "data": "2026-11-30",
@@ -325,6 +477,26 @@
       "legenda": "Vender muito não é o mesmo que ganhar bem. 💸\n\nTaxa de cartão, frete, gelo e perdas comem a margem em silêncio. Quem não vê a margem por produto pode estar vendendo no prejuízo justamente o que mais sai.\n\nNo DistribuiFlow, o custo atualiza a cada compra e a margem aparece produto por produto.\n\nSalva pra fazer a conta do seu carro-chefe. distribuiflow.tech"
     },
     {
+      "data": "2026-12-01",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "led",
+      "slug": "dezembro-chegou",
+      "cards": [
+        {
+          "kicker": "DEZEMBRO",
+          "titulo": "O trimestre que paga o ano começou",
+          "texto": "Verão, festas e réveillon. O estoque mínimo dos campeões de venda já está configurado?",
+          "painel": [
+            "DIAS ATÉ O RÉVEILLON",
+            "30",
+            "yellow"
+          ]
+        }
+      ],
+      "legenda": "Dezembro chegou e, com ele, a temporada que paga o ano de muito depósito. ☀️🎆\n\nAntes do pico: confira os campeões de venda do ano passado, configure o estoque mínimo e organize as entregas.\n\nVamos juntos? distribuiflow.tech"
+    },
+    {
       "data": "2026-12-02",
       "hora": "11:30",
       "tipo": "carrossel",
@@ -361,6 +533,21 @@
       "legenda": "Sua internet já caiu no meio do movimento? Então você sabe o desespero. 📵\n\nNo DistribuiFlow, o PDV continua vendendo sem internet: produtos e preços ficam salvos no caixa e as vendas sobem sozinhas quando a conexão volta, sem duplicar.\n\nIncluído em todos os planos. distribuiflow.tech"
     },
     {
+      "data": "2026-12-03",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "tela",
+      "slug": "fiado-com-limite",
+      "cards": [
+        {
+          "kicker": "FIADO COM LIMITE",
+          "titulo": "Passou do limite, o caixa precisa de autorização",
+          "texto": "E quem atrasa recebe lembrete automático. Fiado deixa de virar dívida esquecida."
+        }
+      ],
+      "legenda": "Fiado é parte da cultura do depósito. O problema é o fiado sem limite e sem cobrança. 📒\n\nNo DistribuiFlow, cada cliente tem limite de crédito: passou dele, o caixa precisa de autorização. E as contas em atraso recebem lembrete automático.\n\ndistribuiflow.tech"
+    },
+    {
       "data": "2026-12-04",
       "hora": "18:00",
       "tipo": "reels",
@@ -378,9 +565,25 @@
         "topo": "PLANO ANUAL",
         "grande": "12 = 10",
         "meio": "use 12 meses, pague 10",
-        "rodape": "2 MESES GRÁTIS"
+        "rodape": "2 MESES GRÁTIS",
+        "faixa": "OFERTA"
       },
       "legenda": "Preço de gôndola que todo dono de depósito entende: leva 12, paga 10. 🏷️\n\nNo plano anual do DistribuiFlow, você usa o ano inteiro e paga só 10 mensalidades.\n\nEscolha mensal ou anual direto no sistema, a qualquer momento.\n\ndistribuiflow.tech"
+    },
+    {
+      "data": "2026-12-06",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "tela",
+      "slug": "inventario-celular",
+      "cards": [
+        {
+          "kicker": "INVENTÁRIO PELO CELULAR",
+          "titulo": "Leia o código, conte, pronto",
+          "texto": "Sem papel e sem digitar depois. O ajuste só entra no estoque depois de aprovado."
+        }
+      ],
+      "legenda": "Inventário não precisa ser um dia de folga perdido. 📲\n\nNo DistribuiFlow, a contagem é feita pelo celular: lê o código de barras, informa a quantidade e pronto. O ajuste só entra no estoque depois que o responsável aprova.\n\ndistribuiflow.tech"
     },
     {
       "data": "2026-12-07",
@@ -429,6 +632,21 @@
       "legenda": "O verão paga o ano de muito depósito. E faltar produto no pico é dinheiro que vai pro vizinho. ☀️🍺\n\n4 passos para chegar preparado: histórico de vendas, estoque mínimo com aviso, pedidos numa tela só e atenção ao gelo.\n\nSalva e compartilha com quem trabalha com você.\n\ndistribuiflow.tech"
     },
     {
+      "data": "2026-12-08",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "etiqueta",
+      "slug": "gelo-estoque",
+      "etiqueta": {
+        "topo": "NO PICO DO VERÃO",
+        "grande": "GELO",
+        "meio": "também é estoque (e é o que mais falta)",
+        "rodape": "CADASTRE JÁ",
+        "faixa": "DICA"
+      },
+      "legenda": "Gelo, carvão e copo descartável: os itens que mais faltam no pico. E muita gente nem cadastra. 🧊\n\nCadastre, defina estoque mínimo e acompanhe a saída como qualquer outro produto.\n\ndistribuiflow.tech"
+    },
+    {
       "data": "2026-12-09",
       "hora": "11:30",
       "tipo": "carrossel",
@@ -463,6 +681,26 @@
         }
       ],
       "legenda": "Depósito com mesa na calçada é ótimo para vender. Péssimo para controlar com caderninho. 🍻\n\nNo DistribuiFlow: comanda por mesa, itens lançados pelo celular do garçom, taxa de serviço e fechamento no caixa com baixa no estoque.\n\ndistribuiflow.tech"
+    },
+    {
+      "data": "2026-12-10",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "led",
+      "slug": "quanto-ganhou-ontem",
+      "cards": [
+        {
+          "kicker": "PERGUNTA HONESTA",
+          "titulo": "Você sabe quanto ganhou ontem?",
+          "texto": "Não quanto vendeu. Quanto ganhou.",
+          "painel": [
+            "LUCRO DE ONTEM",
+            "R$ ???",
+            "red"
+          ]
+        }
+      ],
+      "legenda": "Vender e ganhar são coisas diferentes. 💰\n\nCom o custo atualizado a cada compra, o DistribuiFlow mostra a margem de cada produto e os relatórios do dia.\n\nVocê sabe responder essa pergunta hoje? 👇\n\ndistribuiflow.tech"
     },
     {
       "data": "2026-12-11",
@@ -514,6 +752,36 @@
         "rodape": "distribuiflow.tech"
       },
       "legenda": "Lista de metas para 2027 do seu depósito. ✅\n\nQuantos itens você já marcaria hoje? O DistribuiFlow foi feito para marcar todos.\n\nComece o ano organizado: teste grátis por 14 dias em distribuiflow.tech"
+    },
+    {
+      "data": "2026-12-13",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "tela",
+      "slug": "simples-de-usar",
+      "cards": [
+        {
+          "kicker": "SIMPLES DE USAR",
+          "titulo": "O caixa aprende em 10 minutos",
+          "texto": "Tela grande, atalhos de teclado e leitor de código de barras. Se precisa de manual, alguém deixa de usar."
+        }
+      ],
+      "legenda": "Sistema bom é o que a equipe usa de verdade. 🖥️\n\nO PDV do DistribuiFlow tem tela grande, atalhos de teclado e leitor de código de barras. Em poucos minutos o caixa já está vendendo.\n\nTeste grátis por 14 dias: distribuiflow.tech"
+    },
+    {
+      "data": "2026-12-14",
+      "hora": "11:30",
+      "tipo": "imagem",
+      "estilo": "etiqueta",
+      "slug": "teste-gratis",
+      "etiqueta": {
+        "topo": "TESTE GRÁTIS",
+        "grande": "14 DIAS",
+        "meio": "sem cartão e sem compromisso",
+        "rodape": "DISTRIBUIFLOW.TECH",
+        "faixa": "OFERTA"
+      },
+      "legenda": "PDV, estoque, caixa, fiado, cascos, iFood e WhatsApp num sistema feito para depósito de bebidas. 🚀\n\nTeste grátis por 14 dias, sem cartão e sem compromisso.\n\ndistribuiflow.tech"
     }
   ],
   "x": [

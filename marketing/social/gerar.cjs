@@ -51,9 +51,10 @@ function footer(i, n, dark = true, h = H) {
 // ───────────────────────── LED (painel do PDV) ─────────────────────────
 function ledCard(card, i, n) {
   const num = (card.kicker.match(/\d+/) || [])[0];
-  const title = wrap(card.titulo.toUpperCase(), 96, 900, 0.52);
+  let ts = 96; let title = wrap(card.titulo.toUpperCase(), ts, 900, 0.52);
+  if (title.length > 3) { ts = 78; title = wrap(card.titulo.toUpperCase(), ts, 900, 0.52); }
   const body = wrap(card.texto, 42, 900, 0.5);
-  const ty = card.cta ? 520 : 470;
+  const ty = card.cta ? 520 : card.painel ? 400 : 470;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${defs}
   <rect width="${W}" height="${H}" fill="${C.ink}"/><rect width="${W}" height="${H}" fill="url(#dots)"/>
   <rect x="34" y="34" width="${W - 68}" height="${H - 68}" rx="34" fill="none" stroke="#1E293B" stroke-width="3"/>
@@ -62,11 +63,11 @@ function ledCard(card, i, n) {
   <text x="${W - 80}" y="114" text-anchor="end" font-family="Consolas" font-size="30" fill="#64748B">19:47</text>
   ${num ? `<text x="${W - 40}" y="${H - 170}" text-anchor="end" font-family="Bahnschrift" font-weight="700" font-size="520" fill="none" stroke="${C.yellow}" stroke-width="4" opacity="0.13">${num.padStart(2, '0')}</text>` : ''}
   <text x="80" y="${ty - 110}" font-family="Consolas" font-weight="700" font-size="34" fill="${C.lime}" letter-spacing="4">&gt; ${esc(card.kicker)}</text>
-  <text x="80" y="${ty}" font-family="Bahnschrift" font-weight="700" font-size="96" fill="${C.yellow}" filter="url(#glow)">${tspans(title, 80, 104)}</text>
-  ${body.length ? `<text x="80" y="${ty + title.length * 104 + 50}" font-family="Segoe UI" font-size="42" fill="${C.mute}">${tspans(body, 80, 58)}</text>` : ''}
-  ${card.painel ? `<rect x="80" y="${H - 420}" width="${W - 160}" height="240" rx="26" fill="#020409" stroke="${card.painel[2] === 'red' ? C.red : C.yellow}" stroke-width="4" filter="url(#glowSoft)"/>
+  <text x="80" y="${ty}" font-family="Bahnschrift" font-weight="700" font-size="${ts}" fill="${C.yellow}" filter="url(#glow)">${tspans(title, 80, ts + 8)}</text>
+  ${body.length ? `<text x="80" y="${ty + title.length * (ts + 8) + 40}" font-family="Segoe UI" font-size="42" fill="${C.mute}">${tspans(body, 80, 58)}</text>` : ''}
+  ${card.painel ? `<rect x="80" y="${H - 420}" width="${W - 160}" height="240" rx="26" fill="#020409" stroke="${({ red: C.red, yellow: C.yellow, lime: C.lime })[card.painel[2]] || C.yellow}" stroke-width="4" filter="url(#glowSoft)"/>
     <text x="120" y="${H - 360}" font-family="Consolas" font-weight="700" font-size="30" fill="${C.lime}" letter-spacing="3">${esc(card.painel[0])}</text>
-    <text x="${W - 120}" y="${H - 230}" text-anchor="end" font-family="Bahnschrift" font-weight="700" font-size="130" fill="${card.painel[2] === 'red' ? C.red : C.yellow}" filter="url(#glow)">${esc(card.painel[1])}</text>` : ''}
+    <text x="${W - 120}" y="${H - 230}" text-anchor="end" font-family="Bahnschrift" font-weight="700" font-size="130" fill="${({ red: C.red, yellow: C.yellow, lime: C.lime })[card.painel[2]] || C.yellow}" filter="url(#glow)">${esc(card.painel[1])}</text>` : ''}
   ${card.cta ? `<rect x="80" y="${ty + title.length * 104 + 150}" width="560" height="96" rx="48" fill="${C.lime}"/><text x="360" y="${ty + title.length * 104 + 212}" text-anchor="middle" font-family="Segoe UI" font-weight="900" font-size="38" fill="${C.ink}">TESTE GRÁTIS 14 DIAS</text>` : ''}
   ${footer(i, n)}</svg>`;
 }
@@ -145,15 +146,14 @@ function etiqueta(post) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${defs}
   <rect width="${W}" height="${H}" fill="url(#gBlue)"/><rect width="${W}" height="${H}" fill="url(#stripes)"/>
   <rect y="120" width="${W}" height="70" fill="${C.ink}"/>
-  <text x="${W / 2}" y="168" text-anchor="middle" font-family="Consolas" font-weight="700" font-size="34" fill="${C.yellow}" letter-spacing="10">OFERTA  •  OFERTA  •  OFERTA  •  OFERTA</text>
+  <text x="${W / 2}" y="168" text-anchor="middle" font-family="Consolas" font-weight="700" font-size="34" fill="${C.yellow}" letter-spacing="10">${Array(4).fill(esc(e.faixa || 'OFERTA')).join('  •  ')}</text>
   <g transform="rotate(-7 540 690)" filter="url(#shadow)">
     <path d="M150 360 H930 V1020 H150 Z" fill="${C.yellow}"/>
     <circle cx="200" cy="410" r="22" fill="url(#gBlue)"/><circle cx="200" cy="410" r="22" fill="none" stroke="${C.ink}" stroke-width="4"/>
     <text x="560" y="490" text-anchor="middle" font-family="Bahnschrift" font-weight="700" font-size="54" fill="${C.ink}" letter-spacing="3">${esc(e.topo)}</text>
     <text x="540" y="745" text-anchor="middle" font-family="Impact" font-size="${Math.min(270, Math.floor(690 / (e.grande.length * 0.5)))}" fill="${C.ink}">${esc(e.grande)}</text>
-    <text x="540" y="830" text-anchor="middle" font-family="Segoe UI" font-weight="700" font-size="46" fill="${C.ink}">${esc(e.meio)}</text>
-    <rect x="300" y="880" width="480" height="96" rx="12" fill="${C.ink}"/>
-    <text x="540" y="945" text-anchor="middle" font-family="Bahnschrift" font-weight="700" font-size="54" fill="${C.yellow}" letter-spacing="6">${esc(e.rodape)}</text>
+    <text x="540" y="830" text-anchor="middle" font-family="Segoe UI" font-weight="700" font-size="${Math.min(46, Math.floor(700 / (e.meio.length * 0.52)))}" fill="${C.ink}">${esc(e.meio)}</text>
+    ${(() => { const fs = Math.min(54, Math.floor(560 / (e.rodape.length * 0.78))); const pw = Math.min(700, Math.max(480, e.rodape.length * fs * 0.78 + 80)); return `<rect x="${540 - pw / 2}" y="880" width="${pw}" height="96" rx="12" fill="${C.ink}"/><text x="540" y="${928 + fs * 0.35}" text-anchor="middle" font-family="Bahnschrift" font-weight="700" font-size="${fs}" fill="${C.yellow}" letter-spacing="4">${esc(e.rodape)}</text>`; })()}
   </g>
   ${footer(0, 1)}</svg>`;
 }
@@ -174,15 +174,18 @@ function mockup(i) {
   return s;
 }
 function telaCard(card, i, n) {
-  const title = wrap(card.titulo, 82, 900, 0.58);
+  let ts = 82; let title = wrap(card.titulo, ts, 900, 0.58);
+  if (title.length > 3) { ts = 70; title = wrap(card.titulo, ts, 900, 0.58); }
   const body = wrap(card.texto, 42, 900, 0.5);
+  const lh = ts + 12;
+  const bodyEnd = 290 + title.length * lh + 40 + body.length * 58;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${defs}
   <rect width="${W}" height="${H}" fill="url(#gNight)"/><rect width="${W}" height="${H}" fill="url(#halo)"/>
   <rect x="80" y="110" width="${esc(card.kicker).length * 19 + 60}" height="56" rx="28" fill="${C.blue}"/>
   <text x="110" y="148" font-family="Consolas" font-weight="700" font-size="28" fill="#fff" letter-spacing="2">${esc(card.kicker)}</text>
-  <text x="80" y="290" font-family="Segoe UI" font-weight="900" font-size="82" fill="#fff">${tspans(title, 80, 94)}</text>
-  ${body.length ? `<text x="80" y="${290 + title.length * 94 + 40}" font-family="Segoe UI" font-size="42" fill="${C.mute}">${tspans(body, 80, 58)}</text>` : ''}
-  ${card.cta ? `<rect x="80" y="${290 + title.length * 94 + body.length * 58 + 110}" width="560" height="96" rx="48" fill="${C.yellow}"/><text x="360" y="${290 + title.length * 94 + body.length * 58 + 172}" text-anchor="middle" font-family="Segoe UI" font-weight="900" font-size="38" fill="${C.ink}">TESTE GRÁTIS 14 DIAS</text>` : mockup(i)}
+  <text x="80" y="290" font-family="Segoe UI" font-weight="900" font-size="${ts}" fill="#fff">${tspans(title, 80, lh)}</text>
+  ${body.length ? `<text x="80" y="${290 + title.length * lh + 40}" font-family="Segoe UI" font-size="42" fill="${C.mute}">${tspans(body, 80, 58)}</text>` : ''}
+  ${card.cta ? `<rect x="80" y="${bodyEnd + 70}" width="560" height="96" rx="48" fill="${C.yellow}"/><text x="360" y="${bodyEnd + 132}" text-anchor="middle" font-family="Segoe UI" font-weight="900" font-size="38" fill="${C.ink}">TESTE GRÁTIS 14 DIAS</text>` : bodyEnd < 820 ? mockup(i) : ''}
   ${footer(i, n)}</svg>`;
 }
 

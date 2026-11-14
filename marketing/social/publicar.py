@@ -39,9 +39,39 @@ def write(path, rs):
         f.write('"Text","Image URL","Tags","Posting Time"\r\n')
         for r in rs:
             f.write(','.join(csv_field(c) for c in r) + '\r\n')
-for i in range(0, len(rows), 10):
-    write(os.path.join(out, f'x-{mes}-lote-{i // 10 + 1}.csv'), rows[i:i + 10])
-write(os.path.join(out, f'x-{mes}-todos-{len(rows)}.csv'), rows)
+for old in os.listdir(out):
+    if old.endswith('.csv'):
+        os.remove(os.path.join(out, old))
+write(os.path.join(out, f'x-{mes}.csv'), rows)
+
+# ---------- Instagram: 1 post por dia, imagem principal hospedada no site
+from PIL import Image
+ig_pub = os.path.join(pub, 'ig')
+os.makedirs(ig_pub, exist_ok=True)
+ig_rows, completar = [], []
+for post in d['instagram']:
+    folder = folders[post['slug']]
+    full = os.path.join(ROOT, 'instagram', folder)
+    name = f"{folder}.png"
+    if post['tipo'] == 'reels':
+        # Feed aceita de 4:5 a 1,91:1: recorta a capa vertical (9:16) no centro para 1080x1350.
+        im = Image.open(os.path.join(full, 'capa.png'))
+        top = (im.height - 1350) // 2
+        im.crop((0, top, 1080, top + 1350)).save(os.path.join(ig_pub, name))
+        completar.append(f"{post['data'][8:10]}/{post['data'][5:7]} — REELS: no Buffer, troque a imagem pelo vídeo {folder}/reels.mp4 (capa: capa.png)")
+    else:
+        shutil.copyfile(os.path.join(full, 'card-01.png'), os.path.join(ig_pub, name))
+        if post['tipo'] == 'carrossel':
+            n = len([x for x in os.listdir(full) if x.startswith('card-')])
+            completar.append(f"{post['data'][8:10]}/{post['data'][5:7]} — CARROSSEL: no Buffer, adicione os cards 02 a {n:02d} da pasta {folder}")
+    text = post['legenda'] + '\n\n' + d['hashtags']
+    assert len(text) <= 2200, post['slug']
+    ig_rows.append([text, f'{SITE}/ig/{name}', '', f"{post['data']} {post['hora']}"])
+write(os.path.join(out, f'instagram-{mes}.csv'), ig_rows)
+open(os.path.join(out, f'instagram-{mes}-completar-no-buffer.txt'), 'w', encoding='utf-8').write(
+    'Depois de importar a planilha do Instagram, complete estes posts no Buffer\n'
+    '(a importação por planilha do Buffer aceita só 1 imagem; carrossel e vídeo são completados no próprio post):\n\n'
+    + '\n'.join(completar) + '\n')
 
 # ---------- prévia para aprovação
 def esc(s):
@@ -68,4 +98,4 @@ section{{background:#111827;border:1px solid #1e293b;border-radius:16px;padding:
 <h1 style="font-size:22px;margin-top:8px">Instagram ({len(d["instagram"])} posts)</h1>{''.join(cards)}
 <h1 style="font-size:22px">X ({len(d["x"])} posts, 12:00)</h1><ul>{xs}</ul></html>'''
 open(os.path.join(ROOT, 'previa.html'), 'w', encoding='utf-8').write(page)
-print(f'ok: {len(rows)} posts no X, {sum(1 for r in rows if r[1])} com imagem; prévia em previa.html')
+print(f'ok: X {len(rows)} posts ({sum(1 for r in rows if r[1])} com imagem); Instagram {len(ig_rows)} posts ({len(completar)} para completar no Buffer); prévia em previa.html')
