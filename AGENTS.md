@@ -16,7 +16,7 @@ Vale para **qualquer** agente de IA ou CLI que trabalhe aqui. Regras específica
 ## 2. Guardrails críticos de segurança e operação
 
 - **Proibido sem pedido explícito e confirmação do usuário:** `DROP`, `TRUNCATE`, `DELETE`/`UPDATE` em massa, `rm -rf`, `git reset --hard`, `git push --force`, reescrever histórico, `reboot`/`reload` de serviços, apagar volumes/backups, `docker system prune` fora da rotina agendada, rodar o **seed de demonstração em produção**.
-- **Outros projetos no mesmo servidor** (renova, price-radar e os blocos deles no Caddy) **não são tocados**. Depois de publicar, confirme que continuam respondendo.
+- **Outros projetos no mesmo servidor** (renova e o bloco dele no Caddy) **não são tocados**. Depois de publicar, confirme que continua respondendo (renovacontadores.com.br → 200). O price-radar foi removido do servidor em 14/11/2026.
 - **Multiempresa:** toda consulta filtra `tenantId`; tabela nova com `tenantId` **precisa** de RLS forçado na migração (há teste que confere). Não use `$transaction([...])` em lote nas rotas de empresa (use `prisma.tx`). Consulta "sem empresa" de propósito: `tenantContext.run({}, async () => await …)`, sempre aguardando dentro do contexto.
 - **Migrações:** só adicionar; nunca editar uma migração aplicada. Permissões/perfis novos também entram por migração para as empresas existentes.
 

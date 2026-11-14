@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 08:40 (fuso de Brasília) — Remoção do price-radar e limpeza de disco
+- **Pedido:** retirar o price-radar, limpar tudo sobre ele e liberar espaço (confirmado pelo usuário: cópia final + exclusão + limpeza de caches).
+- **Pré-checagem:** levantamento: serviço systemd price-radar (usuário radar), /opt/price-radar (503 MB, banco + 14 backups), /root/radar.db, bloco no Caddy + certificado, chave SSH "price-radar"; sem containers/cron. Disco 78% (cache de build do Docker ~30 GB).
+- **Execução:** cópia final price-radar-final.tar.gz (137 MB, com .env) baixada para C:\Users\guimc e conferida por sha256; serviço parado/desativado/removido; bloco do Caddy removido com cópia do arquivo e validação antes do reload; certificado, pastas, banco, usuário e chave SSH removidos (cópias de segurança do Caddyfile e authorized_keys em /root). docker builder prune, image prune, apt-get clean. Limpeza do Docker passou de semanal para diária.
+- **Pós-checagem:** nova conexão SSH por chave OK; disco 78% → 17% (40 GB livres); DistribuiFlow e renova no ar (200); radar sem resposta (esperado).
+- **Pendências/riscos:** revogar nos provedores os tokens que o price-radar usava (Telegram bot, Mercado Livre app/afiliado, Instagram) — estão na cópia final. AGENTS.md atualizado (não conferir mais o radar).
+
 ## 2026-11-14 08:25 (fuso de Brasília) — Reinício do servidor (kernel)
 - **Pedido:** "Vamos reiniciar" (ativar o kernel já instalado; pendência P1 da auditoria).
 - **Pré-checagem:** kernel 6.8.0-142 ativo, 6.8.0-149 instalado; início automático conferido (ssh.socket, docker, caddy, ufw, fail2ban, price-radar.service; containers DistribuiFlow e renova com unless-stopped); backup local e externo feitos.

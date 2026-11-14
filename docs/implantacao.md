@@ -101,7 +101,7 @@ Três camadas, todas com aviso por e-mail:
 
 Limpeza semanal do Docker (`scripts/docker-cleanup.sh`, domingo 05:30, depois do teste de restauração): mantém no máximo 5 GB de cache de montagem e apaga imagens sem uso há mais de 7 dias. Nunca apaga volumes (bancos), contêineres ou imagens em uso — de nenhum projeto da VPS. Log em `monitor/cleanup.log`.
 ```bash
-echo '30 5 * * 0 root cd /opt/distribuiflow && ./scripts/docker-cleanup.sh >> monitor/cleanup.log 2>&1' > /etc/cron.d/distribuiflow-cleanup
+echo '30 5 * * * root cd /opt/distribuiflow && ./scripts/docker-cleanup.sh >> monitor/cleanup.log 2>&1' > /etc/cron.d/distribuiflow-cleanup
 ```
 
 Instalação do vigia interno no servidor:

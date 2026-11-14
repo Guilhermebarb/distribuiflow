@@ -7,7 +7,8 @@
 # NUNCA apaga volumes (bancos de dados), contêineres, nem imagens em uso — de nenhum projeto da VPS.
 # Não usar "docker system prune --volumes": esse comando apaga dados.
 #
-# Cron: 30 5 * * 0 root cd /opt/distribuiflow && ./scripts/docker-cleanup.sh >> monitor/cleanup.log 2>&1
+# Cron (diário — em dias de muitas publicações o cache cresce dezenas de GB):
+# 30 5 * * * root cd /opt/distribuiflow && ./scripts/docker-cleanup.sh >> monitor/cleanup.log 2>&1
 set -u
 
 MAX_CACHE="${MAX_CACHE:-5gb}"

@@ -173,5 +173,5 @@ Regra: falha **crítica** barra o CI. Altas e moderadas são analisadas uma a um
 - [ ] Migração conferida e RLS `t/t` nas tabelas novas com `tenantId`.
 - [ ] Tabela nova sem empresa? Justificar (dado público ou da plataforma).
 - [ ] Nenhuma rota nova sem `@Perms` (ou `@Public` com limite e validação).
-- [ ] Saída: renova 200, radar 401, app e site 200.
+- [ ] Saída: renova 200, app e site 200.
 - [ ] Segredos só no `.env.docker` (600) ou cifrados no banco; nunca no código nem no chat.
