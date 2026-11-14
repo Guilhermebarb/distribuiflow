@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 10:50 (fuso de Brasília) — Origem fechada para fora do Cloudflare
+- **Pedido:** "Sim, fechar" — recusar acesso direto ao servidor nos sites do DistribuiFlow.
+- **Pré-checagem:** Cloudflare ativo e testado; renova acessado direto (não pode restringir no firewall).
+- **Execução:** Caddyfile (cópia antes): nos blocos app.distribuiflow.tech e distribuiflow.tech, matcher @foraDoCloudflare (not remote_ip IPs oficiais do Cloudflare) → respond 403 + close; validado e recarregado. (Duas tentativas com sed falharam antes de alterar qualquer coisa; edição final em Python.)
+- **Pós-checagem:** direto na origem 403; pelo Cloudflare app/API/site 200; www 301; renova 200; webhook chega ao sistema; watchdog sem problemas.
+- **Pendências/riscos:** renovação do certificado da origem passa pelo Cloudflare (HTTP-01); erro 526 no Cloudflare = conferir renovação. Atualizar a lista de IPs do Cloudflare no Caddyfile se ela mudar.
+
 ## 2026-11-14 10:30 (fuso de Brasília) — Cloudflare na frente do DistribuiFlow
 - **Pedido:** ativar o Cloudflare (pendência P1 da auditoria); usuário criou a conta e autorizou a troca dos servidores de nome.
 - **Pré-checagem:** inventário do DNS (12 registros, inclusive e-mail da Hostinger); DNSSEC desligado; domínio registrado na Hostinger.
