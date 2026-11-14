@@ -54,3 +54,6 @@ uploads/
 # Exemplos e fixtures versionados de propósito
 !docs/exemplos/**
 !apps/api/test/fixtures/**
+
+# Pacotes gerados para envio (as imagens ficam versionadas em marketing/linkedin/imagens)
+marketing/**/*.zip

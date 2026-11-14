@@ -1,0 +1,98 @@
+[
+  {
+    "n": 1, "date": "2026-11-17", "time": "08:30", "icon": "Recycle", "tag": "Vasilhames", "theme": "blue",
+    "title": "Casco que não volta é dinheiro que some", "sub": "Saldo de vasilhames por cliente, direto no caixa.",
+    "text": "Casco que não volta é dinheiro que some. 🍺\n\nNo depósito de bebidas, garrafa retornável, engradado e galão de água valem dinheiro. Quando o cliente leva 12 e devolve 8, a diferença costuma ficar \"na memória\" de alguém, e acaba esquecida.\n\nNo DistribuiFlow, o controle é automático:\n✅ No caixa, você informa quantos vazios o cliente entregou\n✅ A diferença fica no saldo de cascos dele\n✅ O comprovante mostra quantos cascos ele está devendo\n✅ Depois é só receber os cascos ou cobrar o valor do casco\n\nSimples, sem caderninho e sem discussão no balcão.\n\nTeste grátis por 14 dias: distribuiflow.tech",
+    "hashtags": "#depositodebebidas #distribuidoradebebidas #vasilhames #gestao #varejo"
+  },
+  {
+    "n": 2, "date": "2026-11-19", "time": "08:30", "icon": "WifiOff", "tag": "PDV sem internet", "theme": "navy",
+    "title": "A internet caiu. O caixa continua vendendo.", "sub": "As vendas ficam guardadas e sobem sozinhas depois.",
+    "text": "A internet caiu bem na hora do movimento. E agora? 😬\n\nCom o DistribuiFlow, o caixa continua vendendo:\n\n🔹 Os produtos e preços ficam guardados no computador do caixa\n🔹 Você lê o código de barras, recebe em dinheiro, cartão ou Pix e entrega o comprovante normalmente\n🔹 Quando a conexão volta, as vendas são registradas sozinhas no sistema, com o horário real em que aconteceram e sem duplicar\n\nNada de fila parada nem cliente indo embora.\n\nConheça: distribuiflow.tech",
+    "hashtags": "#PDV #frentedecaixa #depositodebebidas #adega #tecnologia"
+  },
+  {
+    "n": 3, "date": "2026-11-24", "time": "08:30", "icon": "Refrigerator", "tag": "Comodato", "theme": "gradient",
+    "title": "Freezer emprestado, cliente comprando pouco?", "sub": "Comodato com consumo mínimo acompanhado todo mês.",
+    "text": "Você empresta o freezer, a chopeira ou o jogo de mesas… e o cliente compra cada vez menos. 🤔\n\nNo DistribuiFlow, o comodato fica organizado:\n\n📋 Cada equipamento tem patrimônio, valor e com qual cliente está\n📄 O termo de comodato sai pronto para imprimir e assinar\n📊 Você define um consumo mínimo por mês e o sistema mostra quem está abaixo do combinado\n🔁 Na devolução, você registra o estado do equipamento\n\nEquipamento emprestado tem que dar retorno.\n\nTeste grátis: distribuiflow.tech",
+    "hashtags": "#distribuidoradebebidas #comodato #gestao #vendas #bebidas"
+  },
+  {
+    "n": 4, "date": "2026-11-26", "time": "08:30", "icon": "ScanBarcode", "tag": "Inventário", "theme": "blue",
+    "title": "Inventário sem papel e caneta", "sub": "Conte pelo celular, várias pessoas ao mesmo tempo.",
+    "text": "Inventário de estoque ainda é dia de papel, prancheta e planilha? 📝\n\nNo DistribuiFlow, a contagem é feita pelo celular:\n\n📱 Lê o código de barras com a câmera ou um leitor bluetooth\n📦 Conta por caixa ou por unidade (\"3 caixas = 36 unidades\")\n👥 Várias pessoas contam ao mesmo tempo, em lugares diferentes, e as contagens se somam\n🙈 Contagem às cegas: quem conta não vê o que o sistema espera\n📶 Sem sinal no depósito? A contagem fica guardada e sobe quando a internet volta\n\nE na aprovação, as vendas feitas depois da contagem continuam valendo.\n\nConheça: distribuiflow.tech",
+    "hashtags": "#controledeestoque #inventario #depositodebebidas #logistica #gestao"
+  },
+  {
+    "n": 5, "date": "2026-12-01", "time": "08:30", "icon": "MessageCircle", "tag": "Central de pedidos", "theme": "navy",
+    "title": "iFood, WhatsApp e balcão numa tela só", "sub": "Nenhum pedido esquecido no celular de alguém.",
+    "text": "Pedido chegando pelo iFood, pelo WhatsApp, pelo telefone e ainda tem fila no balcão. 📲\n\nNa Central de pedidos do DistribuiFlow, tudo cai no mesmo lugar:\n\n🛵 Pedidos do iFood entram sozinhos, com confirmação e cancelamento por lá\n💬 Mensagens do WhatsApp oficial da empresa chegam na mesma tela\n🔗 Seu link de pedidos próprio, com taxa de entrega por bairro\n📍 O cliente recebe um link para acompanhar o pedido\n\nMenos correria, menos erro e nenhum pedido esquecido.\n\nTeste grátis por 14 dias: distribuiflow.tech",
+    "hashtags": "#delivery #ifood #whatsapp #depositodebebidas #disk"
+  },
+  {
+    "n": 6, "date": "2026-12-03", "time": "08:30", "icon": "BellRing", "tag": "Cobrança", "theme": "gradient",
+    "title": "Cobrar sem constrangimento", "sub": "Lembretes automáticos para quem está em atraso.",
+    "text": "Ninguém gosta de cobrar cliente. Mas fiado esquecido vira prejuízo. 💸\n\nNo DistribuiFlow, a régua de cobrança trabalha por você:\n\n📅 Você escolhe os dias: antes do vencimento, no dia e depois\n📩 O sistema avisa o cliente por WhatsApp ou e-mail, com o link de pagamento\n✅ Quando ele paga pelo Pix ou boleto, a baixa é automática\n🚫 Se quiser, bloqueia novas vendas a prazo para quem está muito atrasado\n\nCobrança educada, no dia certo, sem você precisar lembrar.\n\nConheça: distribuiflow.tech",
+    "hashtags": "#cobranca #financeiro #inadimplencia #distribuidoradebebidas #gestao"
+  },
+  {
+    "n": 7, "date": "2026-12-08", "time": "08:30", "icon": "PackageCheck", "tag": "Fim de ano", "theme": "blue",
+    "title": "Estoque pronto para as festas", "sub": "Alerta de estoque baixo antes de faltar.",
+    "text": "Dezembro é o mês mais movimentado para quem vende bebida. Faltar cerveja, gelo ou refrigerante agora é venda perdida. 🎄\n\nCom o DistribuiFlow você se prepara:\n\n🔔 Alerta de estoque baixo antes de o produto acabar\n🧾 Entrada de mercadoria pela nota do fornecedor, sem digitar item por item\n📈 Relatórios do que mais vende para comprar certo\n🏷️ Etiquetas de gôndola atualizadas quando o preço muda\n\nComece o mês organizado e aproveite o movimento.\n\nTeste grátis: distribuiflow.tech",
+    "hashtags": "#fimdeano #estoque #depositodebebidas #adega #varejo"
+  },
+  {
+    "n": 8, "date": "2026-12-10", "time": "08:30", "icon": "Gift", "tag": "Combos", "theme": "navy",
+    "title": "Kit churrasco que baixa o estoque certo", "sub": "Combos e promoções sem conta de cabeça.",
+    "text": "Kit churrasco, combo da festa, \"leve 12 pague 10\"… 🔥\n\nPromoção vende muito, mas bagunça o estoque se for feita no improviso. No DistribuiFlow:\n\n🧺 Você monta o combo (ex.: 12 cervejas + gelo + carvão) e o sistema baixa cada item do estoque\n🏷️ Promoções com período certo, que começam e terminam sozinhas\n📦 Preço especial a partir de uma quantidade\n💰 O caixa aplica tudo automaticamente\n\nVenda mais nas festas sem perder o controle.\n\nConheça: distribuiflow.tech",
+    "hashtags": "#promocao #combo #depositodebebidas #adega #vendas"
+  },
+  {
+    "n": 9, "date": "2026-12-15", "time": "08:30", "icon": "HandCoins", "tag": "Fidelidade", "theme": "gradient",
+    "title": "Cashback faz o cliente voltar", "sub": "Uma parte de cada compra vira saldo para a próxima.",
+    "text": "Seu cliente compra hoje… e amanhã compra no concorrente da esquina? 🏃\n\nCom o cashback do DistribuiFlow, ele tem um motivo para voltar:\n\n💙 Uma porcentagem de cada compra vira saldo (você escolhe quanto)\n🛒 Na próxima compra, o saldo vira desconto no caixa\n🧾 O comprovante mostra quanto ele ganhou e o saldo atual\n⏳ Você define em quantos dias o saldo vence\n\nFidelidade simples, que o cliente entende na hora.\n\nTeste grátis por 14 dias: distribuiflow.tech",
+    "hashtags": "#cashback #fidelizacao #varejo #adega #depositodebebidas"
+  },
+  {
+    "n": 10, "date": "2026-12-17", "time": "08:30", "icon": "Bike", "tag": "Entregas", "theme": "blue",
+    "title": "Entrega organizada, cliente avisado", "sub": "Rotas, app do entregador e acerto no fim do dia.",
+    "text": "Fim de ano é entrega o dia todo. E o entregador voltando com o dinheiro sem saber de qual pedido era. 🛵\n\nNo DistribuiFlow:\n\n🗺️ Você monta as rotas com os pedidos do dia\n📱 O entregador acompanha tudo pelo app no celular\n📍 A taxa de entrega é calculada por bairro\n💵 No fim do dia, o acerto com o entregador é feito em poucos cliques\n\nMais entregas, menos confusão.\n\nConheça: distribuiflow.tech",
+    "hashtags": "#delivery #entregas #logistica #disk #depositodebebidas"
+  },
+  {
+    "n": 11, "date": "2026-12-22", "time": "08:30", "icon": "ClipboardList", "tag": "Comandas", "theme": "navy",
+    "title": "Comanda no celular do garçom", "sub": "Mesas, taxa de serviço e conta dividida.",
+    "text": "Bar cheio, comanda de papel perdida, mesa que \"não pediu aquilo\". 🍻\n\nCom as comandas do DistribuiFlow:\n\n📱 O garçom lança os pedidos pelo celular\n🪑 Você vê as mesas livres e ocupadas, com o valor e o tempo de cada uma\n🧾 Conta de conferência impressa, com a divisão por pessoa\n💳 No caixa, a comanda fecha com a taxa de serviço, que o cliente pode recusar\n🔐 Item cancelado só com motivo e permissão\n\nMenos erro, mais giro de mesa.\n\nTeste grátis: distribuiflow.tech",
+    "hashtags": "#bar #restaurante #comanda #garcom #gestao"
+  },
+  {
+    "n": 12, "date": "2026-12-29", "time": "08:30", "icon": "ChartColumnIncreasing", "tag": "Planejamento 2027", "theme": "gradient",
+    "title": "3 perguntas para fechar o ano", "sub": "E começar 2027 sabendo para onde ir.",
+    "text": "Antes de virar o ano, responda 3 perguntas sobre o seu depósito: 🗓️\n\n1️⃣ Quais produtos mais deram lucro, e não só mais venderam?\n2️⃣ Quanto você tem a receber de clientes, e de quem?\n3️⃣ Quanto dinheiro ficou parado em estoque que não gira?\n\nSe a resposta foi \"não sei\" ou \"preciso olhar no caderno\", 2027 é o ano de organizar.\n\nO DistribuiFlow responde isso em poucos cliques: relatórios de vendas, margem, contas a receber e estoque, tudo no mesmo lugar.\n\nBoas festas e um ótimo 2027! 🥂\n\ndistribuiflow.tech",
+    "hashtags": "#planejamento #gestao #2027 #depositodebebidas #empreendedorismo"
+  },
+  {
+    "n": 13, "date": "2027-01-05", "time": "08:30", "icon": "FolderArchive", "tag": "Contador", "theme": "blue",
+    "title": "Arquivos do contador em um clique", "sub": "Notas, XMLs e relatório do mês no mesmo pacote.",
+    "text": "Todo começo de mês é a mesma corrida: o contador pedindo as notas e você procurando arquivo. 📂\n\nNo DistribuiFlow:\n\n📦 Um pacote com as notas emitidas, as notas de compra (XML) e o relatório do mês\n✉️ Pode ir automático para o e-mail do contador, todo mês\n🧾 Emissão de NFC-e e NF-e direto da venda\n\nComeço de ano sem dor de cabeça com o contador.\n\nTeste grátis: distribuiflow.tech",
+    "hashtags": "#contabilidade #notafiscal #NFCe #gestao #distribuidoradebebidas"
+  },
+  {
+    "n": 14, "date": "2027-01-07", "time": "08:30", "icon": "Target", "tag": "Vendedor externo", "theme": "navy",
+    "title": "Pedido na rua, mesmo sem sinal", "sub": "App do vendedor e comissão calculada sozinha.",
+    "text": "Seu vendedor visita bares e mercados e anota os pedidos no papel ou no WhatsApp? 📝\n\nCom o DistribuiFlow, ele usa o app no celular:\n\n👥 Carteira de clientes com o histórico de cada um\n📍 Registro das visitas, até quando o cliente não compra\n🛒 Pedido feito na hora, respeitando tabela de preço e limite de crédito\n📶 Sem sinal? O pedido fica guardado e sobe depois\n💰 A comissão é calculada sozinha no fim do mês\n\nMais visitas, mais pedidos, menos retrabalho.\n\nConheça: distribuiflow.tech",
+    "hashtags": "#vendasexternas #forcadevendas #distribuidoradebebidas #atacado #vendas"
+  },
+  {
+    "n": 15, "date": "2027-01-12", "time": "08:30", "icon": "Tag", "tag": "Etiquetas", "theme": "gradient",
+    "title": "Preço da gôndola sempre certo", "sub": "Etiquetas com DE/POR e código de barras.",
+    "text": "Preço na gôndola diferente do preço no caixa gera reclamação e desconfiança. 🏷️\n\nNo DistribuiFlow, as etiquetas acompanham o sistema:\n\n🔄 O sistema mostra quais produtos mudaram de preço ou entraram em promoção\n🏷️ Etiqueta de gôndola com o preço em destaque e \"DE/POR\" na promoção\n📦 Também imprime o preço da caixa e do atacado\n🖨️ Funciona em folha adesiva ou em impressora térmica de etiquetas\n\nPrateleira organizada passa confiança.\n\nTeste grátis por 14 dias: distribuiflow.tech",
+    "hashtags": "#varejo #etiquetas #adega #depositodebebidas #gestao"
+  },
+  {
+    "n": 16, "date": "2027-01-14", "time": "08:30", "icon": "CreditCard", "tag": "Maquininha integrada", "theme": "blue",
+    "title": "O valor vai direto para a maquininha", "sub": "Sem digitar, sem errar, sem conferir depois.",
+    "text": "Operador digita R$ 85,00 na maquininha… mas a venda era R$ 58,00. 😅\n\nCom a maquininha integrada do DistribuiFlow (Mercado Pago Point):\n\n💳 O valor sai do caixa direto para a maquininha\n✅ A venda só fecha quando o pagamento é aprovado\n🧾 Bandeira e parcelas registradas automaticamente\n🔗 O cliente conecta a conta Mercado Pago com um botão, sem complicação\n\nMenos erro no caixa, menos diferença no fechamento.\n\nConheça: distribuiflow.tech",
+    "hashtags": "#maquininha #pagamentos #PDV #varejo #depositodebebidas"
+  }
+]
