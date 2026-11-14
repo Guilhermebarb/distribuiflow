@@ -176,7 +176,7 @@ function SettingsInner() {
   const params = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') ?? 'empresa');
   const { data, isLoading } = useQuery({ queryKey: ['settings'], queryFn: () => api('/settings') });
-  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['modulos', 'Módulos'], ['integracoes', 'Integrações'], ['api', 'API e webhooks'], ['automacoes', 'Automações'], ['assinatura', 'Assinatura']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
+  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['modulos', 'Módulos'], ['integracoes', 'Integrações'], ['api', 'Conectar sistemas'], ['automacoes', 'Automações'], ['assinatura', 'Assinatura']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
   return (
     <div>
       <PageHeader title="Configurações" />
