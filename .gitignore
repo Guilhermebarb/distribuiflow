@@ -57,3 +57,5 @@ uploads/
 
 # Pacotes gerados para envio (as imagens ficam versionadas em marketing/linkedin/imagens)
 marketing/**/*.zip
+# Exceção: planilhas de agendamento do LinkedIn (só textos públicos de marketing)
+!marketing/linkedin/buffer/*.csv
