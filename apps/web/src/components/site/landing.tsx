@@ -1,7 +1,8 @@
 import {
   ArrowRight, BarChart3, Bike, Boxes, Check, ClipboardList, CloudOff, CreditCard, FileText, Gift, Lock, MessageCircle,
-  Recycle, ScanBarcode, ShoppingCart, Smartphone, Store, Target, Truck, Wine, Zap,
+  Recycle, ShoppingCart, Smartphone, Store, Target, Truck, Wine, Zap,
 } from 'lucide-react';
+import { AnimatedPdv, Reveal } from './motion';
 
 /** Site público do DistribuiFlow (distribuiflow.tech). Componente de servidor: sem JavaScript no navegador. */
 export type PublicPlan = { code: string; name: string; priceMonthly: string; maxUsers: number | null; features: string[] };
@@ -42,54 +43,6 @@ function Logo({ light }: { light?: boolean }) {
 }
 
 const brl = (v: string | number) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
-
-/** Ilustração do PDV feita em HTML (nítida em qualquer tela, sem foto). */
-function PdvMock() {
-  const lines = [
-    ['Cerveja Pilsen lata 350ml', '12 UN', 'R$ 47,88'],
-    ['Refrigerante cola 2L', '2 UN', 'R$ 22,98'],
-    ['Gelo em cubo 5kg', '1 UN', 'R$ 12,00'],
-    ['Água mineral 20L (casco)', '1 UN', 'R$ 18,00'],
-  ];
-  return (
-    <div className="relative">
-      <div className="absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-tr from-blue-500/30 via-sky-400/20 to-transparent blur-2xl" />
-      <div className="overflow-hidden rounded-2xl border border-white/20 bg-white shadow-2xl shadow-blue-950/40">
-        <div className="flex items-center gap-2 bg-blue-950 px-4 py-2.5 text-xs text-white">
-          <Mark className="h-5 w-5" /><span className="font-semibold">Frente de caixa</span>
-          <span className="ml-auto rounded bg-white/15 px-2 py-0.5">Caixa 01 · aberto</span>
-        </div>
-        <div className="grid gap-3 p-4 sm:grid-cols-[1fr_170px]">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 rounded-lg border border-blue-500 px-3 py-2 text-xs text-slate-400"><ScanBarcode className="h-4 w-4 text-slate-500" /> Código de barras ou nome</div>
-            {lines.map(([d, q, t]) => (
-              <div key={d} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5 text-xs">
-                <span className="truncate font-medium text-slate-800">{d}</span>
-                <span className="whitespace-nowrap text-slate-500">{q} · <b className="text-slate-800">{t}</b></span>
-              </div>
-            ))}
-          </div>
-          <div className="flex flex-col justify-between gap-3 rounded-xl bg-slate-50 p-3 text-xs">
-            <div className="space-y-1 text-slate-600">
-              <p className="flex justify-between"><span>Subtotal</span><span>R$ 100,86</span></p>
-              <p className="flex justify-between"><span>Cashback</span><span className="text-red-600">- R$ 2,00</span></p>
-            </div>
-            <div><p className="text-slate-500">TOTAL</p><p className="text-2xl font-extrabold text-slate-900">R$ 98,86</p></div>
-            <div className="rounded-lg bg-emerald-500 py-2 text-center font-bold text-white">FINALIZAR (F10)</div>
-          </div>
-        </div>
-      </div>
-      <div className="absolute -bottom-5 -left-4 hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-lg sm:flex">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-100 text-red-600"><MessageCircle className="h-4 w-4" /></span>
-        Novo pedido iFood #4821 · R$ 86,40
-      </div>
-      <div className="absolute -right-3 -top-4 hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-lg sm:flex">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-100 text-amber-600"><CloudOff className="h-4 w-4" /></span>
-        Internet caiu? O caixa continua vendendo.
-      </div>
-    </div>
-  );
-}
 
 const AUDIENCE = [
   { icon: Store, title: 'Depósito e disk bebidas', text: 'Balcão rápido, entrega com taxa por bairro, controle de cascos e galões.' },
@@ -139,6 +92,7 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
   const recommended = plans && plans.length >= 3 ? plans[1].code : null;
   return (
     <div className="min-h-screen bg-white text-slate-700 [&_h1]:text-slate-900 [&_h2]:text-slate-900 [&_h3]:text-slate-900">
+      <noscript><style>{'.df-reveal{opacity:1!important;transform:none!important}'}</style></noscript>
       {/* Topo */}
       <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
@@ -159,45 +113,65 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
       <main id="inicio">
         {/* Abertura */}
         <section className="relative overflow-hidden bg-gradient-to-br from-blue-950 via-blue-800 to-blue-600 text-white">
-          <div className="pointer-events-none absolute -right-40 -top-40 h-[30rem] w-[30rem] rounded-full bg-white/5" />
-          <div className="pointer-events-none absolute -bottom-48 -left-24 h-[26rem] w-[26rem] rounded-full bg-sky-300/10" />
+          <div className="df-drift pointer-events-none absolute -right-40 -top-40 h-[30rem] w-[30rem] rounded-full bg-white/5" />
+          <div className="df-drift-rev pointer-events-none absolute -bottom-48 -left-24 h-[26rem] w-[26rem] rounded-full bg-sky-300/10" />
+          <div className="df-drift pointer-events-none absolute left-1/2 top-1/3 h-72 w-72 rounded-full bg-indigo-400/10 blur-3xl" />
           <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-2">
             <div>
-              <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-blue-100 ring-1 ring-white/20"><Wine className="h-3.5 w-3.5" /> Feito para o setor de bebidas</p>
-              <h1 className="mt-5 text-4xl font-extrabold leading-[1.1] tracking-tight !text-white sm:text-5xl">
-                Gestão completa para depósitos e distribuidoras de bebidas
-              </h1>
-              <p className="mt-5 max-w-xl text-lg text-blue-100">
+              <div className="df-pop"><p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-blue-100 ring-1 ring-white/20"><Wine className="h-3.5 w-3.5" /> Feito para o setor de bebidas</p></div>
+              <div className="df-pop" style={{ animationDelay: '80ms' }}><h1 className="mt-5 text-4xl font-extrabold leading-[1.1] tracking-tight !text-white sm:text-5xl">
+                Gestão completa para depósitos e <span className="df-shine">distribuidoras de bebidas</span>
+              </h1></div>
+              <div className="df-pop" style={{ animationDelay: '160ms' }}><p className="mt-5 max-w-xl text-lg text-blue-100">
                 Do balcão ao atacado: PDV, estoque, pedidos do iFood e WhatsApp, entregas e nota fiscal num só sistema. E o caixa continua vendendo até sem internet.
-              </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <a href={signup} className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-base font-bold text-blue-700 shadow-lg shadow-blue-950/30 hover:bg-blue-50">
-                  Começar teste grátis de {trialDays} dias <ArrowRight className="h-5 w-5" />
+              </p></div>
+              <div className="df-pop" style={{ animationDelay: '240ms' }}><div className="mt-8 flex flex-wrap gap-3">
+                <a href={signup} className="df-ring group inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-base font-bold text-blue-700 shadow-lg shadow-blue-950/30 hover:bg-blue-50">
+                  Começar teste grátis de {trialDays} dias <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
                 </a>
                 <a href="#planos" className="inline-flex items-center rounded-xl px-5 py-3.5 text-base font-semibold text-white ring-1 ring-white/40 hover:bg-white/10">Ver planos</a>
-              </div>
+              </div></div>
               <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-blue-100">
                 {['Sem cartão de crédito', 'Nada para instalar', 'Computador e celular'].map((t) => (
                   <li key={t} className="flex items-center gap-1.5"><Check className="h-4 w-4 text-emerald-300" /> {t}</li>
                 ))}
               </ul>
             </div>
-            <PdvMock />
+            <div className="df-pop" style={{ animationDelay: '200ms' }}><AnimatedPdv /></div>
           </div>
         </section>
+
+        {/* Faixa de integrações em movimento */}
+        <div className="df-marquee-wrap overflow-hidden border-b border-slate-200 bg-white py-4" aria-label="Integrações">
+          <div className="df-marquee flex w-max gap-3">
+            {[0, 1].map((k) => (
+              <div key={k} className="flex gap-3" aria-hidden={k === 1}>
+                {['iFood', 'WhatsApp oficial', 'Mercado Pago Point', 'Pix e boleto', 'NFC-e e NF-e', 'Leitor de código de barras', 'Impressora térmica', 'Gaveta de dinheiro', 'App no celular', 'Link de pedidos', 'Arquivos do contador', 'Etiquetas de gôndola'].map((t) => (
+                  <span key={t} className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-4 py-1.5 text-sm font-medium text-slate-600">
+                    <Check className="h-3.5 w-3.5 text-blue-600" /> {t}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
 
         {/* Para quem é */}
         <section id="para-quem" className="scroll-mt-20 bg-slate-50 py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <Reveal>
             <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">Para quem é</p>
             <h2 className="mt-2 max-w-2xl text-3xl font-extrabold tracking-tight sm:text-4xl">Do balcão do bairro à distribuidora que atende centenas de clientes</h2>
+            </Reveal>
             <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {AUDIENCE.map(({ icon: Icon, title, text }) => (
-                <div key={title} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Icon className="h-5 w-5" /></span>
-                  <h3 className="mt-4 font-bold">{title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed">{text}</p>
-                </div>
+              {AUDIENCE.map(({ icon: Icon, title, text }, i) => (
+                <Reveal key={title} delay={i * 90}>
+                  <div className="df-lift group h-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                    <span className="df-icon flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Icon className="h-5 w-5" /></span>
+                    <h3 className="mt-4 font-bold">{title}</h3>
+                    <p className="mt-1.5 text-sm leading-relaxed">{text}</p>
+                  </div>
+                </Reveal>
               ))}
             </div>
           </div>
@@ -206,15 +180,19 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
         {/* Funcionalidades */}
         <section id="funcionalidades" className="scroll-mt-20 py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <Reveal>
             <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">Funcionalidades</p>
             <h2 className="mt-2 max-w-2xl text-3xl font-extrabold tracking-tight sm:text-4xl">Tudo o que a operação de bebidas precisa, conversando entre si</h2>
             <p className="mt-4 max-w-2xl text-lg">Uma venda no balcão baixa o estoque, entra no caixa, gera cashback para o cliente e já fica pronta para a nota e para o contador.</p>
+            </Reveal>
             <div className="mt-12 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-              {FEATURES.map(({ icon: Icon, title, text }) => (
-                <div key={title} className="flex gap-4">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md shadow-blue-600/25"><Icon className="h-5 w-5" /></span>
-                  <div><h3 className="font-bold">{title}</h3><p className="mt-1 text-sm leading-relaxed">{text}</p></div>
-                </div>
+              {FEATURES.map(({ icon: Icon, title, text }, i) => (
+                <Reveal key={title} delay={(i % 3) * 90}>
+                  <div className="group flex gap-4 rounded-2xl p-3 transition-colors hover:bg-blue-50/60">
+                    <span className="df-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md shadow-blue-600/25"><Icon className="h-5 w-5" /></span>
+                    <div><h3 className="font-bold">{title}</h3><p className="mt-1 text-sm leading-relaxed">{text}</p></div>
+                  </div>
+                </Reveal>
               ))}
             </div>
           </div>
@@ -223,14 +201,18 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
         {/* Diferenciais */}
         <section className="bg-blue-950 py-20 text-white">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <Reveal>
             <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight !text-white sm:text-4xl">Por que o DistribuiFlow</h2>
+            </Reveal>
             <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {DIFFS.map(({ icon: Icon, title, text }) => (
-                <div key={title} className="rounded-2xl bg-white/5 p-6 ring-1 ring-white/10">
-                  <Icon className="h-6 w-6 text-sky-300" />
+              {DIFFS.map(({ icon: Icon, title, text }, i) => (
+                <Reveal key={title} delay={i * 90}>
+                <div className="group h-full rounded-2xl bg-white/5 p-6 ring-1 ring-white/10 transition duration-300 hover:-translate-y-1.5 hover:bg-white/10 hover:ring-sky-300/40">
+                  <Icon className="df-icon h-6 w-6 text-sky-300" />
                   <h3 className="mt-4 font-bold !text-white">{title}</h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-blue-100">{text}</p>
                 </div>
+                </Reveal>
               ))}
             </div>
           </div>
@@ -239,14 +221,18 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
         {/* Como começar */}
         <section className="py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <Reveal>
             <h2 className="text-center text-3xl font-extrabold tracking-tight sm:text-4xl">Comece hoje, em três passos</h2>
+            </Reveal>
             <div className="mt-12 grid gap-6 md:grid-cols-3">
-              {STEPS.map((s) => (
-                <div key={s.n} className="relative rounded-2xl border border-slate-200 p-6 text-center">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-lg font-extrabold text-white">{s.n}</span>
-                  <h3 className="mt-4 font-bold">{s.title}</h3>
-                  <p className="mt-1.5 text-sm">{s.text}</p>
-                </div>
+              {STEPS.map((s, i) => (
+                <Reveal key={s.n} delay={i * 150}>
+                  <div className="df-lift group relative h-full rounded-2xl border border-slate-200 p-6 text-center">
+                    <span className="df-icon mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-lg font-extrabold text-white">{s.n}</span>
+                    <h3 className="mt-4 font-bold">{s.title}</h3>
+                    <p className="mt-1.5 text-sm">{s.text}</p>
+                  </div>
+                </Reveal>
               ))}
             </div>
           </div>
@@ -255,16 +241,19 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
         {/* Planos */}
         <section id="planos" className="scroll-mt-20 bg-slate-50 py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <Reveal>
             <p className="text-center text-sm font-semibold uppercase tracking-wider text-blue-600">Planos</p>
             <h2 className="mt-2 text-center text-3xl font-extrabold tracking-tight sm:text-4xl">Um plano para cada tamanho de operação</h2>
             <p className="mx-auto mt-4 max-w-2xl text-center text-lg">Teste grátis por {trialDays} dias no plano Essencial, sem cartão. Troque de plano quando quiser, direto no sistema.</p>
+            </Reveal>
             {plans?.length ? (
               <div className={`mt-12 grid gap-6 ${plans.length >= 3 ? 'lg:grid-cols-3' : 'md:grid-cols-2'}`}>
-                {plans.map((p) => {
+                {plans.map((p, i) => {
                   const hot = p.code === recommended;
                   const feats = FEATURE_ORDER.filter((k) => p.features.includes(k));
                   return (
-                    <div key={p.code} className={`relative flex flex-col rounded-2xl bg-white p-7 shadow-sm ${hot ? 'ring-2 ring-blue-600 shadow-xl shadow-blue-600/10' : 'border border-slate-200'}`}>
+                    <Reveal key={p.code} delay={i * 120} className="h-full">
+                    <div className={`df-lift relative flex h-full flex-col rounded-2xl bg-white p-7 shadow-sm ${hot ? 'df-ring ring-2 ring-blue-600 shadow-xl shadow-blue-600/10' : 'border border-slate-200'}`}>
                       {hot && <span className="absolute -top-3 left-7 rounded-full bg-blue-600 px-3 py-1 text-xs font-bold text-white">Recomendado</span>}
                       <h3 className="text-xl font-extrabold">{p.name}</h3>
                       <p className="mt-4 flex items-end gap-1"><span className="text-4xl font-extrabold text-slate-900">{brl(p.priceMonthly)}</span><span className="pb-1 text-sm">/mês</span></p>
@@ -274,6 +263,7 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
                       </ul>
                       <a href={signup} className={`mt-8 rounded-xl py-3 text-center font-bold ${hot ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}>Começar teste grátis</a>
                     </div>
+                    </Reveal>
                   );
                 })}
               </div>
@@ -286,7 +276,10 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
         {/* Dúvidas */}
         <section id="duvidas" className="scroll-mt-20 py-20">
           <div className="mx-auto max-w-3xl px-4 sm:px-6">
+            <Reveal>
             <h2 className="text-center text-3xl font-extrabold tracking-tight sm:text-4xl">Perguntas frequentes</h2>
+            </Reveal>
+            <Reveal delay={100}>
             <div className="mt-10 divide-y divide-slate-200 rounded-2xl border border-slate-200">
               {FAQ.map(([q, a]) => (
                 <details key={q} className="group px-6 py-4 [&_summary::-webkit-details-marker]:hidden">
@@ -297,18 +290,23 @@ export function Landing({ plans, appUrl, trialDays = 14 }: { plans: PublicPlan[]
                 </details>
               ))}
             </div>
+            </Reveal>
           </div>
         </section>
 
         {/* Chamada final */}
         <section className="px-4 pb-20 sm:px-6">
-          <div className="mx-auto max-w-6xl overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 to-blue-500 px-6 py-14 text-center text-white sm:px-12">
-            <BarChart3 className="mx-auto h-10 w-10 text-blue-200" />
+          <Reveal>
+          <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 to-blue-500 px-6 py-14 text-center text-white sm:px-12">
+            <div className="df-drift pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-white/10" />
+            <div className="df-drift-rev pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-sky-300/15" />
+            <BarChart3 className="df-float relative mx-auto h-10 w-10 text-blue-200" />
             <h2 className="mx-auto mt-4 max-w-2xl text-3xl font-extrabold tracking-tight !text-white sm:text-4xl">Organize seu depósito ainda esta semana</h2>
             <p className="mx-auto mt-3 max-w-xl text-blue-100">{trialDays} dias grátis, sem cartão e sem compromisso. Em poucos minutos você já está vendendo.</p>
-            <a href={signup} className="mt-8 inline-flex items-center gap-2 rounded-xl bg-white px-7 py-3.5 font-bold text-blue-700 hover:bg-blue-50">Começar teste grátis <ArrowRight className="h-5 w-5" /></a>
+            <a href={signup} className="df-ring group relative mt-8 inline-flex items-center gap-2 rounded-xl bg-white px-7 py-3.5 font-bold text-blue-700 hover:bg-blue-50">Começar teste grátis <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" /></a>
             <p className="mt-6 flex items-center justify-center gap-2 text-sm text-blue-100"><Smartphone className="h-4 w-4" /> Funciona no computador, no tablet e no celular</p>
           </div>
+          </Reveal>
         </section>
       </main>
 
