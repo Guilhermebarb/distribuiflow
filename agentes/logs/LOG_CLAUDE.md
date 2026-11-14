@@ -2,6 +2,30 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-13 (Brasília) — Site de apresentação em distribuiflow.tech
+- **Pedido:** página profissional do sistema. Decisões do usuário: mostrar preços, botão principal "Teste grátis", contato só por e-mail.
+- **Pré-checagem:**
+  - suíte completa com 198 testes verdes (1 novo: `GET /api/public/plans`, só com dados de vitrine);
+  - página conferida localmente no computador e no celular, sem rolagem lateral; o botão do topo que quebrava linha foi corrigido;
+  - separação por endereço testada com cabeçalho Host.
+- **Execução:**
+  - commit 58cf495:
+    - `/` mostra o site fora do `app.` (planos lidos da API a cada 10 min, JSON-LD, Open Graph, canonical);
+    - o middleware leva as telas do sistema acessadas pelo domínio do site para `app.`, e o www para o domínio sem www;
+    - robots indexa só o site; sitemap.
+  - commit 695c9c9: `API_INTERNAL_URL` também em execução no container web. Sem isso, os planos não apareciam em produção (a variável só existia durante a montagem).
+  - **Caddy (servidor compartilhado):** copiado `/etc/caddy/Caddyfile.bak-*`, alterado **só** o bloco `distribuiflow.tech` (era um redirecionamento para `app.`, agora entrega o site, e o www redireciona para o domínio sem www); `caddy validate` ok e `systemctl reload caddy`.
+- **Pós-checagem:**
+  - backup do banco antes da publicação do código;
+  - `distribuiflow.tech` 200 com os planos e o botão "Começar teste grátis";
+  - www 301; `/login` 308 para `app.`; `app.` segue funcionando;
+  - renova 200, radar 401;
+  - CI verde em 695c9c9. O 58cf495 foi cancelado porque o commit seguinte chegou em cima; o código dele está contido no 695c9c9.
+- **Pendências/riscos:**
+  - o cadastro sempre começa no Essencial (a página informa isso);
+  - "sem taxa de implantação" foi retirado (é decisão comercial do usuário);
+  - a caixa de e-mail suporte@distribuiflow.tech precisa existir e ser lida.
+
 ## 2026-11-13 (Brasília) — Publicação G11 (PDV sem internet) e kit da marca
 - **Pedido:**
   - etapa G11;
