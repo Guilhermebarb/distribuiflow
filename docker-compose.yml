@@ -82,6 +82,9 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         API_INTERNAL_URL: http://api:3333
+    # Também em execução: a página inicial (site) busca os planos na API pelo endereço interno.
+    environment:
+      API_INTERNAL_URL: http://api:3333
     restart: unless-stopped
     depends_on:
       - api
