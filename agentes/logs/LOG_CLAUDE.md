@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 10:30 (fuso de Brasília) — Cloudflare na frente do DistribuiFlow
+- **Pedido:** ativar o Cloudflare (pendência P1 da auditoria); usuário criou a conta e autorizou a troca dos servidores de nome.
+- **Pré-checagem:** inventário do DNS (12 registros, inclusive e-mail da Hostinger); DNSSEC desligado; domínio registrado na Hostinger.
+- **Execução:** Cloudflare Free, registros importados, e-mail como "Somente DNS", SSL Completo (estrito). Caddy: trusted_proxies (IPs oficiais do Cloudflare) só nos 2 blocos do DistribuiFlow (Caddy 2.6 não aceita a opção global). Nameservers trocados via API da Hostinger para conrad/jamie.ns.cloudflare.com.
+- **Pós-checagem:** propagado no registro .tech e no 1.1.1.1; app/API/site 200 via Cloudflare (GRU), www 301, CSP preservada, webhook chega ao sistema, e-mail intacto, IP real registrado. **Incidente curto:** até a emissão do certificado de borda, HTTPS falhou para quem já resolvia pelo Cloudflare (minutos). **Falha encontrada e corrigida no teste:** com TRUST_PROXY=3 o IP forjado escapava do limite via Cloudflare; voltou para 2 e o teste passou nos dois caminhos (Cloudflare e direto).
+- **Pendências/riscos:** opcional restringir no Caddy os sites do DistribuiFlow a conexões do Cloudflare; não ligar Bot Fight Mode; manter a lista de IPs do Cloudflare atualizada no Caddyfile.
+
 ## 2026-11-14 08:40 (fuso de Brasília) — Remoção do price-radar e limpeza de disco
 - **Pedido:** retirar o price-radar, limpar tudo sobre ele e liberar espaço (confirmado pelo usuário: cópia final + exclusão + limpeza de caches).
 - **Pré-checagem:** levantamento: serviço systemd price-radar (usuário radar), /opt/price-radar (503 MB, banco + 14 backups), /root/radar.db, bloco no Caddy + certificado, chave SSH "price-radar"; sem containers/cron. Disco 78% (cache de build do Docker ~30 GB).
