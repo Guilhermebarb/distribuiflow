@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 06:20 (fuso de Brasília) — Tela de integração simplificada + página para desenvolvedores
+- **Pedido:** deixar a tela de API adequada para o cliente (dono de depósito, não programador).
+- **Pré-checagem:** build web ok; telas conferidas localmente; backup antes da publicação.
+- **Execução:** commit 8af9f65. Aba renomeada para "Conectar sistemas", com passo a passo, termos simples, erros em frases simples e aviso de plano. Guia técnico movido para a página pública distribuiflow.tech/desenvolvedores (incluída no sitemap). Só o web foi reconstruído.
+- **Pós-checagem:** /desenvolvedores 200 no domínio do site; app e site 200; renova 200; radar 401; sitemap atualizado.
+- **Pendências/riscos:** nenhuma nova.
+
 ## 2026-11-14 05:30 (fuso de Brasília) — API aberta (chaves de API e webhooks)
 - **Pedido:** seguir com a API aberta + webhooks.
 - **Pré-checagem:** suíte 212/212 no Postgres real; build web ok; teste local (chave criada, consulta pela chave, webhook cadastrado, tela conferida; dados de teste apagados); backup antes da publicação.
