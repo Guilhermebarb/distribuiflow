@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { timingSafeEqual } from 'node:crypto';
+import { API_KEY_SCOPES } from '@distribuiflow/shared';
 import { ALLOW_SUSPENDED, AUTH_ONLY, FEATURE, IS_PUBLIC, PERMS, PLATFORM_ADMIN, RequestContext } from '../../common/context';
 import { Forbidden } from '../../common/errors';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -36,6 +37,7 @@ export class AuthGuard implements CanActivate {
     const cookieToken = req.cookies?.[SESSION_COOKIE];
     const token = bearer ?? cookieToken;
     if (!token) throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'Sessão não encontrada. Faça login.' });
+    if (bearer?.startsWith('dfk_')) return this.apiKey(req, bearer, targets);
 
     // Proteção CSRF (double-submit) para autenticação via cookie.
     if (!bearer && !SAFE_METHODS.has(req.method)) {
@@ -97,8 +99,13 @@ export class AuthGuard implements CanActivate {
     const required = this.reflector.getAllAndOverride<string[]>(PERMS, targets) ?? [];
     const missing = required.filter((p) => !ctx.permissions.has(p));
     if (missing.length) throw new Forbidden(`Permissão necessária: ${missing.join(', ')}`);
+    this.checkFeature(targets, membership.tenant.subscription?.plan?.features.map((f) => f.featureKey) ?? []);
+    return true;
+  }
+
+  private checkFeature(targets: Parameters<Reflector['getAllAndOverride']>[1], features: string[]) {
     const feature = this.reflector.getAllAndOverride<string>(FEATURE, targets);
-    if (feature && !membership.tenant.subscription?.plan?.features.some((f) => f.featureKey === feature)) {
+    if (feature && !features.includes(feature)) {
       const which: Record<string, string> = {
         deliveries: 'Entregas e rotas fazem parte dos planos Pro e Business.',
         field_sales: 'Vendedor externo faz parte do plano Business.',
@@ -106,6 +113,46 @@ export class AuthGuard implements CanActivate {
         automations: 'Automações fazem parte do plano Business.',
       };
       throw new Forbidden(`${which[feature] ?? 'Recurso não incluído no plano contratado.'} Veja os planos em Configurações › Assinatura.`, 'PLAN_FEATURE');
+    }
+  }
+
+  /**
+   * Chave de API (integração de sistemas). Regras:
+   *  - só rotas que exigem permissão explícita (nada de rotas de login, conta ou painel da plataforma);
+   *  - permissões = as escolhidas na chave ∩ as permitidas para API ∩ as que a pessoa que criou ainda tem;
+   *  - a empresa precisa de um plano com integrações; empresa suspensa só consulta.
+   */
+  private async apiKey(req: Request & { ctx?: RequestContext }, token: string, targets: Parameters<Reflector['getAllAndOverride']>[1]) {
+    const key = await this.prisma.apiKey.findUnique({ where: { tokenHash: sha256(token) } });
+    if (!key || key.revokedAt) throw new UnauthorizedException({ code: 'API_KEY_INVALID', message: 'Chave de API inválida ou revogada.' });
+    const required = this.reflector.getAllAndOverride<string[]>(PERMS, targets) ?? [];
+    if (this.reflector.getAllAndOverride<boolean>(PLATFORM_ADMIN, targets) || this.reflector.getAllAndOverride<boolean>(AUTH_ONLY, targets) || !required.length) {
+      throw new Forbidden('Esta rota não está disponível para chaves de API.', 'API_KEY_ROUTE');
+    }
+    const membership = await this.prisma.membership.findUnique({
+      where: { tenantId_userId: { tenantId: key.tenantId, userId: key.createdById } },
+      include: { user: { select: { name: true, active: true } }, tenant: { select: { status: true, subscription: { select: { planId: true, plan: { select: { features: { where: { enabled: true }, select: { featureKey: true } } } } } } } }, role: { select: { permissions: { select: { permissionKey: true } } } } },
+    });
+    if (!membership?.active || !membership.user.active) {
+      throw new UnauthorizedException({ code: 'API_KEY_OWNER_INACTIVE', message: 'A pessoa que criou esta chave não tem mais acesso à empresa. Crie uma nova chave.' });
+    }
+    if (membership.tenant.status === 'CANCELLED') throw new Forbidden('Empresa cancelada', 'TENANT_CANCELLED');
+    if (membership.tenant.status === 'SUSPENDED' && !SAFE_METHODS.has(req.method)) throw new Forbidden('Empresa suspensa: acesso somente para consulta', 'TENANT_SUSPENDED');
+    if (membership.tenant.subscription && !membership.tenant.subscription.planId && !SAFE_METHODS.has(req.method)) throw new Forbidden('Nenhum plano ativo.', 'NO_PLAN');
+    const features = membership.tenant.subscription?.plan?.features.map((f) => f.featureKey) ?? [];
+    if (!features.includes('integrations')) throw new Forbidden('A API aberta faz parte dos planos Pro e Business. Veja os planos em Configurações › Assinatura.', 'PLAN_FEATURE');
+    const rolePerms = new Set(membership.role.permissions.map((p) => p.permissionKey));
+    const permissions = new Set(key.scopes.filter((s) => rolePerms.has(s) && (API_KEY_SCOPES as string[]).includes(s)));
+    const missing = required.filter((p) => !permissions.has(p));
+    if (missing.length) throw new Forbidden(`A chave de API não tem a permissão: ${missing.join(', ')}`);
+    this.checkFeature(targets, features);
+
+    req.ctx = {
+      userId: key.createdById, userName: `API: ${key.name}`, sessionId: '', tenantId: key.tenantId, permissions,
+      roleKey: 'api', isPlatformAdmin: false, ip: req.ip, apiKeyId: key.id,
+    };
+    if (!key.lastUsedAt || Date.now() - key.lastUsedAt.getTime() > 5 * 60_000) {
+      await this.prisma.apiKey.update({ where: { id: key.id }, data: { lastUsedAt: new Date(), lastUsedIp: req.ip ?? null } });
     }
     return true;
   }

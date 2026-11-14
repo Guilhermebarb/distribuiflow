@@ -45,6 +45,7 @@ import { pixProviderFactory } from './modules/payments/pix.provider';
 import { LookupController } from './modules/integrations/lookup.controller';
 import { LookupService } from './modules/integrations/lookup.service';
 import { BarcodeInfoService } from './modules/catalog/barcode-info';
+import { ApiKeysController, ApiKeysService, OutboundWebhooksController, WebhooksService } from './modules/integrations/open-api';
 import { ReconciliationController } from './modules/integrations/reconciliation.controller';
 import { ReconciliationService } from './modules/integrations/reconciliation.service';
 import { WhatsappController, WhatsappIntegrationController, WhatsappService, WhatsappWebhookController } from './modules/integrations/whatsapp';
@@ -88,7 +89,7 @@ class HealthController {
   ],
   controllers: [
     HealthController, AuthController, UsersController, RolesController, SettingsController,
-    ProductsController, CategoriesController, PriceListsController, CustomersController, SuppliersController,
+    ApiKeysController, OutboundWebhooksController, ProductsController, CategoriesController, PriceListsController, CustomersController, SuppliersController,
     StockController, PurchasesController, CashController, SalesController, PaymentsController, WebhooksController,
     FinanceController, ReportsController, DashboardController, FiscalController, PlatformController,
     LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, PublicPlansController, FilesController, OnboardingController, AutomationsController, WarehousesController, CollectionController, DeliveriesController, FieldSalesController, AccountingController, DeliveryZonesController, PromotionsController, CommissionsController, LoyaltyController, ContainersController, AssetsController, LabelsController, InventoryCountController, TabsController, ReceivedInvoicesController,
@@ -96,7 +97,7 @@ class HealthController {
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
-    CashService, SalesService, PaymentsService, ReportsService, LookupService, BarcodeInfoService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, FilesService, OnboardingService, AutomationsService,
+    CashService, SalesService, PaymentsService, ReportsService, LookupService, BarcodeInfoService, ApiKeysService, WebhooksService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, FilesService, OnboardingService, AutomationsService,
     WhatsappService, MercadoPagoService, IfoodService, CollectionService, DeliveriesService, FieldSalesService, AccountingService, DeliveryZonesService, PromotionsService, KitsService, CommissionsService, LoyaltyService, ContainersService, AssetsService, LabelsService, InventoryCountService, TabsService, ReceivedInvoicesService,
     { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
     { provide: APP_GUARD, useClass: ThrottlerGuard },

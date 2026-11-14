@@ -2,6 +2,7 @@ import { Global, Injectable, Module } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { RequestContext } from './context';
+import { enqueueWebhooks } from '../modules/integrations/webhook-outbox';
 
 const SENSITIVE = /(password|senha|token|secret|mfa|card|cvv)/i;
 
@@ -18,7 +19,7 @@ export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
   async log(
-    ctx: Pick<RequestContext, 'tenantId' | 'userId' | 'ip'> | null,
+    ctx: (Pick<RequestContext, 'tenantId' | 'userId' | 'ip'> & { apiKeyId?: string }) | null,
     action: string,
     entity: string,
     entityId?: string | null,
@@ -26,6 +27,8 @@ export class AuditService {
     tx?: Tx,
   ) {
     const db = tx ?? this.prisma;
+    // Ação feita por integração: fica marcada na auditoria com a chave usada.
+    if (ctx?.apiKeyId) data = { ...((data && typeof data === 'object' && !Array.isArray(data)) ? data : data === undefined ? {} : { value: data }), viaApiKey: ctx.apiKeyId };
     await db.auditLog.create({
       data: {
         tenantId: ctx?.tenantId || null,
@@ -37,6 +40,7 @@ export class AuditService {
         data: data === undefined ? undefined : (JSON.parse(JSON.stringify(scrub(data))) as Prisma.InputJsonValue),
       },
     });
+    if (ctx?.tenantId) await enqueueWebhooks(db, ctx.tenantId, action, entity, entityId ?? null, data === undefined ? undefined : scrub(data));
   }
 }
 

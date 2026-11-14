@@ -10,6 +10,8 @@ export interface RequestContext {
   roleKey?: string;
   isPlatformAdmin: boolean;
   ip?: string;
+  /** Preenchido quando a requisição vem de uma chave de API (integração), e não de uma pessoa logada. */
+  apiKeyId?: string;
 }
 
 export const IS_PUBLIC = 'df:public';

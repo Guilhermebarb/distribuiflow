@@ -1,4 +1,5 @@
 'use client';
+import { OpenApiSettings } from '@/components/open-api';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -175,7 +176,7 @@ function SettingsInner() {
   const params = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') ?? 'empresa');
   const { data, isLoading } = useQuery({ queryKey: ['settings'], queryFn: () => api('/settings') });
-  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['modulos', 'Módulos'], ['integracoes', 'Integrações'], ['automacoes', 'Automações'], ['assinatura', 'Assinatura']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
+  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['modulos', 'Módulos'], ['integracoes', 'Integrações'], ['api', 'API e webhooks'], ['automacoes', 'Automações'], ['assinatura', 'Assinatura']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
   return (
     <div>
       <PageHeader title="Configurações" />
@@ -190,6 +191,7 @@ function SettingsInner() {
         {tab === 'automacoes' && <div className="space-y-4"><AutomationsCard />{(mods.wholesale || mods.field) && <CollectionCard />}</div>}
         {tab === 'modulos' && <ModulesCard />}
         {tab === 'integracoes' && <div className="space-y-4"><AsaasCard />{mods.counter && <MercadoPagoCard />}<WhatsappCard />{mods.delivery && <IfoodCard />}</div>}
+        {tab === 'api' && <OpenApiSettings />}
         {tab === 'seguranca' && <Security />}
         {tab === 'auditoria' && <Audit />}
       </>}

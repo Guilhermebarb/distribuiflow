@@ -2180,3 +2180,62 @@ model SupplierProductLink {
   @@unique([tenantId, supplierId, supplierCode])
   @@map("supplier_product_links")
 }
+
+/// Chave de API da empresa (integração de sistemas). Só o hash fica gravado; a chave aparece uma vez.
+model ApiKey {
+  id          String    @id @default(cuid())
+  tenantId    String
+  name        String
+  /// Início da chave, para o cliente reconhecer qual é (ex.: dfk_a1b2c3d4)
+  prefix      String
+  tokenHash   String    @unique
+  scopes      String[]
+  createdById String
+  lastUsedAt  DateTime?
+  lastUsedIp  String?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, createdAt])
+  @@map("api_keys")
+}
+
+/// Endereço que recebe os eventos da empresa (webhook), assinado com HMAC-SHA256.
+model WebhookEndpoint {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  url                 String
+  description         String?
+  events              String[]
+  secretEnc           String
+  active              Boolean  @default(true)
+  consecutiveFailures Int      @default(0)
+  disabledReason      String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([tenantId, active])
+  @@map("webhook_endpoints")
+}
+
+/// Fila de envio dos eventos (gravada junto com a ação, enviada pela rotina com novas tentativas).
+model WebhookDelivery {
+  id             String    @id @default(cuid())
+  tenantId       String
+  endpointId     String
+  eventId        String
+  event          String
+  payload        Json
+  /// PENDING | DELIVERED | FAILED
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  lastStatusCode Int?
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@index([tenantId, endpointId, createdAt])
+  @@map("webhook_deliveries")
+}
