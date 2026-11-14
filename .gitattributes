@@ -5,3 +5,4 @@
 *.ico binary
 # Planilhas do Buffer: manter exatamente como o modelo oficial (CRLF + BOM)
 marketing/linkedin/buffer/*.csv -text
+marketing/social/buffer/*.csv -text
