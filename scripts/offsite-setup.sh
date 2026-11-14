@@ -10,27 +10,30 @@ umask 077
 REMOTE=distribuiflow-offsite
 ENV_FILE=/root/.config/distribuiflow-offsite.env
 command -v rclone >/dev/null || { echo "rclone não instalado (apt-get install -y rclone)"; exit 1; }
+# Lê um valor obrigatório; com "oculto", nada aparece na tela (colar com o botão direito ou Ctrl+Shift+V e dar Enter).
+ask() { local v=""; while [ -z "$v" ]; do if [ "${3:-}" = oculto ]; then read -rsp "$1" v; echo; [ -n "$v" ] && echo "(recebido: ${#v} caracteres)"; else read -rp "$1" v; fi; [ -z "$v" ] && echo "Vazio — tente de novo."; done; printf -v "$2" '%s' "$v"; }
+# Se algo falhar, não deixa configuração pela metade.
+trap 'rclone config delete "$REMOTE" >/dev/null 2>&1 || true; rm -f "$ENV_FILE"; echo "Configuração NÃO salva. Corrija e rode de novo."' ERR
 
 echo "Destino da cópia externa:"
 echo "  1) Backblaze B2   (recomendado)"
 echo "  2) Outro compatível com S3 (Cloudflare R2, Amazon S3, Wasabi)"
 read -rp "Escolha [1/2]: " OPT
 
-read -rp "Nome do bucket: " BUCKET
-[ -n "$BUCKET" ] || { echo "Bucket obrigatório"; exit 1; }
+ask "Nome do bucket: " BUCKET
 
 mkdir -p /root/.config/rclone
 rclone config delete "$REMOTE" >/dev/null 2>&1 || true
 if [ "$OPT" = "1" ]; then
-  read -rp "keyID da chave de aplicação: " KEYID
-  read -rsp "applicationKey (não aparece ao digitar): " APPKEY; echo
+  ask "keyID da chave de aplicação: " KEYID
+  ask "applicationKey (não aparece ao colar — cole e dê Enter): " APPKEY oculto
   rclone config create "$REMOTE" b2 account="$KEYID" key="$APPKEY" hard_delete=false >/dev/null
 else
-  read -rp "Provedor (Cloudflare, AWS, Wasabi, Other): " PROVIDER
+  ask "Provedor (Cloudflare, AWS, Wasabi, Other): " PROVIDER
   read -rp "Endpoint (ex.: https://<conta>.r2.cloudflarestorage.com; vazio para AWS): " ENDPOINT
   read -rp "Região (ex.: auto, us-east-1): " REGION
-  read -rp "Access Key ID: " AKID
-  read -rsp "Secret Access Key (não aparece ao digitar): " SAK; echo
+  ask "Access Key ID: " AKID
+  ask "Secret Access Key (não aparece ao colar — cole e dê Enter): " SAK oculto
   rclone config create "$REMOTE" s3 provider="$PROVIDER" access_key_id="$AKID" secret_access_key="$SAK" \
     region="$REGION" ${ENDPOINT:+endpoint="$ENDPOINT"} no_check_bucket=true >/dev/null
 fi
@@ -38,9 +41,6 @@ unset APPKEY SAK || true
 chmod 600 /root/.config/rclone/rclone.conf
 
 TARGET="$REMOTE:$BUCKET/distribuiflow"
-printf 'OFFSITE_TARGET=%s\n' "$TARGET" > "$ENV_FILE"
-chmod 600 "$ENV_FILE"
-
 echo "== Testando envio…"
 T="/tmp/df-offsite-teste-$(date +%s).txt"
 echo "teste de envio DistribuiFlow $(date -u)" > "$T"
@@ -60,6 +60,9 @@ else
   echo "OK: exclusão recusada (a chave não tem permissão de apagar)"
 fi
 rm -f "$T"
+trap - ERR
+printf 'OFFSITE_TARGET=%s\n' "$TARGET" > "$ENV_FILE"
+chmod 600 "$ENV_FILE"
 
 echo "== Enviando o backup de agora…"
 cd "$(dirname "$0")/.." && ./scripts/backup.sh | tail -4
