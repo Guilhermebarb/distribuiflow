@@ -114,6 +114,10 @@ Regra: falha **crítica** barra o CI. Altas e moderadas são analisadas uma a um
 | Erro humano, registro apagado ou banco corrompido | Backup diário local (`backups/`, 14 dias) | até 24 h | ~30 min |
 | Perda da VPS ou ransomware no servidor | Cópia externa cifrada diária (após ativar o destino) · cópia semanal da Hostinger | 24 h (cópia externa) · até 7 dias (só Hostinger) | 1 a 2 h |
 
+**Cópia externa ativa desde 14/11/2026:** Backblaze B2, bucket `distribuiflow-backups-2611` (US West, privado, criptografia do provedor, Object Lock de 30 dias), envio e conferência OK.
+
+**Risco aceito pelo responsável (14/11/2026):** a chave de aplicação do B2 em uso apareceu numa captura de tela durante a configuração. Por decisão do responsável, ela **não** foi trocada. Atenuantes: a chave só acessa esse bucket; os arquivos estão cifrados com chave que fica fora do servidor (quem tiver a chave do B2 não consegue ler); o Object Lock impede apagar versões por 30 dias. Risco residual: uso de espaço ou cobrança indevida e "ocultação" de arquivos (recuperáveis pelas versões). **Para trocar a qualquer momento:** apagar a chave em Backblaze › Application Keys, criar outra e rodar `bash scripts/offsite-setup.sh`.
+
 **Restaurar a partir da cópia externa:** baixar `distribuiflow-<data>.dump.age` do bucket → `age -d -i chave-privada-backup-distribuiflow.txt -o arquivo.dump distribuiflow-<data>.dump.age` → seguir os passos abaixo a partir do 1.
 
 **Restaurar o banco a partir do backup local** (sem tocar na produção primeiro):
