@@ -43,6 +43,8 @@ export default async function Home() {
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'DistribuiFlow', applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web', description: DESCRIPTION, url: SITE_URL,
+    provider: { '@type': 'Organization', name: 'DistribuiFlow', url: SITE_URL, email: 'suporte@distribuiflow.tech',
+      contactPoint: { '@type': 'ContactPoint', telephone: '+55-61-99365-2073', contactType: 'customer support', availableLanguage: 'Portuguese' } },
     ...(data?.plans?.length ? { offers: data.plans.map((p) => ({ '@type': 'Offer', name: p.name, price: Number(p.priceMonthly).toFixed(2), priceCurrency: 'BRL' })) } : {}),
   };
   return (

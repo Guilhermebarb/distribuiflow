@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PERMISSIONS, API_KEY_SCOPES, WEBHOOK_EVENTS } from '@distribuiflow/shared';
 import { Logo } from '@/components/logo';
+import { SUPPORT_WHATSAPP_LABEL, whatsappSupport } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'API para desenvolvedores',
@@ -143,7 +144,7 @@ export default function Page() {
           <p className="text-sm text-muted">Usuários, configurações, assinatura, caixa e notas fiscais não ficam disponíveis por chave de API.</p>
         </section>
 
-        <p className="border-t border-base pt-4 text-sm text-muted">Dúvidas técnicas: <a className="text-brand" href="mailto:suporte@distribuiflow.tech">suporte@distribuiflow.tech</a></p>
+        <p className="border-t border-base pt-4 text-sm text-muted">Dúvidas técnicas: <a className="text-brand" href="mailto:suporte@distribuiflow.tech">suporte@distribuiflow.tech</a> · <a className="text-brand" target="_blank" rel="noreferrer" href={whatsappSupport('Olá! Tenho uma dúvida técnica sobre a API do DistribuiFlow.')}>WhatsApp {SUPPORT_WHATSAPP_LABEL}</a></p>
       </main>
     </div>
   );

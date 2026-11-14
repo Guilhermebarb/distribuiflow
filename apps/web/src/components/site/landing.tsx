@@ -3,6 +3,7 @@ import {
   Printer, QrCode, Recycle, ScanBarcode, Sheet, ShoppingCart, Smartphone, Target, Wine, Zap,
 } from 'lucide-react';
 import { AnimatedPdv, Reveal, Segment, SegmentCarousel } from './motion';
+import { SUPPORT_WHATSAPP_LABEL, whatsappSupport } from '@/lib/site';
 
 /** Site público do DistribuiFlow (distribuiflow.tech). Componente de servidor: sem JavaScript no navegador. */
 export type PublicPlan = { code: string; name: string; priceMonthly: string; maxUsers: number | null; features: string[] };
@@ -105,6 +106,11 @@ export function Landing({ plans, appUrl, trialDays = 14, yearlyMonths = 10, foun
   return (
     <div className="min-h-screen bg-white text-slate-700 [&_h1]:text-slate-900 [&_h2]:text-slate-900 [&_h3]:text-slate-900">
       <noscript><style>{'.df-reveal{opacity:1!important;transform:none!important}'}</style></noscript>
+      {/* Contato rápido: conversa no WhatsApp do suporte (ícone genérico de conversa, sem logo de terceiros). */}
+      <a href={whatsappSupport('Olá! Quero conhecer o DistribuiFlow.')} target="_blank" rel="noreferrer" aria-label="Fale conosco no WhatsApp"
+        className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-3.5 font-bold text-white shadow-xl shadow-emerald-600/30 transition hover:scale-105 hover:bg-emerald-600">
+        <MessageCircle className="h-6 w-6" /><span className="hidden sm:inline">Fale conosco no WhatsApp</span>
+      </a>
       {/* Topo */}
       <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
@@ -269,7 +275,7 @@ export function Landing({ plans, appUrl, trialDays = 14, yearlyMonths = 10, foun
             {founder && founder.slotsLeft > 0 && (
               <p className="mx-auto mt-6 max-w-2xl rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3 text-center text-sm text-amber-900">
                 <b>Oferta de lançamento — cliente fundador:</b> {founder.pct}% de desconto nas {founder.charges} primeiras mensalidades.{' '}
-                Restam <b>{founder.slotsLeft} de 5 vagas</b>. <a className="font-semibold underline" href="mailto:suporte@distribuiflow.tech?subject=Quero%20ser%20cliente%20fundador">Quero uma vaga</a>
+                Restam <b>{founder.slotsLeft} de 5 vagas</b>. <a className="font-semibold underline" target="_blank" rel="noreferrer" href={whatsappSupport('Olá! Quero uma vaga de cliente fundador do DistribuiFlow.')}>Quero uma vaga</a>
               </p>
             )}
             </Reveal>
@@ -361,6 +367,7 @@ export function Landing({ plans, appUrl, trialDays = 14, yearlyMonths = 10, foun
           <div className="text-sm">
             <p className="font-semibold text-slate-900">Contato e legal</p>
             <ul className="mt-3 space-y-2">
+              <li><a href={whatsappSupport('Olá! Quero conhecer o DistribuiFlow.')} target="_blank" rel="noreferrer" className="hover:text-blue-600">WhatsApp {SUPPORT_WHATSAPP_LABEL}</a></li>
               <li><a href="mailto:suporte@distribuiflow.tech" className="hover:text-blue-600">suporte@distribuiflow.tech</a></li>
               <li><a href="/termos" className="hover:text-blue-600">Termos de uso</a></li>
               <li><a href="/privacidade" className="hover:text-blue-600">Política de privacidade</a></li>

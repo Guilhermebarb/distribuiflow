@@ -1,5 +1,6 @@
 'use client';
-import { ChevronDown, LifeBuoy, Mail, Search } from 'lucide-react';
+import { ChevronDown, LifeBuoy, Mail, MessageCircle, Search } from 'lucide-react';
+import { SUPPORT_WHATSAPP_LABEL, whatsappSupport } from '@/lib/site';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Card, Input, PageHeader } from '@/components/ui';
@@ -55,7 +56,8 @@ export default function HelpPage() {
       <Card className="mt-6">
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <LifeBuoy className="h-5 w-5 text-brand" />
-          <p className="flex-1">Não achou o que precisava? Escreva para o suporte informando a tela e, se houver, o código do erro.</p>
+          <p className="flex-1">Não achou o que precisava? Fale com o suporte informando a tela e, se houver, o código do erro.</p>
+          <a href={whatsappSupport()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-green-700 dark:text-green-400"><MessageCircle className="h-4 w-4" /> WhatsApp {SUPPORT_WHATSAPP_LABEL}</a>
           <a href="mailto:suporte@distribuiflow.tech" className="inline-flex items-center gap-1 font-medium text-brand"><Mail className="h-4 w-4" /> suporte@distribuiflow.tech</a>
         </div>
       </Card>

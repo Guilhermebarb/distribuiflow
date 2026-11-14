@@ -1,4 +1,5 @@
 'use client';
+import { SUPPORT_WHATSAPP_LABEL, whatsappSupport } from '@/lib/site';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, ChevronRight, Circle, LifeBuoy, X } from 'lucide-react';
 import Link from 'next/link';
@@ -33,7 +34,7 @@ export function OnboardingCard() {
           </Link>
         ))}
       </div>
-      <p className="mt-3 flex items-center gap-2 text-xs text-muted"><LifeBuoy className="h-4 w-4" /> Dúvidas? Veja a <Link href="/ajuda" className="text-brand">central de ajuda</Link> ou escreva para suporte@distribuiflow.tech.</p>
+      <p className="mt-3 flex items-center gap-2 text-xs text-muted"><LifeBuoy className="h-4 w-4" /> Dúvidas? Veja a <Link href="/ajuda" className="text-brand">central de ajuda</Link> ou chame o suporte no <a href={whatsappSupport()} target="_blank" rel="noreferrer" className="text-brand">WhatsApp {SUPPORT_WHATSAPP_LABEL}</a>.</p>
     </Card>
   );
 }

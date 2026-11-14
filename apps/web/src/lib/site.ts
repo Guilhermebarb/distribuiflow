@@ -21,3 +21,9 @@ export function isSitePath(path: string) {
     path.startsWith('/_next/') || path.startsWith('/marca/') || path.startsWith('/icons/') || path.startsWith('/site/')
   );
 }
+
+/** Suporte do DistribuiFlow pelo WhatsApp (conversa comum no celular; não é a integração oficial da Meta). */
+export const SUPPORT_WHATSAPP = '5561993652073';
+export const SUPPORT_WHATSAPP_LABEL = '(61) 99365-2073';
+export const whatsappSupport = (message = 'Olá! Preciso de ajuda com o DistribuiFlow.') =>
+  `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(message)}`;
