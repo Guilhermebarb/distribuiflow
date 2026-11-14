@@ -43,7 +43,9 @@ jobs:
       - name: Segurança — dependências com falha CRÍTICA conhecida barram o envio
         run: npm audit --omit=dev --audit-level=critical
       - name: Segurança — assinaturas dos pacotes baixados (procedência)
-        run: npm audit signatures
+        # npm 10 (o que vem com o Node 22) não conhece as chaves de assinatura mais novas do registro;
+        # usa uma versão fixa e recente do npm só para esta verificação (não desliga a checagem).
+        run: npx --yes npm@11.13.0 audit signatures
       - name: Pacote compartilhado (build + testes)
         run: npm run build:shared && npm test -w @distribuiflow/shared
       - name: Typecheck da API (o build do Next também verifica os tipos do frontend)
