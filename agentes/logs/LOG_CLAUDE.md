@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 09:45 (fuso de Brasília) — Backup externo cifrado (P0)
+- **Pedido:** seguir com a cópia externa e cifrada dos backups.
+- **Pré-checagem:** backups só locais e sem cifragem; cópia semanal da Hostinger como única cópia fora do servidor.
+- **Execução:** commit 7bf4898. age + rclone (apt). Par de chaves gerado em /dev/shm; chave privada copiada direto para o PC do usuário (C:\Users\guimc\DistribuiFlow-chave-backup, fora do repositório, sem passar pelo chat); chave pública em scripts/backup-recipient.txt. backup.sh cifra dump e fotos e envia (quando configurado) com conferência; offsite-setup.sh para o usuário configurar o destino com chaves ocultas e testar que a chave não apaga; watchdog avisa falha/atraso.
+- **Pós-checagem:** sem chave não abre; com chave idêntico (sha256); restauração a partir da cópia aberta OK; chave privada apagada do servidor (shred); pasta offsite 700.
+- **Pendências/riscos:** usuário criar conta (Backblaze B2 com Object Lock), rodar offsite-setup.sh e guardar a chave privada em pendrive/gerenciador de senhas.
+
 ## 2026-11-14 09:10 (fuso de Brasília) — SSH só por chave + fail2ban
 - **Pedido:** aplicar o endurecimento do SSH (P0 da auditoria), autorizado pelo usuário ("Sim, aplicar").
 - **Pré-checagem:** 30 dias de log: 276 logins, todos por chave (DistribuiFlow, renova, price-radar); drop-in da instalação ligava senha (50-cloud-init.conf).

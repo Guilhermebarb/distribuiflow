@@ -38,7 +38,7 @@ Legenda: **C** = confirmado na auditoria · **P** = risco potencial.
 | # | Ameaça / falha | Componente | Impacto | Prob. | Nível | Situação | Prioridade |
 |---|---|---|---|---|---|---|---|
 | 1 | SSH aceitava **senha** e login direto como root; sem fail2ban | Servidor | Tomada total do servidor (3 projetos) | Média | **Crítico (C)** | **Corrigido em 14/11** (§3) | P0 |
-| 2 | Backups diários só no mesmo servidor e sem criptografia | Backup | Perda de até 7 dias em ransomware ou perda da VPS | Média | **Alto (C)** | Parcial: permissões corrigidas; cópia externa cifrada pendente (§6) | P0 |
+| 2 | Backups diários só no mesmo servidor e sem criptografia | Backup | Perda de até 7 dias em ransomware ou perda da VPS | Média | **Alto (C)** | Cifragem e envio **implementados e testados**; falta só o responsável criar o destino e rodar `offsite-setup.sh` (§6) | P0 |
 | 3 | Auditoria podia ser alterada ou apagada pela aplicação | Banco | Invasor apaga os rastros | Baixa | Alto (C) | **Corrigido** | P1 |
 | 4 | Sem detecção de ataques nem alertas de segurança | API | Ataque passa despercebido | Média | Alto (C) | **Corrigido** | P1 |
 | 5 | Containers sem `no-new-privileges`, capacidades, limites de memória e processos | Docker | Escalada dentro do container; um serviço derruba os outros | Baixa | Médio (C) | **Corrigido** | P1 |
@@ -74,6 +74,8 @@ Legenda: **C** = confirmado na auditoria · **P** = risco potencial.
 
 | **SSH só por chave** (`PasswordAuthentication no`, `PermitRootLogin prohibit-password`, `MaxAuthTries 3`, `LoginGraceTime 30`, sem X11 e sem encaminhamento de agente) com retorno automático armado durante a mudança; **fail2ban** (ban de 1 h após 5 falhas em 10 min, crescente até 1 semana, via UFW) | `/etc/ssh/sshd_config.d/00-hardening.conf`, `/etc/fail2ban/jail.d/00-distribuiflow.local` | Conexão nova por chave OK; senha recusada (`Permission denied (publickey)`); filtro validado contra o log real (3 tentativas de robôs reconhecidas) |
 
+| **Cópia externa cifrada**: cada backup diário também é cifrado com chave **pública** (age: X25519 + ChaCha20-Poly1305); o servidor não consegue abrir; a chave privada ficou só com o responsável (fora do servidor). Envio por rclone com conferência; chave de envio sem permissão de apagar + Object Lock no bucket; a vigia avisa falha ou atraso | `scripts/backup.sh`, `scripts/offsite-setup.sh`, `scripts/backup-recipient.txt`, `scripts/watchdog.sh` | Sem a chave não abre; com a chave, idêntico ao original (sha256); **restauração a partir da cópia aberta OK**; chave privada apagada do servidor (`shred`) |
+
 **Testes executados:** suíte completa da API com **218/218 aprovados** no PostgreSQL real (inclui isolamento entre empresas, autorização, chaves de API, webhooks, monitor de segurança e auditoria só-inclusão), build do web, CI (testes + build das imagens + teste de fumaça) verde.
 
 **Como desfazer (rollback):** cada item é um commit pequeno e reversível (`git revert 866e292` + publicação). No banco: `GRANT UPDATE, DELETE ON audit_logs TO distribuiflow_app` e `ALTER ROLE df_app_test LOGIN`. No servidor, o backup é feito antes de cada publicação.
@@ -98,7 +100,7 @@ Regra: falha **crítica** barra o CI. Altas e moderadas são analisadas uma a um
 ## 6. Pendências que dependem de autorização ou decisão do responsável
 
 1. ~~(P0) Endurecer o SSH + fail2ban~~ — **feito em 14/11** (ver §3). Para desfazer: apagar `/etc/ssh/sshd_config.d/00-hardening.conf` e `systemctl reload ssh`. Acesso de emergência: terminal web da Hostinger. Para liberar um IP bloqueado: `fail2ban-client set sshd unbanip <IP>`.
-2. **(P0) Cópia externa diária e cifrada dos backups** (ex.: Backblaze B2, Amazon S3 com Object Lock ou Cloudflare R2), cifrada com chave pública e com a chave privada **fora** do servidor. Depende de escolher o destino e criar a conta.
+2. **(P0) Ativar o destino da cópia externa** — a cifragem já roda todo dia. Falta: criar a conta (recomendado Backblaze B2, bucket privado com **Object Lock**, chave restrita ao bucket **sem** `deleteFiles`) e rodar `bash scripts/offsite-setup.sh` no terminal web da Hostinger. **Chave privada:** `C:\Users\guimc\DistribuiFlow-chave-backup` — guardar cópia em pendrive e no gerenciador de senhas.
 3. **(P1) Reiniciar o servidor** para ativar o kernel atualizado: cerca de 1 a 2 minutos fora do ar para os 3 projetos. Escolher uma janela de madrugada.
 4. **(P1) WAF / proteção contra DDoS na borda**: Cloudflare (plano gratuito) na frente dos domínios. Exige mudar os servidores de DNS do domínio. Depois disso, ajustar `trust proxy` e liberar as portas 80 e 443 só para os IPs da Cloudflare.
 5. **(P2) Firewall de rede da Hostinger** (fora da VPS), só com 22, 80 e 443, como segunda camada além do UFW.
@@ -110,7 +112,9 @@ Regra: falha **crítica** barra o CI. Altas e moderadas são analisadas uma a um
 | Cenário | Cópia usada | RPO (dados perdidos no pior caso) | RTO (tempo para voltar) |
 |---|---|---|---|
 | Erro humano, registro apagado ou banco corrompido | Backup diário local (`backups/`, 14 dias) | até 24 h | ~30 min |
-| Perda da VPS ou ransomware no servidor | Cópia semanal da Hostinger (outro servidor) | **até 7 dias** (vira 24 h com a pendência 2) | 1 a 2 h |
+| Perda da VPS ou ransomware no servidor | Cópia externa cifrada diária (após ativar o destino) · cópia semanal da Hostinger | 24 h (cópia externa) · até 7 dias (só Hostinger) | 1 a 2 h |
+
+**Restaurar a partir da cópia externa:** baixar `distribuiflow-<data>.dump.age` do bucket → `age -d -i chave-privada-backup-distribuiflow.txt -o arquivo.dump distribuiflow-<data>.dump.age` → seguir os passos abaixo a partir do 1.
 
 **Restaurar o banco a partir do backup local** (sem tocar na produção primeiro):
 1. `./scripts/restore-test.sh backups/<arquivo>.dump`: valida o arquivo num banco temporário.
