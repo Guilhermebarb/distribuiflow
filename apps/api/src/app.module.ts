@@ -44,6 +44,7 @@ import { PaymentsService, PIX_PROVIDER } from './modules/payments/payments.servi
 import { pixProviderFactory } from './modules/payments/pix.provider';
 import { LookupController } from './modules/integrations/lookup.controller';
 import { LookupService } from './modules/integrations/lookup.service';
+import { BarcodeInfoService } from './modules/catalog/barcode-info';
 import { ReconciliationController } from './modules/integrations/reconciliation.controller';
 import { ReconciliationService } from './modules/integrations/reconciliation.service';
 import { WhatsappController, WhatsappIntegrationController, WhatsappService, WhatsappWebhookController } from './modules/integrations/whatsapp';
@@ -95,7 +96,7 @@ class HealthController {
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
-    CashService, SalesService, PaymentsService, ReportsService, LookupService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, FilesService, OnboardingService, AutomationsService,
+    CashService, SalesService, PaymentsService, ReportsService, LookupService, BarcodeInfoService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, FilesService, OnboardingService, AutomationsService,
     WhatsappService, MercadoPagoService, IfoodService, CollectionService, DeliveriesService, FieldSalesService, AccountingService, DeliveryZonesService, PromotionsService, KitsService, CommissionsService, LoyaltyService, ContainersService, AssetsService, LabelsService, InventoryCountService, TabsService, ReceivedInvoicesService,
     { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
     { provide: APP_GUARD, useClass: ThrottlerGuard },

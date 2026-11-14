@@ -1642,6 +1642,18 @@ model MfaChallenge {
 }
 
 /// Configurações globais da plataforma (ex.: SMTP do sistema). Valores sensíveis são cifrados.
+/// Memória da plataforma das consultas por código de barras (dado público de produto, sem empresa).
+model BarcodeCatalog {
+  gtin        String   @id
+  found       Boolean
+  data        Json?
+  source      String?
+  triedCosmos Boolean  @default(false)
+  fetchedAt   DateTime @default(now())
+
+  @@map("barcode_catalog")
+}
+
 model PlatformSetting {
   key         String   @id
   value       Json

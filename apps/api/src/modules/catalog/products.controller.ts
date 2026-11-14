@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -13,6 +14,7 @@ import { D, money, unitCost } from '../../common/money';
 import { ZBody, ZQuery, zDecimal, zNonNegDecimal, zPage, zPositiveDecimal } from '../../common/zod';
 import { activePromotionsWhere } from './pricing.service';
 import { KitsService } from './promotions';
+import { BarcodeInfoService } from './barcode-info';
 import { PrismaService, Tx } from '../../prisma/prisma.service';
 import { PlanService } from '../tenancy/plan.service';
 
@@ -84,7 +86,7 @@ const priceListItems = z.object({ items: z.array(z.object({ productId: z.string(
 @ApiTags('Produtos')
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly files: FilesService, private readonly kits: KitsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly files: FilesService, private readonly kits: KitsService, private readonly barcodeInfo: BarcodeInfoService) {}
 
   /** Combos não têm estoque próprio: mostra quantos cabem no estoque livre dos componentes. */
   private async withKits<T extends { id: string; isKit?: boolean; stock: string }>(tenantId: string, rows: T[]) {
@@ -145,6 +147,30 @@ export class ProductsController {
       generatedAt: new Date().toISOString(), products, promotions,
       maxDiscountPercent: settings?.maxDiscountPercent.toString() ?? '0', canOverrideDiscount: ctx.permissions.has('sales.discount.override'),
     };
+  }
+
+  /**
+   * Cadastro pelo código de barras: diz se o código já está cadastrado nesta empresa e, se não,
+   * traz descrição, marca, NCM, CEST e embalagens das bases de produtos.
+   */
+  @Get('barcode-info')
+  @Perms('products.manage')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async barcodeLookup(@Ctx() ctx: RequestContext, @Query('code') code: string) {
+    const clean = String(code ?? '').trim();
+    if (!clean) throw new BusinessError('CODE_REQUIRED', 'Informe o código de barras');
+    const bc = await this.prisma.productBarcode.findUnique({ where: { tenantId_code: { tenantId: ctx.tenantId, code: clean } }, include: { product: { select: { id: true, sku: true, description: true } } } });
+    if (bc) return { existing: bc.product, info: null };
+    return { existing: null, info: await this.barcodeInfo.lookup(clean) };
+  }
+
+  /** Foto sugerida para o código (baixada pelo servidor só das bases conhecidas; nunca de endereço informado pelo usuário). */
+  @Get('barcode-info/image')
+  @Perms('products.manage')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async barcodeImage(@Query('code') code: string) {
+    const info = await this.barcodeInfo.lookup(String(code ?? '').trim());
+    return { data: info ? await this.barcodeInfo.image(info.imageUrl) : null };
   }
 
   @Get('lookup')

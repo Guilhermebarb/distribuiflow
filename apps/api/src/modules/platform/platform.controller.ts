@@ -10,6 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EMAIL_SETTINGS_KEY, EmailSettings, MailService } from '../auth/mail.service';
 import { encryptSecret } from '../auth/totp';
 import { FocusCompaniesService } from '../fiscal/focus-companies';
+import { BarcodeInfoService } from '../catalog/barcode-info';
 import { BillingService } from '../billing/billing.service';
 import { MonitorService } from './monitor.service';
 
@@ -37,7 +38,7 @@ const invoiceSchema = z.object({ amount: zPositiveDecimal.optional(), dueDate: z
 @PlatformAdmin()
 @Controller('platform')
 export class PlatformController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly focusCompanies: FocusCompaniesService, private readonly billing: BillingService, private readonly monitor: MonitorService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly focusCompanies: FocusCompaniesService, private readonly billing: BillingService, private readonly monitor: MonitorService, private readonly barcodeInfo: BarcodeInfoService) {}
 
   @Get('metrics')
   async metrics() {
@@ -209,6 +210,23 @@ export class PlatformController {
   @Delete('settings/focus')
   removeFocus(@Ctx() ctx: RequestContext) {
     return this.focusCompanies.removePlatformToken(ctx);
+  }
+
+  /** Token da Cosmos (base de produtos por código de barras), usado por todas as empresas no cadastro. */
+  @Get('settings/cosmos')
+  cosmosStatus() {
+    return this.barcodeInfo.platformStatus();
+  }
+
+  @Put('settings/cosmos')
+  @ZBody(z.object({ token: z.string().trim().min(10).max(200) }))
+  saveCosmos(@Ctx() ctx: RequestContext, @Body() body: { token: string }) {
+    return this.barcodeInfo.savePlatformToken(ctx, body.token);
+  }
+
+  @Delete('settings/cosmos')
+  removeCosmos(@Ctx() ctx: RequestContext) {
+    return this.barcodeInfo.removePlatformToken(ctx);
   }
 
   /** Saúde: API, banco, servidor (vigia) e erros internos agrupados. */

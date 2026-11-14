@@ -157,6 +157,31 @@ export function FocusPlatformCard() {
   );
 }
 
+/** Painel da plataforma › token da Cosmos (base de produtos por código de barras para todas as empresas). */
+export function CosmosPlatformCard() {
+  const { data, refetch } = useQuery({ queryKey: ['p-cosmos'], queryFn: () => api('/platform/settings/cosmos') });
+  const [token, setToken] = useState('');
+  const save = useAction(() => api('/platform/settings/cosmos', { method: 'PUT', body: { token } }), { success: 'Token da Cosmos salvo', onSuccess: () => { setToken(''); refetch(); } });
+  const remove = useAction(() => api('/platform/settings/cosmos', { method: 'DELETE' }), { success: 'Token removido', onSuccess: () => refetch() });
+  if (!data) return null;
+  return (
+    <Card title="Cosmos — base de produtos por código de barras" actions={data.configured ? <Badge tone="green">Ativa</Badge> : <Badge tone="yellow">Usando só a base gratuita</Badge>}>
+      <p className="mb-3 text-sm text-muted">
+        No cadastro de produto, o cliente lê o código de barras e o sistema preenche descrição, marca, NCM, CEST, foto e embalagens.
+        Sem token, usa a Open Food Facts (gratuita, sem NCM e com menos produtos brasileiros). Com o token da Cosmos, a busca fica bem mais completa.
+        Cada código é consultado fora uma vez só e fica na memória da plataforma ({data.knownProducts} produtos conhecidos, {data.fromCosmos} vindos da Cosmos).
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label={data.configured ? 'Trocar token' : 'Token da Cosmos (cosmos.bluesoft.com.br › API)'}><Input type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} className="w-80" /></Field>
+        <Button loading={save.isPending} disabled={token.trim().length < 10} onClick={() => save.mutate(undefined)}>Validar e salvar</Button>
+        {data.configured && <Button variant="ghost" loading={remove.isPending} onClick={() => remove.mutate(undefined)}>Remover</Button>}
+      </div>
+      <ErrorBox error={save.error} />
+      {data.updatedAt && <p className="mt-2 text-xs text-muted">Atualizado em {date(data.updatedAt, true)}. O token fica cifrado e não é exibido.</p>}
+    </Card>
+  );
+}
+
 /** Resultado de uma simulação de cadastro na Focus (dry_run). */
 export function SimulationResult({ r }: { r: any }) {
   const tone = !r.reached ? 'border-danger/40 bg-danger/5' : r.ok ? 'border-success/40 bg-success/5' : 'border-warning/40 bg-warning/5';

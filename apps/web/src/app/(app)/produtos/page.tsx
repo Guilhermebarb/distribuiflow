@@ -8,6 +8,7 @@ import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, ErrorBox, Field, 
 import { ExportButtons, SpreadsheetImport } from '@/components/spreadsheet';
 import { ProductPhoto } from '@/components/product-photo';
 import { KitEditor } from '@/components/kit-editor';
+import { BarcodeFill, BarcodeInfo, packageCode } from '@/components/barcode-fill';
 import { api, download } from '@/lib/api';
 import { brl, date, num, parseDecimal, pct } from '@/lib/format';
 import { useAction, useList } from '@/lib/hooks';
@@ -28,6 +29,22 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
   );
   const [units, setUnits] = useState<Unit[]>([]);
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
+  const [found, setFound] = useState<{ info: BarcodeInfo; photo: string | null } | null>(null);
+  const [usePhoto, setUsePhoto] = useState(true);
+  // Dados da base de produtos: preenche só o que ainda está vazio (não apaga o que o usuário digitou).
+  const applyFound = (info: BarcodeInfo, photo: string | null) => {
+    setFound({ info, photo });
+    setF((cur) => ({
+      ...cur, sku: cur.sku || info.gtin, description: cur.description || info.description, brand: cur.brand || info.brand || '',
+      ncm: cur.ncm || info.ncm || '', cest: cur.cest || info.cest || '',
+    }));
+  };
+  const addPackage = (pk: BarcodeInfo['packages'][number]) => {
+    if (units.some((u) => u.barcode === pk.gtin)) return;
+    let code = packageCode(pk.type);
+    if (units.some((u) => u.code === code)) code = `${code}${pk.quantity}`;
+    setUnits([...units, { code, name: pk.type, factor: String(pk.quantity), barcode: pk.gtin, forSale: true, forPurchase: true }]);
+  };
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => api('/categories') });
   const sups = useQuery({ queryKey: ['suppliers-all'], queryFn: () => api('/suppliers', { query: { pageSize: 200 } }), enabled: can('suppliers.view') });
   const set = (k: keyof typeof emptyForm) => (e: any) => setF({ ...f, [k]: e.target.value });
@@ -46,7 +63,8 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
         body: { ...body, barcodes: f.barcode ? [f.barcode] : [], units: units.filter((u) => u.code).map((u) => ({ ...u, factor: parseDecimal(u.factor), salePrice: u.salePrice ? parseDecimal(u.salePrice) : null, barcode: u.barcode || undefined })) },
       });
       // Foto escolhida no cadastro novo: envia logo depois de criar o produto.
-      if (pendingPhoto) await api(`/products/${created.id}/image`, { body: { data: pendingPhoto } }).catch(() => undefined);
+      const photo = pendingPhoto ?? (usePhoto ? found?.photo : null);
+      if (photo) await api(`/products/${created.id}/image`, { body: { data: photo } }).catch(() => undefined);
       return created;
     },
     { success: editing ? 'Produto atualizado' : 'Produto cadastrado', invalidate: ['/products'], onSuccess: onClose },
@@ -56,6 +74,26 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
   return (
     <Modal open onClose={onClose} title={editing ? `Editar ${product.sku}` : 'Novo produto'} size="xl"
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button loading={save.isPending} onClick={() => save.mutate(undefined)}>Salvar</Button></>}>
+      {!editing && (
+        <div className="mb-4 space-y-2">
+          <BarcodeFill value={f.barcode} onChange={(v) => setF({ ...f, barcode: v })} onFound={applyFound} />
+          {found && (found.photo || found.info.packages.length > 0) && (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              {found.photo && !pendingPhoto && (
+                <label className="flex items-center gap-2">
+                  <img src={found.photo} alt="" className="h-12 w-12 rounded border border-base object-contain" />
+                  <input type="checkbox" checked={usePhoto} onChange={(e) => setUsePhoto(e.target.checked)} /> Usar esta foto
+                </label>
+              )}
+              {found.info.packages.map((pk) => (
+                <Button key={pk.gtin} size="sm" variant="secondary" disabled={units.some((u) => u.barcode === pk.gtin)} onClick={() => addPackage(pk)}>
+                  <Plus className="h-4 w-4" /> {pk.type} com {pk.quantity}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div className="mb-4">
         <ProductPhoto productId={product?.id} imageUrl={product?.imageUrl} onPending={setPendingPhoto} disabled={!can('products.manage')} />
       </div>
@@ -76,7 +114,6 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
         <Field label="NCM" hint="8 dígitos (confirme com o contador)"><Input inputMode="numeric" value={f.ncm} onChange={set('ncm')} /></Field>
         <label className="flex items-start gap-2 self-end pb-2 text-sm md:col-span-2"><input type="checkbox" className="mt-1" checked={!!f.tracksLots} onChange={(e) => setF({ ...f, tracksLots: e.target.checked })} /><span>Controla lote e validade<span className="block text-xs text-muted">Entradas pedem lote e validade; as vendas saem do lote que vence primeiro.</span></span></label>
         <Field label="CEST"><Input value={f.cest} onChange={set('cest')} /></Field>
-        {!editing && <Field label="Código de barras (unidade base)"><Input value={f.barcode} onChange={set('barcode')} /></Field>}
         {editing && <Field label="Motivo da alteração de preço" className="md:col-span-2"><Input value={f.priceChangeReason} onChange={set('priceChangeReason')} /></Field>}
       </div>
 
