@@ -2,6 +2,14 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 11:00 (fuso de Brasília) — Termos e privacidade publicados + alerta de segurança real
+- **Pedido:** usuário informou documentos aprovados pelo advogado; checar Focus; propor preços.
+- **Pré-checagem:** dados do prestador já preenchidos; faltavam suboperadores novos (Cloudflare, Backblaze, integrações) e cláusula de transferência internacional (servidor nos EUA).
+- **Execução:** commit e1d5bde: ready=true, versão 2026-11-14 (web e API), suboperadores atualizados, cláusula de transferência internacional (arts. 33-36), segurança cita backup externo cifrado e proteção na borda. Publicado com backup.
+- **Pós-checagem:** /termos e /privacidade 200 sem "minuta"; app, site, renova 200. Focus: token da plataforma configurado, nenhuma empresa conectada, nenhuma nota emitida.
+- **Alerta de segurança real (09:10):** IP 93.123.109.247 fez 47 sondagens em ~80 s (.env, phpinfo.php) — todas 404, nada exposto; alerta por e-mail funcionou; bloqueio temporário não disparou (contadores zerados por reinício da API durante o ajuste do Cloudflare). Origem agora só aceita o Cloudflare.
+- **Pendências/riscos:** advogado conferir os 2 acréscimos (suboperadores novos e transferência internacional); usuários existentes reaceitam a nova versão.
+
 ## 2026-11-14 10:50 (fuso de Brasília) — Origem fechada para fora do Cloudflare
 - **Pedido:** "Sim, fechar" — recusar acesso direto ao servidor nos sites do DistribuiFlow.
 - **Pré-checagem:** Cloudflare ativo e testado; renova acessado direto (não pode restringir no firewall).
