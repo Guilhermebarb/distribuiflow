@@ -1,11 +1,12 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDownCircle, ArrowUpCircle, Lock, ShoppingCart } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { OpenCash } from '@/components/open-cash';
-import { usePerm } from '@/components/providers';
+import { useMe, usePerm } from '@/components/providers';
+import { loadQueue } from '@/lib/offline-pdv';
 import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner, Stat, StatusBadge } from '@/components/ui';
 import { api, newKey } from '@/lib/api';
 import { brl, date, parseDecimal } from '@/lib/format';
@@ -49,6 +50,18 @@ function CurrentSession({ data }: { data: any }) {
   const [reason, setReason] = useState('');
   const [accountId, setAccountId] = useState('');
   const [closeOpen, setCloseOpen] = useState(false);
+  // Vendas feitas sem internet ainda não registradas neste computador: fechar o caixa agora deixaria o dinheiro
+  // dessas vendas fora do fechamento.
+  const { data: me } = useMe();
+  const [offlinePending, setOfflinePending] = useState(0);
+  useEffect(() => {
+    const id = me?.activeTenant?.id;
+    if (!id) return;
+    const check = () => loadQueue(id).then((q) => setOfflinePending(q.length)).catch(() => undefined);
+    check();
+    const t = setInterval(check, 10_000);
+    return () => clearInterval(t);
+  }, [me?.activeTenant?.id]);
   const [counted, setCounted] = useState('');
   const [notes, setNotes] = useState('');
   const [k, setK] = useState(newKey);
@@ -64,9 +77,10 @@ function CurrentSession({ data }: { data: any }) {
           {can('sales.create') && <Link href="/pdv"><Button variant="success"><ShoppingCart className="h-4 w-4" /> Ir para a tela de vendas (PDV)</Button></Link>}
           {can('cash.manage') && <Button variant="secondary" onClick={() => setMv('WITHDRAWAL')}><ArrowUpCircle className="h-4 w-4" /> Sangria</Button>}
           {can('cash.manage') && <Button variant="secondary" onClick={() => setMv('SUPPLY')}><ArrowDownCircle className="h-4 w-4" /> Suprimento</Button>}
-          <Button variant="danger" onClick={() => setCloseOpen(true)}><Lock className="h-4 w-4" /> Fechar caixa</Button>
+          <Button variant="danger" disabled={offlinePending > 0} onClick={() => setCloseOpen(true)}><Lock className="h-4 w-4" /> Fechar caixa</Button>
         </div>
       </div>
+      {offlinePending > 0 && <p className="mb-4 rounded bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Há {offlinePending} venda(s) feita(s) sem internet neste computador ainda não registrada(s). Abra o PDV com internet para registrá-las antes de fechar o caixa.</p>}
       <SessionSummary s={s} own />
       <Modal open={!!mv} onClose={() => setMv(null)} title={mv === 'WITHDRAWAL' ? 'Sangria / retirada' : 'Suprimento'} footer={<Button loading={move.isPending} disabled={!amount || reason.length < 3} onClick={() => move.mutate(undefined)}>Registrar</Button>}>
         <div className="space-y-3">

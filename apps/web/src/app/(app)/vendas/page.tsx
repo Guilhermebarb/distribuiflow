@@ -41,6 +41,14 @@ function SaleDetail({ id, onClose }: { id: string; onClose: () => void }) {
         <span className="text-muted">{date(data.completedAt, true)} · {data.operatorName} · {data.customer?.name ?? 'Consumidor não identificado'}</span>
       </div>
       <SaleFiscalDocs saleId={id} canManage={can('fiscal.manage')} onChange={refetch} />
+      {data.offlineAt && (
+        <div className="mb-3 rounded bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          <p>Venda feita <b>sem internet</b> ({data.offlineRef}) em {date(data.offlineAt, true)} e registrada depois.</p>
+          {(data.offlineFlags ?? []).map((f: any, i: number) => (
+            <p key={i} className="mt-1">⚠ {f.kind === 'PRICE' ? `${f.description}: cobrado ${brl(f.offline)} (o sistema calcula ${brl(f.system)})` : f.description}</p>
+          ))}
+        </div>
+      )}
       {data.cancelReason && <p className="mb-3 rounded bg-red-50 p-2 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-300">Cancelada em {date(data.cancelledAt, true)}: {data.cancelReason}</p>}
       <DataTable rows={data.items} columns={[
         { key: 'description', label: 'Produto' }, { key: 'q', label: 'Qtd', align: 'right', render: (i: any) => `${num(i.quantity)} ${i.unitCode}` },
@@ -108,7 +116,7 @@ export default function SalesPage() {
         </div>
         {list.isLoading ? <Spinner /> : (
           <DataTable rows={list.data?.items ?? []} onRowClick={(r) => setOpenId(r.id)} empty={<Empty title="Nenhuma venda no período" />} columns={[
-            { key: 'number', label: 'Nº', render: (s: any) => `#${s.number}` }, { key: 'completedAt', label: 'Data', render: (s: any) => date(s.completedAt, true) },
+            { key: 'number', label: 'Nº', render: (s: any) => <span className="inline-flex items-center gap-1">#{s.number}{s.offlineAt && <Badge tone={s.offlineFlags ? 'yellow' : 'gray'}>sem internet</Badge>}</span> }, { key: 'completedAt', label: 'Data', render: (s: any) => date(s.completedAt, true) },
             { key: 'customer', label: 'Cliente', render: (s: any) => s.customer?.name ?? '—' },
             { key: 'pay', label: 'Formas', render: (s: any) => <span className="text-xs">{[...new Set(s.payments.map((p: any) => METHOD_LABELS[p.methodCode]))].join(', ')}{Number(s.creditTotal) > 0 ? ' + a prazo' : ''}</span> },
             { key: 'total', label: 'Total', align: 'right', render: (s: any) => brl(s.total) },

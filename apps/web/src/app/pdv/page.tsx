@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banknote, Camera, ClipboardList, Gift, Recycle, CreditCard, Minus, Plus, Printer, QrCode, ScanBarcode, Trash2, User, X } from 'lucide-react';
+import { Banknote, Camera, ClipboardList, CloudUpload, Gift, Recycle, WifiOff, CreditCard, Minus, Plus, Printer, QrCode, ScanBarcode, Trash2, User, X } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Logo } from '@/components/logo';
@@ -13,6 +13,7 @@ import { CardTerminalCharge } from '@/components/channels';
 import { getPrinter, openDrawer, printText } from '@/lib/printer';
 import { brl, cn, date, METHOD_LABELS, num, parseDecimal } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
+import { findByCode, isNetworkError, loadCatalog, loadQueue, loadSnapshot, localQuote, nextRef, OfflineCatalog, offlineReceipt, QueuedSale, saveCatalog, saveQueue, saveSnapshot, searchLocal } from '@/lib/offline-pdv';
 
 type CartLine = { key: string; product: any; unitCode: string; quantity: string; discount: string };
 type Payment = { method: 'CASH' | 'PIX' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'BANK_TRANSFER'; amount: string; cashReceived?: string; pixChargeId?: string; cardChargeId?: string; cardBrand?: string; cardInstallments?: number; authorizationCode?: string };
@@ -88,9 +89,9 @@ function PixCharge({ amount, customerId, onConfirmed }: { amount: number; custom
   );
 }
 
-function PaymentsDialog({ open, onClose, total, payments, setPayments, customer, onAccount, setOnAccount }: {
+function PaymentsDialog({ open, onClose, total, payments, setPayments, customer, onAccount, setOnAccount, offline }: {
   open: boolean; onClose: () => void; total: number; payments: Payment[]; setPayments: (p: Payment[]) => void; customer: any;
-  onAccount: { installments: number; firstDueDays: number; intervalDays: number } | null; setOnAccount: (v: any) => void;
+  onAccount: { installments: number; firstDueDays: number; intervalDays: number } | null; setOnAccount: (v: any) => void; offline?: boolean;
 }) {
   const paid = payments.reduce((a, p) => a + Number(parseDecimal(p.amount) || 0), 0);
   const remaining = r2(total - paid);
@@ -101,9 +102,11 @@ function PaymentsDialog({ open, onClose, total, payments, setPayments, customer,
   const [nsu, setNsu] = useState('');
   const [inst, setInst] = useState('1');
   const [pixMode, setPixMode] = useState<'manual' | 'integrated'>('integrated');
-  const terminal = useQuery({ queryKey: ['card-terminal'], queryFn: () => api('/payments/card/terminal'), enabled: open, staleTime: 60_000 });
+  const terminal = useQuery({ queryKey: ['card-terminal'], queryFn: () => api('/payments/card/terminal'), enabled: open && !offline, staleTime: 60_000 });
+  // Sem internet: nada integrado (Pix e cartão conferidos na hora, registrados como manuais).
+  useEffect(() => { if (offline) { setPixMode('manual'); setCardMode('manual'); } }, [offline]);
   const [cardMode, setCardMode] = useState<'terminal' | 'manual'>('terminal');
-  const useTerminal = method.includes('CARD') && !!terminal.data?.ready && cardMode === 'terminal';
+  const useTerminal = !offline && method.includes('CARD') && !!terminal.data?.ready && cardMode === 'terminal';
   useEffect(() => { if (open) { setAmount(remaining > 0 ? remaining.toFixed(2) : ''); setReceived(''); } }, [open, remaining]);
   const value = Number(parseDecimal(amount) || 0);
   const change = method === 'CASH' && received ? r2(Number(parseDecimal(received)) - value) : 0;
@@ -142,14 +145,14 @@ function PaymentsDialog({ open, onClose, total, payments, setPayments, customer,
           <div className="grid gap-2 md:grid-cols-3">
             <Field label="Valor"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
             {method === 'CASH' && <Field label="Valor recebido" hint={change > 0 ? `Troco: ${brl(change)}` : undefined}><Input inputMode="decimal" value={received} onChange={(e) => setReceived(e.target.value)} /></Field>}
-            {method.includes('CARD') && terminal.data?.ready && <Field label="Modalidade"><Select value={cardMode} onChange={(e) => setCardMode(e.target.value as any)}><option value="terminal">Maquininha integrada (aprovação automática)</option><option value="manual">Registro manual (outra maquininha)</option></Select></Field>}
+            {method.includes('CARD') && terminal.data?.ready && !offline && <Field label="Modalidade"><Select value={cardMode} onChange={(e) => setCardMode(e.target.value as any)}><option value="terminal">Maquininha integrada (aprovação automática)</option><option value="manual">Registro manual (outra maquininha)</option></Select></Field>}
             {useTerminal && method === 'CREDIT_CARD' && <Field label="Parcelas"><Input value={inst} onChange={(e) => setInst(e.target.value)} /></Field>}
             {method.includes('CARD') && !useTerminal && <>
               <Field label="Bandeira"><Input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="VISA, MASTER…" /></Field>
               <Field label="NSU / autorização"><Input value={nsu} onChange={(e) => setNsu(e.target.value)} /></Field>
               {method === 'CREDIT_CARD' && <Field label="Parcelas"><Input value={inst} onChange={(e) => setInst(e.target.value)} /></Field>}
             </>}
-            {method === 'PIX' && <Field label="Modalidade"><Select value={pixMode} onChange={(e) => setPixMode(e.target.value as any)}><option value="integrated">Cobrança integrada (confirmação automática)</option><option value="manual">Registro manual (sem conciliação)</option></Select></Field>}
+            {method === 'PIX' && !offline && <Field label="Modalidade"><Select value={pixMode} onChange={(e) => setPixMode(e.target.value as any)}><option value="integrated">Cobrança integrada (confirmação automática)</option><option value="manual">Registro manual (sem conciliação)</option></Select></Field>}
           </div>
           {method === 'PIX' && pixMode === 'integrated'
             ? value > 0 && <PixCharge key={value} amount={value} customerId={customer?.id} onConfirmed={(id) => add({ pixChargeId: id })} />
@@ -160,7 +163,8 @@ function PaymentsDialog({ open, onClose, total, payments, setPayments, customer,
           {method.includes('CARD') && !useTerminal && <p className="text-xs text-muted">{terminal.data?.ready ? 'Registro manual' : 'Sem maquininha integrada'}: informe os dados do comprovante. Dados completos de cartão nunca são armazenados.{!terminal.data?.ready && ' Integre a Point do Mercado Pago em Configurações › Integrações.'}</p>}
         </div>
       )}
-      {remaining > 0 && (
+      {offline && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Sem internet: confira o Pix no app do banco e o cartão na maquininha antes de registrar. Crediário (a prazo) não está disponível até a internet voltar.</p>}
+      {remaining > 0 && !offline && (
         <div className="mt-3 rounded-lg border border-dashed border-base p-3 text-sm">
           <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={!!onAccount} disabled={!customer} onChange={(e) => setOnAccount(e.target.checked ? { installments: 1, firstDueDays: customer?.paymentTermsDays ?? 30, intervalDays: 30 } : null)} /> Lançar restante ({brl(remaining)}) a prazo — crediário</label>
           {!customer && <p className="mt-1 text-xs text-muted">Identifique o cliente (F4) para vender a prazo.</p>}
@@ -244,19 +248,114 @@ function PdvTerminal() {
   const [camera, setCamera] = useState(false);
   const [cartCount, setCartCount] = useState(0);
 
+  // ---------- Contingência: PDV sem internet ----------
+  const { data: me } = useMe();
+  const tenantId: string | undefined = me?.activeTenant?.id;
+  const [offline, setOffline] = useState(false);
+  const [catalog, setCatalog] = useState<OfflineCatalog | null>(null);
+  const [queue, setQueue] = useState<QueuedSale[]>([]);
+  const [showFailed, setShowFailed] = useState(false);
+  const markNet = useCallback((e: unknown) => { if (isNetworkError(e)) setOffline(true); }, []);
+  useEffect(() => {
+    if (!tenantId) return;
+    loadCatalog(tenantId).then((c) => c && setCatalog((cur) => cur ?? c));
+    loadQueue(tenantId).then(setQueue);
+  }, [tenantId]);
+  // Catálogo local atualizado ao abrir e a cada 10 min (enquanto houver internet).
+  useEffect(() => {
+    if (!tenantId || offline) return;
+    const refresh = () => api('/products/offline-catalog').then((c: OfflineCatalog) => { setCatalog(c); saveCatalog(tenantId, c).catch(() => undefined); }).catch(markNet);
+    refresh();
+    const t = setInterval(refresh, 10 * 60_000);
+    return () => clearInterval(t);
+  }, [tenantId, offline, markNet]);
+  // Queda/volta da conexão: eventos do navegador + teste a cada 10 s enquanto estiver sem internet.
+  useEffect(() => {
+    const down = () => setOffline(true);
+    window.addEventListener('offline', down);
+    if (!navigator.onLine) setOffline(true);
+    return () => window.removeEventListener('offline', down);
+  }, []);
+  useEffect(() => {
+    if (!offline) return;
+    const ping = () => fetch('/api/health', { cache: 'no-store' }).then((r) => { if (r.ok) setOffline(false); }).catch(() => undefined);
+    const t = setInterval(ping, 10_000);
+    window.addEventListener('online', ping);
+    return () => { clearInterval(t); window.removeEventListener('online', ping); };
+  }, [offline]);
+  // Envio da fila quando a internet volta (uma de cada vez, na ordem; reenviar não duplica).
+  const syncing = useRef(false);
+  const sync = useCallback(async () => {
+    if (!tenantId || syncing.current) return;
+    syncing.current = true;
+    try {
+      let q = await loadQueue(tenantId);
+      let sent = 0;
+      for (const it of q.filter((x) => x.status === 'pending')) {
+        try {
+          await api('/sales/checkout', { body: it.body });
+          q = q.filter((x) => x.idempotencyKey !== it.idempotencyKey);
+          sent++;
+        } catch (e) {
+          if (isNetworkError(e)) { setOffline(true); break; }
+          q = q.map((x) => (x.idempotencyKey === it.idempotencyKey ? { ...x, status: 'failed' as const, error: (e as Error).message, tries: x.tries + 1 } : x));
+        }
+        await saveQueue(tenantId, q);
+      }
+      setQueue(q);
+      if (sent) {
+        toast.success(`${sent} venda(s) feita(s) sem internet registrada(s) no sistema`);
+        qc.invalidateQueries({ queryKey: ['cash-current'] });
+        qc.invalidateQueries({ queryKey: ['/sales'] });
+      }
+      if (q.some((x) => x.status === 'failed')) setShowFailed(true);
+    } finally { syncing.current = false; }
+  }, [tenantId]); // eslint-disable-line
+  useEffect(() => {
+    if (offline || !queue.some((x) => x.status === 'pending')) return;
+    sync();
+    const t = setInterval(sync, 30_000);
+    return () => clearInterval(t);
+  }, [offline, queue, sync]);
+  // Sem internet não há cliente, crediário nem cashback (dependem do servidor).
+  useEffect(() => {
+    if (!offline) return;
+    setOnAccount(null); setCashback(0);
+    setCustomer((c: any) => { if (c) toast.error('Sem internet: a venda será feita sem cliente identificado'); return null; });
+    setPayments((p) => p.filter((x) => !x.pixChargeId && !x.cardChargeId));
+  }, [offline]); // eslint-disable-line
+  async function retryFailed() {
+    if (!tenantId) return;
+    const q = (await loadQueue(tenantId)).map((x) => ({ ...x, status: 'pending' as const }));
+    await saveQueue(tenantId, q); setQueue(q); setShowFailed(false);
+  }
+
   const dcode = useDebounced(code, 250);
   useEffect(() => {
     if (dcode.length < 2 || /^\d{8,}$/.test(dcode)) return setSuggestions([]);
-    api('/products', { query: { q: dcode, pageSize: 8 } }).then((r) => setSuggestions(r.items)).catch(() => {});
-  }, [dcode]);
+    if (offline && catalog) return setSuggestions(searchLocal(catalog, dcode));
+    api('/products', { query: { q: dcode, pageSize: 8 } }).then((r) => setSuggestions(r.items)).catch((e) => { markNet(e); if (catalog && isNetworkError(e)) setSuggestions(searchLocal(catalog, dcode)); });
+  }, [dcode, offline, catalog, markNet]);
+  /** Código de barras/SKU: no servidor; sem internet, no catálogo guardado. */
+  const lookup = useCallback(async (c: string): Promise<{ product: any; unitCode: string }> => {
+    const local = () => { const r = catalog && findByCode(catalog, c); if (!r) throw new Error(`Produto não encontrado: ${c}`); return r; };
+    if (offline) return local();
+    try { return await api('/products/lookup', { query: { code: c } }); } catch (e) {
+      if (isNetworkError(e)) { setOffline(true); return local(); }
+      throw e;
+    }
+  }, [offline, catalog]);
 
   const quote = useQuery({
     queryKey: ['quote', customer?.id, cart.map((l) => `${l.product.id}:${l.unitCode}:${l.quantity}`).join('|')],
     queryFn: () => api('/sales/quote', { body: { customerId: customer?.id, items: cart.filter((l) => Number(parseDecimal(l.quantity)) > 0).map((l) => ({ productId: l.product.id, unitCode: l.unitCode, quantity: parseDecimal(l.quantity) })) } }),
-    enabled: cart.length > 0,
+    enabled: cart.length > 0 && !offline,
     placeholderData: (p) => p,
   });
-  const lineGross = (i: number) => Number(quote.data?.lines?.[i]?.gross ?? 0);
+  useEffect(() => { if (quote.error) markNet(quote.error); }, [quote.error, markNet]);
+  // Preços: do servidor; sem internet, calculados aqui com a mesma regra (catálogo guardado).
+  const qd: any = offline ? (catalog ? localQuote(catalog, cart, parseDecimal) : undefined) : quote.data;
+  const lineGross = (i: number) => Number(qd?.lines?.[i]?.gross ?? 0);
   const subtotal = tab ? Number(tab.subtotal) : cart.reduce((a, _, i) => a + lineGross(i), 0);
   const itemDiscounts = cart.reduce((a, l) => a + Number(parseDecimal(l.discount) || 0), 0);
   const loyalty = useQuery({ queryKey: ['loyalty', customer?.id], queryFn: () => api(`/loyalty/customers/${customer.id}`), enabled: !!customer?.id && can('customers.view') });
@@ -283,8 +382,8 @@ function PdvTerminal() {
   const discountPct = subtotal > 0 ? ((itemDiscounts + Number(parseDecimal(saleDiscount) || 0)) / subtotal) * 100 : 0;
   useEffect(() => { if (cashback > cashbackMax + 0.0001) setCashback(cashbackMax > 0 ? cashbackMax : 0); }, [cashback, cashbackMax]);
   useEffect(() => { setCashback(0); }, [customer?.id]);
-  const discountBlocked = quote.data && !quote.data.canOverrideDiscount && discountPct > Number(quote.data.maxDiscountPercent);
-  const ready = (cart.length > 0 || !!tab) && !quote.isFetching && total >= 0 && (remaining <= 0.0001 || (!!onAccount && !!customer)) && remaining >= -0.0001 && !discountBlocked && !(containerShort && !customer);
+  const discountBlocked = qd && !qd.canOverrideDiscount && discountPct > Number(qd.maxDiscountPercent);
+  const ready = (cart.length > 0 || !!tab) && !(quote.isFetching && !offline) && !(offline && (!!tab || !qd)) && total >= 0 && (remaining <= 0.0001 || (!offline && !!onAccount && !!customer)) && remaining >= -0.0001 && !discountBlocked && !(containerShort && !customer);
 
   const addProduct = useCallback((product: any, unitCode?: string) => {
     if (tabRef.current) { toast.error('Fechando comanda: lance novos itens na comanda (tela Comandas) ou solte a comanda'); return; }
@@ -303,11 +402,11 @@ function PdvTerminal() {
     const m = raw.match(/^(\d+(?:[.,]\d+)?)\*(.+)$/);
     const qty = m ? Number(parseDecimal(m[1])) : 1;
     const lookupCode = m ? m[2] : raw;
-    const r = await api('/products/lookup', { query: { code: lookupCode } }).catch(() => { throw new Error(`Produto não encontrado: ${lookupCode}`); });
+    const r = await lookup(lookupCode).catch(() => { throw new Error(`Produto não encontrado: ${lookupCode}`); });
     for (let i = 0; i < qty; i++) addProduct(r.product, r.unitCode);
     setCartCount((n) => n + qty);
     return `+${qty} ${r.unitCode} · ${r.product.description}`;
-  }, [addProduct]);
+  }, [addProduct, lookup]);
 
   async function onScan(e: React.FormEvent) {
     e.preventDefault();
@@ -318,7 +417,7 @@ function PdvTerminal() {
     const qty = m ? parseDecimal(m[1]) : '1';
     const lookupCode = m ? m[2] : c;
     try {
-      const r = await api('/products/lookup', { query: { code: lookupCode } });
+      const r = await lookup(lookupCode);
       addProduct(r.product, r.unitCode);
       if (qty !== '1') setCart((cart) => cart.map((l) => (l.product.id === r.product.id && l.unitCode === r.unitCode ? { ...l, quantity: String(Number(parseDecimal(l.quantity)) - 1 + Number(qty)) } : l)));
     } catch {
@@ -329,10 +428,45 @@ function PdvTerminal() {
 
   const reset = () => { setTab(null); setWithFee(true); try { if (window.location.search.includes('tab=')) window.history.replaceState(null, '', '/pdv'); } catch { /* sem histórico */ } setCart([]); setCustomer(null); setSaleDiscount(''); setCashback(0); setReturned({}); setPayments([]); setOnAccount(null); setError(undefined); setIdemKey(newKey()); searchRef.current?.focus(); };
 
+  /** Venda sem internet: guarda na fila deste computador e imprime o comprovante de contingência. */
+  async function finishOffline() {
+    if (!tenantId || !qd) throw new Error('Catálogo offline indisponível neste computador');
+    const ref = nextRef();
+    const at = new Date();
+    const pays = payments.map(({ pixChargeId, cardChargeId, ...p }) => p);
+    const body = {
+      idempotencyKey: idemKey,
+      items: cart.map((l) => ({ productId: l.product.id, unitCode: l.unitCode, quantity: parseDecimal(l.quantity), ...(l.discount ? { discount: parseDecimal(l.discount) } : {}) })),
+      saleDiscount: saleDiscount ? parseDecimal(saleDiscount) : undefined,
+      containerReturns: containers.length ? containers.map((c) => ({ containerTypeId: c.id, quantity: String(Number(parseDecimal(c.given) || 0)) })) : undefined,
+      payments: pays,
+      offline: { at: at.toISOString(), ref, unitPrices: qd.lines.map((l: any) => l.unitPrice) },
+    };
+    const receipt = offlineReceipt({
+      company: me?.activeTenant?.company?.tradeName || me?.activeTenant?.company?.legalName || me?.activeTenant?.name || '', ref, at, operator: me?.user?.name ?? '',
+      lines: cart.map((l, i) => ({ description: l.product.description, quantity: l.quantity, unitCode: l.unitCode, unitPrice: qd.lines[i].unitPrice, discount: Number(parseDecimal(l.discount) || 0), total: Number(qd.lines[i].gross) - Number(parseDecimal(l.discount) || 0) })),
+      subtotal, discount: itemDiscounts + Number(parseDecimal(saleDiscount) || 0), total,
+      payments: pays.map((p) => ({ label: METHOD_LABELS[p.method], amount: Number(p.amount), change: p.cashReceived ? Number(p.cashReceived) - Number(p.amount) : 0 })),
+    });
+    const q = [...(await loadQueue(tenantId)), { idempotencyKey: idemKey, ref, at: at.toISOString(), total, body, receipt, status: 'pending' as const, tries: 0 }];
+    await saveQueue(tenantId, q); // se falhar, a venda NÃO some: o erro aparece e o carrinho continua
+    setQueue(q);
+    setDone({ sale: { number: ref, total: total.toFixed(2), offline: true, payments: pays.map((p) => ({ ...p, changeGiven: p.cashReceived ? Number(p.cashReceived) - Number(p.amount) : 0 })) }, receipt });
+    const pr = getPrinter();
+    const hasCash = pays.some((p) => p.method === 'CASH');
+    if (pr.autoPrint) printReceipt(receipt, { drawer: pr.mode === 'serial' && pr.drawerOnCash && hasCash });
+    else if (pr.mode === 'serial' && pr.drawerOnCash && hasCash) openDrawer().catch(() => undefined);
+    reset();
+  }
+
   const finish = useCallback(async () => {
     if (!ready || finishing) return;
     setFinishing(true);
     setError(undefined);
+    if (offline) {
+      try { await finishOffline(); } catch (e) { setError(e); } finally { setFinishing(false); }
+      return;
+    }
     try {
       const sale = await api('/sales/checkout', {
         body: {
@@ -356,17 +490,19 @@ function PdvTerminal() {
       qc.invalidateQueries({ queryKey: ['/sales'] });
       reset();
     } catch (e) {
-      setError(e);
+      // Caiu a internet ao finalizar: a mesma chave garante que, se o servidor chegou a registrar, não duplica.
+      if (isNetworkError(e)) { setOffline(true); setError(new Error('A internet caiu ao finalizar. Confira os pagamentos e finalize de novo: a venda será guardada neste computador.')); }
+      else setError(e);
     } finally {
       setFinishing(false);
     }
-  }, [ready, finishing, idemKey, customer, cart, tab, withFee, saleDiscount, cashback, containers, payments, remaining, onAccount, qc]); // eslint-disable-line
+  }, [ready, finishing, offline, qd, idemKey, customer, cart, tab, withFee, saleDiscount, cashback, containers, payments, remaining, onAccount, qc]); // eslint-disable-line
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const map: Record<string, () => void> = {
         [keys.search]: () => { setDialog(null); searchRef.current?.focus(); searchRef.current?.select(); },
-        [keys.customer]: () => setDialog('customer'),
+        [keys.customer]: () => !offline && setDialog('customer'),
         [keys.discount]: () => setDialog('discount'),
         [keys.payments]: () => (cart.length || tabRef.current) && setDialog('payments'),
         [keys.history]: () => setDialog('history'),
@@ -378,7 +514,7 @@ function PdvTerminal() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [keys.search, keys.customer, keys.discount, keys.payments, keys.history, keys.finish, cart.length, finish, done]);
+  }, [keys.search, keys.customer, keys.discount, keys.payments, keys.history, keys.finish, cart.length, finish, done, offline]);
 
   if (cash.isLoading) return <Spinner />;
   if (!cash.data?.session) {
@@ -394,8 +530,21 @@ function PdvTerminal() {
     );
   }
 
+  const pending = queue.filter((x) => x.status === 'pending').length;
+  const failed = queue.filter((x) => x.status === 'failed');
   return (
-    <div className="grid gap-4 lg:h-full lg:grid-cols-[1fr_360px]">
+    <div className="flex flex-col gap-3 lg:h-full">
+    {offline && (
+      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm text-white">
+        <WifiOff className="h-4 w-4" /> <b>SEM INTERNET — modo contingência.</b>
+        <span>As vendas ficam guardadas neste computador e são registradas sozinhas quando a internet voltar.{pending ? ` ${pending} aguardando.` : ''}</span>
+        {!catalog && <span className="font-semibold">Este computador ainda não tem o catálogo guardado: abra o PDV com internet ao menos uma vez.</span>}
+        {tab && <span className="font-semibold">Fechamento de comanda só com internet.</span>}
+      </div>
+    )}
+    {!offline && pending > 0 && <div className="flex items-center gap-2 rounded-lg bg-amber-500 px-3 py-2 text-sm text-white"><CloudUpload className="h-4 w-4" /> Registrando {pending} venda(s) feita(s) sem internet…</div>}
+    {failed.length > 0 && <button onClick={() => setShowFailed(true)} className="rounded-lg bg-amber-100 px-3 py-2 text-left text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{failed.length} venda(s) feita(s) sem internet não puderam ser registradas. Clique para ver.</button>}
+    <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[1fr_360px]">
       <div className="flex min-h-0 flex-col gap-3">
         <Card className="p-3">
           <form onSubmit={onScan} className="relative flex gap-2">
@@ -441,7 +590,7 @@ function PdvTerminal() {
               <thead className="sticky top-0 bg-surface"><tr className="border-b border-base text-left text-xs uppercase text-muted"><th className="p-2">Produto</th><th className="p-2">Embalagem</th><th className="p-2 text-center">Qtd</th><th className="p-2 text-right">Preço</th><th className="p-2 text-right">Desconto</th><th className="p-2 text-right">Subtotal</th><th /></tr></thead>
               <tbody>
                 {cart.map((l, i) => {
-                  const q = quote.data?.lines?.[i];
+                  const q = qd?.lines?.[i];
                   const setLine = (patch: Partial<CartLine>) => { setCart(cart.map((x, j) => (j === i ? { ...x, ...patch } : x))); setPayments([]); };
                   return (
                     <tr key={l.key} className="border-b border-base">
@@ -469,8 +618,8 @@ function PdvTerminal() {
       <div className="flex flex-col gap-3">
         <Card className="p-3">
           <div className="flex items-center justify-between text-sm">
-            <span className="flex items-center gap-2"><User className="h-4 w-4" /> {customer ? <b>{customer.name}</b> : <span className="text-muted">Consumidor não identificado</span>}</span>
-            <div className="flex gap-1">{customer && <Button size="sm" variant="ghost" onClick={() => { setCustomer(null); setOnAccount(null); setCashback(0); setPayments([]); }}>Remover</Button>}<Button size="sm" variant="secondary" onClick={() => setDialog('customer')}>{keys.customer}</Button></div>
+            <span className="flex items-center gap-2"><User className="h-4 w-4" /> {customer ? <b>{customer.name}</b> : <span className="text-muted">{offline ? 'Sem internet: venda sem cliente' : 'Consumidor não identificado'}</span>}</span>
+            <div className="flex gap-1">{customer && <Button size="sm" variant="ghost" onClick={() => { setCustomer(null); setOnAccount(null); setCashback(0); setPayments([]); }}>Remover</Button>}<Button size="sm" variant="secondary" disabled={offline} onClick={() => setDialog('customer')}>{keys.customer}</Button></div>
           </div>
           {customer && loyalty.data?.enabled && (
             <div className="mt-2 flex items-center justify-between rounded-lg bg-surface-2 px-2 py-1.5 text-sm">
@@ -504,7 +653,7 @@ function PdvTerminal() {
             </label>
           )}
           {cashback > 0 && <div className="flex justify-between text-sm"><span>Cashback usado</span><span className="tabular-nums text-danger">- {brl(cashback)}</span></div>}
-          {discountBlocked && <p className="text-xs text-danger">Desconto de {discountPct.toFixed(2)}% acima do limite ({quote.data.maxDiscountPercent}%) — requer autorização de um gerente.</p>}
+          {discountBlocked && <p className="text-xs text-danger">Desconto de {discountPct.toFixed(2)}% acima do limite ({qd?.maxDiscountPercent}%) — requer autorização de um gerente.</p>}
           <div className="flex items-end justify-between border-t border-base pt-2"><span className="font-semibold">TOTAL</span><span className="text-3xl font-bold tabular-nums">{brl(total)}</span></div>
           {payments.map((p, i) => <div key={i} className="flex justify-between text-xs text-muted"><span>{METHOD_LABELS[p.method]}</span><span>{brl(p.amount)}</span></div>)}
           {onAccount && remaining > 0 && <div className="flex justify-between text-xs text-muted"><span>A prazo ({onAccount.installments}x)</span><span>{brl(remaining)}</span></div>}
@@ -514,7 +663,7 @@ function PdvTerminal() {
           <Button variant="secondary" onClick={() => setDialog('discount')} disabled={!cart.length && !tab}>Desconto ({keys.discount})</Button>
           <Button variant="secondary" onClick={() => setDialog('payments')} disabled={!cart.length && !tab}>Pagamentos ({keys.payments})</Button>
           <Button variant="secondary" onClick={() => setDialog('history')}>Consultar ({keys.history})</Button>
-          {can('tabs.operate') && <Button variant="secondary" onClick={() => setDialog('tabs')} disabled={cart.length > 0}><ClipboardList className="h-4 w-4" /> Fechar comanda</Button>}
+          {can('tabs.operate') && <Button variant="secondary" onClick={() => setDialog('tabs')} disabled={cart.length > 0 || offline}><ClipboardList className="h-4 w-4" /> Fechar comanda</Button>}
           <Button variant="ghost" onClick={reset} disabled={!cart.length && !tab}>Limpar venda</Button>
         </div>
         <ErrorBox error={error} />
@@ -524,17 +673,31 @@ function PdvTerminal() {
 
       <CustomerDialog open={dialog === 'customer'} onClose={() => setDialog(null)} onPick={(c) => { setCustomer(c); setDialog(null); setPayments([]); }} />
       <Modal open={dialog === 'discount'} onClose={() => setDialog(null)} title="Desconto geral (F6)" footer={<Button onClick={() => setDialog(null)}>Aplicar</Button>}>
-        <Field label="Desconto sobre o total (R$)" hint={quote.data ? `Limite sem autorização: ${quote.data.maxDiscountPercent}% do subtotal` : undefined}><Input autoFocus inputMode="decimal" value={saleDiscount} onChange={(e) => { setSaleDiscount(e.target.value); setPayments([]); }} /></Field>
+        <Field label="Desconto sobre o total (R$)" hint={qd ? `Limite sem autorização: ${qd.maxDiscountPercent}% do subtotal` : undefined}><Input autoFocus inputMode="decimal" value={saleDiscount} onChange={(e) => { setSaleDiscount(e.target.value); setPayments([]); }} /></Field>
         <div className="mt-2 flex gap-2">{[2, 5, 10].map((p) => <Button key={p} size="sm" variant="secondary" onClick={() => { setSaleDiscount(((subtotal - itemDiscounts) * p / 100).toFixed(2)); setPayments([]); }}>{p}%</Button>)}</div>
       </Modal>
       <TabsDialog open={dialog === 'tabs'} onClose={() => setDialog(null)} onPick={(id) => { setDialog(null); loadTab(id); }} />
-      <PaymentsDialog open={dialog === 'payments'} onClose={() => setDialog(null)} total={total} payments={payments} setPayments={setPayments} customer={customer} onAccount={onAccount} setOnAccount={setOnAccount} />
+      <PaymentsDialog offline={offline} open={dialog === 'payments'} onClose={() => setDialog(null)} total={total} payments={payments} setPayments={setPayments} customer={customer} onAccount={onAccount} setOnAccount={setOnAccount} />
       <HistoryDialog open={dialog === 'history'} onClose={() => setDialog(null)} />
       <CameraScanner open={camera} onClose={() => { setCamera(false); searchRef.current?.focus(); }} onCode={onCameraCode} lastResult={cartCount ? `${cartCount} item(ns) lido(s) nesta leitura` : undefined} />
       <Modal open={!!done} onClose={() => setDone(null)} title={`Venda #${done?.sale.number} concluída`} footer={<><Button variant="secondary" onClick={() => done && printReceipt(done.receipt)}><Printer className="h-4 w-4" /> Imprimir comprovante</Button><Button onClick={() => setDone(null)}>Nova venda (ESC)</Button></>}>
-        <p className="mb-2 text-sm">Total {brl(done?.sale.total)} · <StatusBadge status={done?.sale.paymentStatus} /></p>
+        {done?.sale.offline
+          ? <p className="mb-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Total {brl(done.sale.total)} · <b>guardada neste computador</b>: será registrada no sistema quando a internet voltar.</p>
+          : <p className="mb-2 text-sm">Total {brl(done?.sale.total)} · <StatusBadge status={done?.sale.paymentStatus} /></p>}
         {done?.sale.payments?.find((p: any) => Number(p.changeGiven) > 0) && <p className="mb-2 text-2xl font-bold text-success">Troco: {brl(done.sale.payments.find((p: any) => Number(p.changeGiven) > 0).changeGiven)}</p>}
         <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded bg-surface-2 p-3 font-mono text-xs">{done?.receipt}</pre>
+      </Modal>
+    </div>
+      <Modal open={showFailed} onClose={() => setShowFailed(false)} title="Vendas sem internet com problema" size="lg" footer={<Button onClick={retryFailed}>Tentar registrar de novo</Button>}>
+        <p className="mb-3 text-sm text-muted">Estas vendas já aconteceram (o cliente pagou e levou), mas o sistema não aceitou o registro. Resolva o motivo (ex.: abrir o caixa) e tente de novo. Elas continuam guardadas neste computador.</p>
+        <div className="space-y-2">
+          {failed.map((f) => (
+            <div key={f.idempotencyKey} className="rounded-lg border border-base p-2 text-sm">
+              <p className="font-medium">{f.ref} · {brl(f.total)} · {date(f.at, true)}</p>
+              <p className="text-xs text-danger">{f.error}</p>
+            </div>
+          ))}
+        </div>
       </Modal>
     </div>
   );
@@ -559,9 +722,24 @@ function DrawerButton() {
 }
 
 export default function PdvPage() {
-  const { data: me, isLoading } = useMe();
+  const meQ = useMe();
+  const { data: me, isLoading } = meQ;
   const can = usePerm();
+  const qc = useQueryClient();
   const cash = useQuery({ queryKey: ['cash-current'], queryFn: () => api('/cash/current'), enabled: !!me?.activeTenant });
+  // Guarda o mínimo (usuário, caixa aberto, atalhos) para conseguir abrir o PDV mesmo sem internet.
+  useEffect(() => {
+    if (me?.activeTenant && cash.data?.session) saveSnapshot({ me, cash: cash.data, settings: qc.getQueryData(['settings']) ?? null });
+  }, [me, cash.data, qc]);
+  useEffect(() => {
+    const offlineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (me || !(offlineNow || (meQ.isError && isNetworkError(meQ.error)))) return;
+    const snap = loadSnapshot();
+    if (!snap) return;
+    qc.setQueryData(['me'], snap.me);
+    qc.setQueryData(['cash-current'], snap.cash);
+    if (snap.settings) qc.setQueryData(['settings'], snap.settings);
+  }, [me, meQ.isError, meQ.error, qc]);
   if (isLoading || !me) return <Spinner label="Carregando frente de caixa…" />;
   const t = me.activeTenant;
   if (!t) return <Spinner label="Redirecionando…" />;

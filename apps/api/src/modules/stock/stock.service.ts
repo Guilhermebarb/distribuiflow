@@ -26,6 +26,8 @@ export interface MoveInput {
   lotId?: string;
   /** Entrada nos mesmos lotes de uma saída (transferência). */
   lotCredits?: { lotId: string; quantity: DecValue }[];
+  /** Venda feita sem internet sendo registrada: a mercadoria já saiu, então não bloqueia por saldo/reserva (fica na auditoria). */
+  forceNegative?: boolean;
 }
 
 type Ctx = Pick<RequestContext, 'tenantId' | 'userId' | 'permissions' | 'ip'>;
@@ -82,7 +84,7 @@ export class StockService {
     const newQty = balance.quantity.plus(qty);
 
     // Venda no balcão não pode consumir o que está reservado para pedidos confirmados.
-    if ((input.type === 'SALE_OUT' || input.type === 'TRANSFER_OUT') && newQty.lt(balance.reserved) && !newQty.isNegative()) {
+    if ((input.type === 'SALE_OUT' || input.type === 'TRANSFER_OUT') && newQty.lt(balance.reserved) && !newQty.isNegative() && !input.forceNegative) {
       throw new BusinessError(
         'STOCK_RESERVED',
         `Estoque de "${product.description}" reservado para pedidos: disponível ${balance.quantity.minus(balance.reserved).toString()}, solicitado ${qty.abs().toString()}`,
@@ -91,7 +93,7 @@ export class StockService {
     }
     if (newQty.isNegative()) {
       const settings = await tx.companySettings.findUnique({ where: { tenantId } });
-      const allowed = settings?.allowNegativeStock && ctx.permissions.has('stock.negative');
+      const allowed = input.forceNegative || (settings?.allowNegativeStock && ctx.permissions.has('stock.negative'));
       if (!allowed) {
         throw new BusinessError(
           'INSUFFICIENT_STOCK',
@@ -99,7 +101,7 @@ export class StockService {
           { productId: product.id, available: balance.quantity.toString(), requested: qty.abs().toString() },
         );
       }
-      await this.audit.log(ctx, 'stock.negative_allowed', 'product', product.id, { balanceAfter: newQty.toString(), origin: input.originType }, tx);
+      await this.audit.log(ctx, 'stock.negative_allowed', 'product', product.id, { balanceAfter: newQty.toString(), origin: input.originType, offline: !!input.forceNegative }, tx);
     }
 
     let avgCost: Dec = balance.avgCost;

@@ -25,6 +25,8 @@ export interface CheckoutInput {
   /** Cashback do cliente usado como desconto da venda. */
   cashbackAmount?: string;
   /** Vasilhames vazios entregues pelo cliente (ausente = troca completa). */
+  /** Venda feita no PDV sem internet, registrada depois (preços mostrados ao cliente, hora real da venda). */
+  offline?: { at: string; ref: string; unitPrices: string[] };
   /** Fechamento de comanda: os itens vêm da comanda (os do pedido são ignorados). */
   tabId?: string;
   /** Cobrar a taxa de serviço da comanda (o cliente pode recusar). */
@@ -143,6 +145,16 @@ export class SalesService {
       input = { ...input, customerId: input.customerId ?? tab.customerId ?? undefined, items: tabItems.map((t) => ({ productId: t.productId, unitCode: t.unitCode, quantity: t.quantity.toString() })) };
       opts = { ...opts, unitPrices: tabItems.map((t) => t.unitPrice.toString()) };
     } else if (input.withServiceFee) throw new BusinessError('SERVICE_FEE_TAB_ONLY', 'Taxa de serviço só no fechamento de comanda');
+    // Venda sem internet: o cliente já pagou e levou. Honra os preços mostrados e o desconto dado; o que
+    // divergir da regra do sistema fica marcado para o gerente conferir (offlineFlags), em vez de recusar.
+    const offlineFlags: { kind: string; description: string; offline?: string; system?: string }[] = [];
+    if (input.offline) {
+      if (input.tabId || input.onAccount || input.cashbackAmount || input.payments.some((p) => p.pixChargeId || p.cardChargeId)) {
+        throw new BusinessError('OFFLINE_NOT_ALLOWED', 'Venda sem internet aceita só dinheiro, cartão/Pix conferidos na hora, sem comanda, crediário ou cashback');
+      }
+      if (input.offline.unitPrices.length !== input.items.length) throw new BusinessError('OFFLINE_PRICES', 'Preços da venda offline incompletos');
+      opts = { ...opts, unitPrices: input.offline.unitPrices, discountPreAuthorized: true };
+    }
     if (!input.items.length) throw new BusinessError('EMPTY_CART', 'Carrinho vazio');
 
     // 1. Caixa aberto do operador (bloqueado até o fim da transação).
@@ -172,6 +184,10 @@ export class SalesService {
       try { base = toBaseQuantity(it.quantity, unit.factor.toString()); } catch (e: any) { throw new BusinessError('CONVERSION', e.message); }
       if (D(base).lte(0)) throw new BusinessError('INVALID_QTY', 'Quantidade deve ser maior que zero');
       const agreed = opts.unitPrices?.[itemIdx];
+      if (input.offline && agreed !== undefined) {
+        const sys = await this.pricing.resolve(tx, tenantId, product, unit, D(base), customer?.priceListId);
+        if (!sys.unitPrice.equals(money(agreed))) offlineFlags.push({ kind: 'PRICE', description: product.description, offline: money(agreed).toString(), system: sys.unitPrice.toString() });
+      }
       const { unitPrice } = agreed !== undefined ? { unitPrice: money(agreed) } : await this.pricing.resolve(tx, tenantId, product, unit, D(base), customer?.priceListId);
       const gross = money(unitPrice.times(it.quantity));
       const discount = money(it.discount ?? 0);
@@ -196,6 +212,9 @@ export class SalesService {
     const total = subtotal.minus(discountTotal).plus(deliveryFee).plus(serviceFee);
     if (subtotal.gt(0)) {
       const pct = discountTotal.minus(cashback).dividedBy(subtotal).times(100);
+      if (input.offline && pct.gt(settings.maxDiscountPercent) && !ctx.permissions.has('sales.discount.override')) {
+        offlineFlags.push({ kind: 'DISCOUNT', description: `Desconto de ${pct.toFixed(2)}% acima do limite de ${settings.maxDiscountPercent}%` });
+      }
       if (pct.gt(settings.maxDiscountPercent) && !ctx.permissions.has('sales.discount.override') && !opts.discountPreAuthorized) {
         throw new Forbidden(`Desconto de ${pct.toFixed(2)}% excede o limite de ${settings.maxDiscountPercent}% — requer autorização`, 'DISCOUNT_NOT_AUTHORIZED');
       }
@@ -286,6 +305,7 @@ export class SalesService {
         tenantId, number, customerId: customer?.id, operatorId: ctx.userId, cashSessionId: session.id, subtotal, discountTotal, total,
         paidTotal: confirmedTotal, creditTotal: remainder, paymentStatus: this.paymentStatus(total, confirmedTotal), notes: input.notes, idempotencyKey: input.idempotencyKey,
         deliveryFee, serviceFee, tabId: tab?.id, orderId: opts.orderId,
+        ...(input.offline ? { completedAt: new Date(input.offline.at), offlineAt: new Date(input.offline.at), offlineRef: input.offline.ref, offlineFlags: offlineFlags.length ? (offlineFlags as any) : undefined } : {}),
       },
     });
     let costTotal = ZERO;
@@ -304,7 +324,7 @@ export class SalesService {
           lineCost = lineCost.plus(money(cc.times(share)));
           await this.stock.move(tx, ctx, {
             productId: p.componentId, warehouseId: warehouse.id, type: 'SALE_OUT', quantity: share.negated(), unitCost: cc,
-            originType: 'SALE', originId: sale.id, reference: `Venda #${number} (combo ${l.product.description})`, idempotencyKey: `sale:${sale.id}:${idx}:${pi}`,
+            originType: 'SALE', originId: sale.id, reference: `Venda #${number} (combo ${l.product.description})`, idempotencyKey: `sale:${sale.id}:${idx}:${pi}`, forceNegative: !!input.offline,
           });
         }
         cost = l.base.gt(0) ? roundCost(lineCost.dividedBy(l.base)) : ZERO;
@@ -326,7 +346,7 @@ export class SalesService {
       if (!l.product.isKit) {
         await this.stock.move(tx, ctx, {
           productId: l.product.id, warehouseId: warehouse.id, type: 'SALE_OUT', quantity: l.base.negated(), unitCost: cost,
-          originType: 'SALE', originId: sale.id, reference: `Venda #${number}`, idempotencyKey: `sale:${sale.id}:${idx}`,
+          originType: 'SALE', originId: sale.id, reference: `Venda #${number}`, idempotencyKey: `sale:${sale.id}:${idx}`, forceNegative: !!input.offline,
         });
       }
     }

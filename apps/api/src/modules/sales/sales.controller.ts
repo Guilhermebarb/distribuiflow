@@ -19,6 +19,11 @@ const checkoutSchema = z.object({
   saleDiscount: zNonNegDecimal.optional(),
   cashbackAmount: zNonNegDecimal.optional(),
   tabId: z.string().max(64).optional(),
+  offline: z.object({
+    at: z.string().datetime({ offset: true }).refine((v) => { const t = new Date(v).getTime(); return t <= Date.now() + 10 * 60_000 && t >= Date.now() - 15 * 86400_000; }, 'Data da venda offline fora do período aceito (15 dias)'),
+    ref: z.string().min(3).max(60),
+    unitPrices: z.array(zNonNegDecimal).max(500),
+  }).optional(),
   withServiceFee: z.boolean().optional(),
   containerReturns: z.array(z.object({ containerTypeId: z.string().max(64), quantity: zNonNegDecimal })).max(20).optional(),
   discountReason: z.string().max(200).optional(),
@@ -109,7 +114,7 @@ export class SalesController {
     const [items, total] = await Promise.all([
       this.prisma.sale.findMany({
         where, orderBy: { completedAt: 'desc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize,
-        select: { id: true, number: true, completedAt: true, total: true, paidTotal: true, creditTotal: true, returnedTotal: true, status: true, paymentStatus: true, fulfillmentStatus: true, fiscalStatus: true, operatorId: true, customer: { select: { name: true } }, payments: { select: { methodCode: true, amount: true, status: true } } },
+        select: { id: true, number: true, completedAt: true, total: true, paidTotal: true, creditTotal: true, returnedTotal: true, status: true, paymentStatus: true, fulfillmentStatus: true, fiscalStatus: true, operatorId: true, offlineAt: true, offlineFlags: true, customer: { select: { name: true } }, payments: { select: { methodCode: true, amount: true, status: true } } },
       }),
       this.prisma.sale.count({ where }),
     ]);

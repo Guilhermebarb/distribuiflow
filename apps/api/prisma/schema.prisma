@@ -917,6 +917,10 @@ model Sale {
   serviceFee        Decimal               @default(0) @db.Decimal(14, 2)
   /// Comanda/mesa que originou a venda
   tabId             String?
+  /// Venda feita no PDV sem internet: hora real, identificador local e divergências para conferência
+  offlineAt         DateTime?
+  offlineRef        String?
+  offlineFlags      Json?
   orderId           String?
   costTotal         Decimal               @default(0) @db.Decimal(14, 2)
   returnedTotal     Decimal               @default(0) @db.Decimal(14, 2)

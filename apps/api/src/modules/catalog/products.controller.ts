@@ -11,6 +11,7 @@ import { FilesService } from '../files/files';
 import { BusinessError, Forbidden, NotFound } from '../../common/errors';
 import { D, money, unitCost } from '../../common/money';
 import { ZBody, ZQuery, zDecimal, zNonNegDecimal, zPage, zPositiveDecimal } from '../../common/zod';
+import { activePromotionsWhere } from './pricing.service';
 import { KitsService } from './promotions';
 import { PrismaService, Tx } from '../../prisma/prisma.service';
 import { PlanService } from '../tenancy/plan.service';
@@ -127,6 +128,25 @@ export class ProductsController {
   }
 
   /** Busca rápida do PDV: código de barras (resolve embalagem) ou SKU exato. */
+  /**
+   * Catálogo para o PDV funcionar sem internet: produtos ativos com embalagens, códigos de barras, preços,
+   * estoque e promoções vigentes. Sem custo nem margem (fica guardado no computador do caixa).
+   */
+  @Get('offline-catalog')
+  @Perms('sales.create')
+  async offlineCatalog(@Ctx() ctx: RequestContext) {
+    const [items, promotions, settings] = await Promise.all([
+      this.prisma.product.findMany({ where: { tenantId: ctx.tenantId, active: true }, include: this.include, orderBy: { description: 'asc' } }),
+      this.prisma.promotion.findMany({ where: activePromotionsWhere(ctx.tenantId), select: { productId: true, price: true, minBaseQty: true, name: true, endsAt: true } }),
+      this.prisma.companySettings.findUnique({ where: { tenantId: ctx.tenantId }, select: { maxDiscountPercent: true } }),
+    ]);
+    const products = (await this.withKits(ctx.tenantId, items.map((p) => this.shape(p)))).map(({ costPrice, marginPercent, ...p }: any) => p);
+    return {
+      generatedAt: new Date().toISOString(), products, promotions,
+      maxDiscountPercent: settings?.maxDiscountPercent.toString() ?? '0', canOverrideDiscount: ctx.permissions.has('sales.discount.override'),
+    };
+  }
+
   @Get('lookup')
   @Perms('products.view')
   async lookup(@Ctx() ctx: RequestContext, @Query('code') code: string) {
