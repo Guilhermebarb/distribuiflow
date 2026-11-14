@@ -85,12 +85,19 @@ export class BarcodeInfoService {
   async savePlatformToken(ctx: Pick<RequestContext, 'userId' | 'ip'>, token: string) {
     // Valida com um produto conhecido: 200 ou 404 = token aceito; 401/403 = recusado.
     let status: number;
+    let reason = '';
     try {
-      status = (await this.cosmosRequest(token, '7891910000197')).status;
+      const res = await this.cosmosRequest(token, '7891910000197');
+      status = res.status;
+      // Mensagem da própria Cosmos (ex.: "Token Inválido", limite do plano) ajuda a saber o que corrigir.
+      if (status >= 400) reason = String((await res.json().catch(() => null))?.message ?? '').slice(0, 120);
     } catch {
       throw new BusinessError('COSMOS_UNAVAILABLE', 'Não foi possível falar com a Cosmos agora. Tente de novo em instantes.');
     }
-    if (status === 401 || status === 403) throw new BusinessError('COSMOS_UNAUTHORIZED', 'A Cosmos não aceitou este token');
+    if (status === 401 || status === 403) {
+      throw new BusinessError('COSMOS_UNAUTHORIZED', `A Cosmos não aceitou este token${reason ? ` (resposta da Cosmos: "${reason}")` : ''}. Confira se copiou o token mais recente e se aceitou os Termos de Uso da API.`);
+    }
+    if (status === 429) throw new BusinessError('COSMOS_LIMIT', 'Token aceito, mas o limite de consultas do plano da Cosmos foi atingido. Tente amanhã ou mude de plano.');
     const value = { tokenEnc: encryptSecret(token), updatedAt: new Date().toISOString(), updatedBy: ctx.userId };
     await this.prisma.platformSetting.upsert({ where: { key: COSMOS_KEY }, update: { value }, create: { key: COSMOS_KEY, value } });
     await this.audit.log({ tenantId: '', userId: ctx.userId, ip: ctx.ip }, 'platform.cosmos_token', 'platform_setting', COSMOS_KEY, {});
