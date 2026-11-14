@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-14 09:10 (fuso de Brasília) — SSH só por chave + fail2ban
+- **Pedido:** aplicar o endurecimento do SSH (P0 da auditoria), autorizado pelo usuário ("Sim, aplicar").
+- **Pré-checagem:** 30 dias de log: 276 logins, todos por chave (DistribuiFlow, renova, price-radar); drop-in da instalação ligava senha (50-cloud-init.conf).
+- **Execução:** /etc/ssh/sshd_config.d/00-hardening.conf (sem senha, root só por chave, MaxAuthTries 3, LoginGraceTime 30, sem X11/agente); sshd -t; retorno automático em 5 min armado (systemd-run); reload. fail2ban instalado (jail sshd agressivo, ban 1h crescente até 1 semana, via ufw); journalmatch corrigido para ssh.service (Ubuntu 24.04).
+- **Pós-checagem:** conexão nova por chave OK; senha recusada (Permission denied (publickey)); retorno automático cancelado só depois do teste; filtro validado no log real (3 tentativas reconhecidas); app, site 200; renova 200; radar 401.
+- **Pendências/riscos:** emergência pelo terminal web da Hostinger; desbloqueio: fail2ban-client set sshd unbanip <IP>. Seguem pendentes: backup externo cifrado, reinício do kernel, Cloudflare.
+
 ## 2026-11-14 08:30 (fuso de Brasília) — Auditoria e endurecimento de segurança
 - **Pedido:** auditoria de cibersegurança e implementação de proteções por prioridade, sem telas novas.
 - **Pré-checagem:** auditoria completa (aplicação, rotas, banco, servidor, containers, backups, dependências, CI, histórico do git). Restauração do backup testada (OK). Teste ao vivo de falsificação de IP (não falsificável). Suíte 218/218. Backup antes da publicação.

@@ -37,7 +37,7 @@ Legenda: **C** = confirmado na auditoria · **P** = risco potencial.
 
 | # | Ameaça / falha | Componente | Impacto | Prob. | Nível | Situação | Prioridade |
 |---|---|---|---|---|---|---|---|
-| 1 | SSH aceita **senha** e login direto como root; sem fail2ban | Servidor | Tomada total do servidor (3 projetos) | Média | **Crítico (C)** | **Pendente de autorização** (§6) | P0 |
+| 1 | SSH aceitava **senha** e login direto como root; sem fail2ban | Servidor | Tomada total do servidor (3 projetos) | Média | **Crítico (C)** | **Corrigido em 14/11** (§3) | P0 |
 | 2 | Backups diários só no mesmo servidor e sem criptografia | Backup | Perda de até 7 dias em ransomware ou perda da VPS | Média | **Alto (C)** | Parcial: permissões corrigidas; cópia externa cifrada pendente (§6) | P0 |
 | 3 | Auditoria podia ser alterada ou apagada pela aplicação | Banco | Invasor apaga os rastros | Baixa | Alto (C) | **Corrigido** | P1 |
 | 4 | Sem detecção de ataques nem alertas de segurança | API | Ataque passa despercebido | Média | Alto (C) | **Corrigido** | P1 |
@@ -72,6 +72,8 @@ Legenda: **C** = confirmado na auditoria · **P** = risco potencial.
 | Conta de teste do banco sem login; aviso para nunca rodar o perfil de testes em produção | Servidor, `docker-compose.yml` | `rolcanlogin = f` |
 | Caminho de arquivo com separador; escape do JSON-LD | `files.ts`, `app/page.tsx` | Testes existentes |
 
+| **SSH só por chave** (`PasswordAuthentication no`, `PermitRootLogin prohibit-password`, `MaxAuthTries 3`, `LoginGraceTime 30`, sem X11 e sem encaminhamento de agente) com retorno automático armado durante a mudança; **fail2ban** (ban de 1 h após 5 falhas em 10 min, crescente até 1 semana, via UFW) | `/etc/ssh/sshd_config.d/00-hardening.conf`, `/etc/fail2ban/jail.d/00-distribuiflow.local` | Conexão nova por chave OK; senha recusada (`Permission denied (publickey)`); filtro validado contra o log real (3 tentativas de robôs reconhecidas) |
+
 **Testes executados:** suíte completa da API com **218/218 aprovados** no PostgreSQL real (inclui isolamento entre empresas, autorização, chaves de API, webhooks, monitor de segurança e auditoria só-inclusão), build do web, CI (testes + build das imagens + teste de fumaça) verde.
 
 **Como desfazer (rollback):** cada item é um commit pequeno e reversível (`git revert 866e292` + publicação). No banco: `GRANT UPDATE, DELETE ON audit_logs TO distribuiflow_app` e `ALTER ROLE df_app_test LOGIN`. No servidor, o backup é feito antes de cada publicação.
@@ -95,9 +97,7 @@ Regra: falha **crítica** barra o CI. Altas e moderadas são analisadas uma a um
 
 ## 6. Pendências que dependem de autorização ou decisão do responsável
 
-1. **(P0) Endurecer o SSH**: `PasswordAuthentication no`, `PermitRootLogin prohibit-password`, `X11Forwarding no`, `MaxAuthTries 3` e **fail2ban** (bloqueio temporário de IPs que erram muito).
-   - Seguro: nos últimos 30 dias, os 276 acessos foram todos por chave, inclusive os do renova e do price-radar.
-   - Risco: ficar trancado do lado de fora; mitigado testando uma conexão nova antes de fechar a atual, e com o terminal web da Hostinger como reserva.
+1. ~~(P0) Endurecer o SSH + fail2ban~~ — **feito em 14/11** (ver §3). Para desfazer: apagar `/etc/ssh/sshd_config.d/00-hardening.conf` e `systemctl reload ssh`. Acesso de emergência: terminal web da Hostinger. Para liberar um IP bloqueado: `fail2ban-client set sshd unbanip <IP>`.
 2. **(P0) Cópia externa diária e cifrada dos backups** (ex.: Backblaze B2, Amazon S3 com Object Lock ou Cloudflare R2), cifrada com chave pública e com a chave privada **fora** do servidor. Depende de escolher o destino e criar a conta.
 3. **(P1) Reiniciar o servidor** para ativar o kernel atualizado: cerca de 1 a 2 minutos fora do ar para os 3 projetos. Escolher uma janela de madrugada.
 4. **(P1) WAF / proteção contra DDoS na borda**: Cloudflare (plano gratuito) na frente dos domínios. Exige mudar os servidores de DNS do domínio. Depois disso, ajustar `trust proxy` e liberar as portas 80 e 443 só para os IPs da Cloudflare.
