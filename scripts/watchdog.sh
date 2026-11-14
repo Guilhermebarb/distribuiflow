@@ -103,6 +103,19 @@ if [ -f "$BACKUP_DIR/restore.log" ]; then
   if printf '%s' "$LINE" | grep -q 'OK'; then RESTORE_OK=true; else RESTORE_OK=false; add warnings "Último teste de restauração do backup não terminou com OK"; fi
 fi
 
+# 7) Cópia externa cifrada (só depois de configurada)
+if [ -f /root/.config/distribuiflow-offsite.env ]; then
+  if [ -f "$BACKUP_DIR/offsite-status.error" ]; then
+    add warnings "A última cópia externa do backup falhou (o backup local está OK). Veja backups/backup.log"
+  elif [ -f "$BACKUP_DIR/offsite-status.ok" ]; then
+    OK_AT="$(cat "$BACKUP_DIR/offsite-status.ok")"
+    OK_H=$(( ( $(date +%s) - $(date -d "$OK_AT" +%s) ) / 3600 ))
+    [ "$OK_H" -gt 30 ] && add warnings "A cópia externa do backup está atrasada (${OK_H} horas)"
+  else
+    add warnings "A cópia externa do backup ainda não foi enviada nenhuma vez"
+  fi
+fi
+
 TMP="$DIR/status.json.tmp"
 cat > "$TMP" <<JSON
 {

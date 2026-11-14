@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Configura a cópia EXTERNA e CIFRADA dos backups (rodar uma vez, como root, no servidor):
+#   cd /opt/distribuiflow && bash scripts/offsite-setup.sh
+#
+# As chaves do serviço são digitadas aqui (não aparecem na tela, não vão para o histórico nem para o chat)
+# e ficam só em /root/.config (permissão 600). Ao final, o script testa: envia um arquivo, confere,
+# e CONFIRMA QUE A CHAVE NÃO CONSEGUE APAGAR (proteção contra ransomware).
+set -euo pipefail
+umask 077
+REMOTE=distribuiflow-offsite
+ENV_FILE=/root/.config/distribuiflow-offsite.env
+command -v rclone >/dev/null || { echo "rclone não instalado (apt-get install -y rclone)"; exit 1; }
+
+echo "Destino da cópia externa:"
+echo "  1) Backblaze B2   (recomendado)"
+echo "  2) Outro compatível com S3 (Cloudflare R2, Amazon S3, Wasabi)"
+read -rp "Escolha [1/2]: " OPT
+
+read -rp "Nome do bucket: " BUCKET
+[ -n "$BUCKET" ] || { echo "Bucket obrigatório"; exit 1; }
+
+mkdir -p /root/.config/rclone
+rclone config delete "$REMOTE" >/dev/null 2>&1 || true
+if [ "$OPT" = "1" ]; then
+  read -rp "keyID da chave de aplicação: " KEYID
+  read -rsp "applicationKey (não aparece ao digitar): " APPKEY; echo
+  rclone config create "$REMOTE" b2 account="$KEYID" key="$APPKEY" hard_delete=false >/dev/null
+else
+  read -rp "Provedor (Cloudflare, AWS, Wasabi, Other): " PROVIDER
+  read -rp "Endpoint (ex.: https://<conta>.r2.cloudflarestorage.com; vazio para AWS): " ENDPOINT
+  read -rp "Região (ex.: auto, us-east-1): " REGION
+  read -rp "Access Key ID: " AKID
+  read -rsp "Secret Access Key (não aparece ao digitar): " SAK; echo
+  rclone config create "$REMOTE" s3 provider="$PROVIDER" access_key_id="$AKID" secret_access_key="$SAK" \
+    region="$REGION" ${ENDPOINT:+endpoint="$ENDPOINT"} no_check_bucket=true >/dev/null
+fi
+unset APPKEY SAK || true
+chmod 600 /root/.config/rclone/rclone.conf
+
+TARGET="$REMOTE:$BUCKET/distribuiflow"
+printf 'OFFSITE_TARGET=%s\n' "$TARGET" > "$ENV_FILE"
+chmod 600 "$ENV_FILE"
+
+echo "== Testando envio…"
+T="/tmp/df-offsite-teste-$(date +%s).txt"
+echo "teste de envio DistribuiFlow $(date -u)" > "$T"
+rclone copy "$T" "$TARGET/teste" --log-level ERROR
+rclone check "$(dirname "$T")" "$TARGET/teste" --include "$(basename "$T")" --one-way --log-level ERROR && echo "OK: envio e conferência funcionam"
+
+echo "== Confirmando que a chave NÃO consegue apagar (o esperado é falhar)…"
+if rclone deletefile "$TARGET/teste/$(basename "$T")" --log-level ERROR 2>/dev/null; then
+  if rclone lsf "$TARGET/teste" --include "$(basename "$T")" 2>/dev/null | grep -q .; then
+    echo "OK: arquivo continua lá (bloqueio de exclusão do bucket ativo)"
+  else
+    echo "ATENÇÃO: a chave CONSEGUIU apagar. Crie a chave SEM a permissão de apagar (deleteFiles) e/ou ative o Object Lock no bucket, e rode este script de novo."
+  fi
+else
+  echo "OK: exclusão recusada (a chave não tem permissão de apagar)"
+fi
+rm -f "$T"
+
+echo "== Enviando o backup de agora…"
+cd "$(dirname "$0")/.." && ./scripts/backup.sh | tail -4
+echo "Pronto. A partir de agora, todo backup diário (03:15) também vai cifrado para $TARGET."
