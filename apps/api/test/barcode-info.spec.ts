@@ -144,7 +144,9 @@ describe('Cadastro pelo código de barras', () => {
     expect(off).toMatchObject({ description: 'Água mineral sem gás 500 ml', ncm: '22011000', cest: '0300600', source: 'Open Food Facts', ncmSuggestion: null });
     // Só código de barras, descrição, NCM e CEST: nada do fornecedor, preço ou empresa
     const row = await app.get(PrismaService).barcodeCatalog.findUniqueOrThrow({ where: { gtin: LEARN } });
-    expect(JSON.stringify(row.data)).not.toMatch(/Fornecedor de Bebidas|5\.00|77/);
+    // Só estes campos (nada de fornecedor, preço, número da nota ou empresa).
+    expect(Object.keys(row.data as object).sort()).toEqual(['brand', 'cest', 'description', 'gtin', 'imageUrl', 'ncm', 'packages', 'source']);
+    expect(JSON.stringify(row.data)).not.toContain('Fornecedor de Bebidas');
     // Renovação depois de 90 dias (as bases externas não conhecem o código): o NCM aprendido continua
     await app.get(PrismaService).barcodeCatalog.update({ where: { gtin: LEARN }, data: { fetchedAt: new Date(Date.now() - 100 * 86400_000) } });
     expect((await api.get(`/products/barcode-info?code=${LEARN}`)).body.info).toMatchObject({ ncm: '22030000', source: 'NF-e de fornecedor' });
