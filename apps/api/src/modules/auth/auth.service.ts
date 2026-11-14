@@ -12,7 +12,7 @@ import { base32Decode, base32Encode, decryptSecret, encryptSecret, generateRecov
 
 export const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 /** Versão vigente dos Termos de Uso / Política de Privacidade. Deve ser igual a LEGAL.version em apps/web/src/lib/legal.ts (há teste). */
-export const LEGAL_TERMS_VERSION = '2026-11-12';
+export const LEGAL_TERMS_VERSION = '2026-11-14';
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
 const MFA_CHALLENGE_MINUTES = 5;

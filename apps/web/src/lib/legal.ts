@@ -7,9 +7,9 @@
  * e SEMPRE submeta os textos à revisão de um advogado antes de publicar.
  */
 export const LEGAL = {
-  ready: false,
-  version: '2026-11-12',
-  updatedAt: '12 de novembro de 2026',
+  ready: true,
+  version: '2026-11-14',
+  updatedAt: '14 de novembro de 2026',
   provider: {
     // Conforme o Comprovante de Inscrição e de Situação Cadastral (Receita Federal, 12/11/2026).
     legalName: '70.116.291 GUILHERME LIMA BARBOSA',
@@ -27,10 +27,16 @@ export const LEGAL = {
   site: 'https://app.distribuiflow.tech',
   /** Suboperadores (art. 39 da LGPD) — manter atualizado. */
   subprocessors: [
-    { name: 'Hostinger', purpose: 'Hospedagem dos servidores, banco de dados, backups e e-mail', location: 'Data center indicado no painel do provedor' },
+    { name: 'Hostinger', purpose: 'Hospedagem dos servidores, banco de dados, backups e e-mail', location: 'EUA (Boston)' },
+    { name: 'Cloudflare', purpose: 'Proteção contra ataques, firewall e entrega do site e do sistema (o tráfego passa por ela criptografado)', location: 'Rede global; empresa sediada nos EUA' },
+    { name: 'Backblaze', purpose: 'Cópia externa dos backups, criptografada antes do envio (o fornecedor não consegue ler o conteúdo)', location: 'EUA' },
     { name: 'Asaas Gestão Financeira', purpose: 'Cobranças Pix e boleto (quando a empresa cliente conectar a própria conta)', location: 'Brasil' },
     { name: 'Focus NFe', purpose: 'Emissão de documentos fiscais (quando contratada pela empresa cliente)', location: 'Brasil' },
     { name: 'BrasilAPI / ViaCEP', purpose: 'Consulta de dados públicos de CNPJ e CEP (somente o número consultado é enviado)', location: 'Brasil' },
+    { name: 'Mercado Pago', purpose: 'Pagamentos na maquininha e cobranças (quando a empresa cliente conectar a própria conta)', location: 'Brasil' },
+    { name: 'iFood', purpose: 'Recebimento de pedidos do aplicativo (quando a empresa cliente conectar a própria loja)', location: 'Brasil' },
+    { name: 'Meta (WhatsApp Business)', purpose: 'Envio de mensagens a clientes finais (quando a empresa cliente conectar a própria conta)', location: 'EUA' },
+    { name: 'Bluesoft Cosmos / Open Food Facts', purpose: 'Dados de produtos pelo código de barras (somente o código consultado é enviado; não recebe dados pessoais)', location: 'Brasil / França' },
     { name: 'Let’s Encrypt', purpose: 'Certificado HTTPS (não recebe dados pessoais)', location: 'EUA' },
   ],
 };
@@ -110,12 +116,13 @@ export const PRIVACY: LegalDoc = {
       'Compartilhamos dados apenas com fornecedores necessários para prestar o serviço (suboperadores), sob obrigações de confidencialidade e segurança:',
       LEGAL.subprocessors.map((s) => `${s.name} — ${s.purpose} (${s.location}).`),
       'Também podemos compartilhar dados quando exigido por lei ou ordem de autoridade competente.',
+      'Transferência internacional: os servidores e algumas das empresas acima ficam fora do Brasil (principalmente nos EUA). Essas transferências ocorrem apenas para prestar o serviço, com fornecedores que adotam garantias de proteção de dados compatíveis com a LGPD (cláusulas contratuais de proteção de dados), conexão criptografada e, no caso dos backups externos, criptografia com chave que fica somente conosco (arts. 33 a 36 da LGPD).',
     ] },
     { h: '4. Cookies', p: [
       'Usamos apenas cookies estritamente necessários: um cookie de sessão (protegido e inacessível a scripts) e um cookie de proteção contra falsificação de requisições. Preferências como tema e menu ficam salvas somente no seu navegador. Não usamos cookies de publicidade nem de rastreamento de terceiros.',
     ] },
     { h: '5. Segurança', p: [
-      'Adotamos conexão criptografada (HTTPS), hash de senhas (Argon2id), verificação em duas etapas, isolamento de dados entre empresas, controle de permissões no servidor, registros de auditoria, limitação de tentativas, backups diários com teste de restauração e acesso administrativo restrito. Nenhum sistema é totalmente imune a riscos; em caso de incidente relevante, comunicaremos os afetados e a ANPD conforme a lei.',
+      'Adotamos conexão criptografada (HTTPS), hash de senhas (Argon2id), verificação em duas etapas, isolamento de dados entre empresas, controle de permissões no servidor, registros de auditoria, limitação de tentativas, backups diários com teste de restauração e cópia externa criptografada, proteção contra ataques na borda da rede e acesso administrativo restrito. Nenhum sistema é totalmente imune a riscos; em caso de incidente relevante, comunicaremos os afetados e a ANPD conforme a lei.',
     ] },
     { h: '6. Retenção e exclusão', p: [
       [
