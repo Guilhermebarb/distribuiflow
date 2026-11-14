@@ -2,6 +2,37 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-13 (Brasília) — Publicação G11 (PDV sem internet) e kit da marca
+- **Pedido:**
+  - etapa G11;
+  - o usuário pediu a logomarca: kit gerado em `apps/web/public/marca` (commit aa31a9f).
+- **Pré-checagem:**
+  - suíte completa local com 197 testes verdes (3 novos);
+  - build da web ok.
+  - Teste manual local com a API derrubada: busca e preço pelo catálogo local, venda em dinheiro guardada com comprovante de contingência e religar a API. A venda foi registrada sozinha (nº 9) com a hora real e a fila ficou vazia.
+- **Execução:** commit 6aa500a.
+  - `GET /products/offline-catalog`, sem custo nem margem, guardado em IndexedDB e renovado a cada 10 min.
+  - Preço local com a mesma regra do servidor; venda sem cliente, crediário, cashback ou comanda.
+  - Fila idempotente, enviada em ordem.
+  - Checkout `offline`:
+    - honra os preços mostrados e marca as divergências em `offlineFlags`;
+    - `completedAt` é a hora real da venda;
+    - `forceNegative` libera a saída de estoque (com auditoria);
+    - aceita até 15 dias.
+  - O service worker v2 guarda a tela `/pdv` e `/_next/static`, sem dados da API; um resumo local de usuário, caixa e atalhos permite abrir o PDV sem internet.
+  - O caixa não fecha com vendas pendentes no computador; as vendas aparecem marcadas na lista.
+- **Pós-checagem:**
+  - backup feito;
+  - migração `20261114900000_offline_pdv` aplicada;
+  - API conectada como `distribuiflow_app`;
+  - `/pdv` 200, `sw.js` v2, catálogo 401 sem login, logo pública 200;
+  - renova 200, radar 401;
+  - CI verde.
+- **Pendências/riscos:**
+  - **NFC-e em contingência (emissão offline) não implementada**: a nota sai depois do registro, o que precisa ser validado com o contador;
+  - a reabertura do PDV com o computador reiniciado sem internet não foi testada em produção (depende do navegador ter guardado a tela antes);
+  - a fila fica só no computador onde a venda foi feita.
+
 ## 2026-11-13 (Brasília) — Publicação G10 (comandas e mesas)
 - **Pedido:** etapa G10. O usuário aprovou a ordem seguinte: G11, notas de compra automáticas, cadastro pelo código de barras e API aberta.
 - **Pré-checagem:**
