@@ -1,0 +1,111 @@
+WHATSAPP BUSINESS DO SUPORTE — DISTRIBUIFLOW — (61) 99365-2073
+Configuração definitiva (Nível 1). Copie e cole cada texto no lugar indicado.
+
+====================================================================
+1) PERFIL COMERCIAL
+Onde: Configurações > Ferramentas comerciais > Perfil comercial (no celular ou no Web)
+====================================================================
+Foto: https://distribuiflow.tech/marca/distribuiflow-perfil.jpg
+Nome: DistribuiFlow
+Categoria: Serviços de TI
+Descrição:
+Sistema de gestão para depósitos e distribuidoras de bebidas: PDV, estoque, caixa, fiado, cascos, iFood e WhatsApp. Teste grátis por 14 dias.
+Horário: segunda a sábado, das 8h às 18h
+E-mail: suporte@distribuiflow.tech
+Site: https://distribuiflow.tech
+Recado (status): Gestão completa para depósitos e distribuidoras de bebidas.
+
+====================================================================
+2) MENSAGEM DE SAUDAÇÃO  (só no celular)
+Onde: Ferramentas comerciais > Mensagem de saudação > Ativar > Destinatários: Todos
+====================================================================
+Olá! 👋 Aqui é o DistribuiFlow, o sistema de gestão feito para depósitos e distribuidoras de bebidas.
+
+Me conta: você já usa o sistema ou quer conhecer?
+
+Enquanto isso, você pode testar grátis por 14 dias: distribuiflow.tech
+
+====================================================================
+3) MENSAGEM DE AUSÊNCIA  (só no celular)
+Onde: Ferramentas comerciais > Mensagem de ausência > Ativar
+      Programação: Fora do horário comercial | Destinatários: Todos
+====================================================================
+Oi! Nosso atendimento é de segunda a sábado, das 8h às 18h. Recebemos sua mensagem e respondemos assim que voltarmos. 🙂
+
+Se for urgente no sistema, veja a Central de ajuda (menu Ajuda dentro do DistribuiFlow).
+
+====================================================================
+4) RESPOSTAS RÁPIDAS
+Onde: Ferramentas comerciais > Respostas rápidas > + (Atalho sem a barra)
+====================================================================
+Atalho: teste
+Você pode testar grátis por 14 dias, sem cartão: distribuiflow.tech
+
+Em poucos minutos já dá para vender no PDV. Quer que eu te ajude a configurar?
+
+--------------------------------------------------------------------
+Atalho: planos
+Temos 3 planos:
+
+✅ Essencial — R$ 149/mês: PDV, estoque, caixa, financeiro e cascos. Até 2 usuários.
+✅ Pro — R$ 249/mês: tudo do Essencial + entregas, iFood, WhatsApp, Pix e boleto. Até 5 usuários.
+✅ Business — R$ 399/mês: tudo do Pro + vendedor externo e automações. Até 15 usuários.
+
+No plano anual você paga 10 meses e usa 12. Detalhes: distribuiflow.tech/#planos
+
+--------------------------------------------------------------------
+Atalho: fundador
+Estamos com 5 vagas de cliente fundador: 50% de desconto nas 3 primeiras mensalidades. 🏷️
+
+Para garantir: comece o teste grátis em distribuiflow.tech e me mande aqui o nome da sua empresa.
+
+--------------------------------------------------------------------
+Atalho: implantacao
+Se preferir, fazemos a implantação por você (R$ 397):
+• cadastro dos seus produtos
+• configuração da nota fiscal
+• 2 horas de treinamento da equipe
+
+Quer agendar?
+
+--------------------------------------------------------------------
+Atalho: ajuda
+Me manda um print da tela e, se aparecer, o código do erro. Vou te ajudar por aqui. 🙂
+
+--------------------------------------------------------------------
+Atalho: acesso
+Para entrar no sistema: app.distribuiflow.tech
+
+Esqueceu a senha? Na tela de login, clique em "Esqueci minha senha" e siga o e-mail.
+
+--------------------------------------------------------------------
+Atalho: obrigado
+Obrigado pelo contato! Qualquer dúvida, é só chamar aqui. Bons negócios! 🍻
+
+====================================================================
+5) ETIQUETAS
+Onde: Ferramentas comerciais > Etiquetas > Nova etiqueta
+====================================================================
+Interessado
+Em teste
+Fundador
+Cliente
+Suporte aberto
+
+====================================================================
+6) CATÁLOGO (planos)
+Onde: Ferramentas comerciais > Catálogo > Adicionar novo item
+Imagem dos 3 itens: https://distribuiflow.tech/marca/social/plano-anual-card-01.png
+Link dos 3 itens: https://distribuiflow.tech/#planos
+====================================================================
+Nome: Plano Essencial
+Preço: R$ 149,00
+Descrição: PDV, estoque, caixa, financeiro e controle de cascos. Até 2 usuários. Ideal para depósito de balcão. Teste grátis por 14 dias.
+
+Nome: Plano Pro
+Preço: R$ 249,00
+Descrição: Tudo do Essencial + entregas e rotas, iFood, WhatsApp, Pix e boleto e notas de compra automáticas. Até 5 usuários.
+
+Nome: Plano Business
+Preço: R$ 399,00
+Descrição: Tudo do Pro + vendedor externo, metas e automações. Até 15 usuários. Ideal para distribuidora.

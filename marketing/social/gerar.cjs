@@ -146,7 +146,7 @@ function etiqueta(post) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${defs}
   <rect width="${W}" height="${H}" fill="url(#gBlue)"/><rect width="${W}" height="${H}" fill="url(#stripes)"/>
   <rect y="120" width="${W}" height="70" fill="${C.ink}"/>
-  <text x="${W / 2}" y="168" text-anchor="middle" font-family="Consolas" font-weight="700" font-size="34" fill="${C.yellow}" letter-spacing="10">${Array(4).fill(esc(e.faixa || 'OFERTA')).join('  •  ')}</text>
+  <text x="${W / 2}" y="168" text-anchor="middle" font-family="Consolas" font-weight="700" font-size="34" fill="${C.yellow}" letter-spacing="10">${Array((e.faixa || 'OFERTA').length > 10 ? 1 : 4).fill(esc(e.faixa || 'OFERTA')).join('  •  ')}</text>
   <g transform="rotate(-7 540 690)" filter="url(#shadow)">
     <path d="M150 360 H930 V1020 H150 Z" fill="${C.yellow}"/>
     <circle cx="200" cy="410" r="22" fill="url(#gBlue)"/><circle cx="200" cy="410" r="22" fill="none" stroke="${C.ink}" stroke-width="4"/>
@@ -298,7 +298,9 @@ async function renderReel(post, dir) {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-(async () => {
+module.exports = { etiqueta, png };
+
+if (require.main === module) (async () => {
   const src = process.argv[2] || path.join(__dirname, 'mes1.json');
   const skipReels = process.argv.includes('--sem-reels');
   const data = JSON.parse(fs.readFileSync(src, 'utf8'));
