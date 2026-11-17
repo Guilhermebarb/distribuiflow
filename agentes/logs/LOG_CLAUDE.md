@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-17 (fuso de Brasília) — E-mails com a marca, ilustrações, coleção da API e microanimações
+- **Pedido:** aplicar as 4 ideias inspiradas no guiadevbrasil (Can I email, unDraw, Postman/Insomnia, animações) melhorando o que já existe.
+- **Pré-checagem:** suíte da API 222/222; produção saudável.
+- **Execução:** commit ace0f17 — moldura HTML em todos os e-mails (texto puro mantido, conteúdo escapado); ilustrações SVG próprias nas telas vazias + páginas 404/erro; coleção Postman v2.1 em /site/ com botão em /desenvolvedores; check animado no PDV e animações nos Primeiros passos (respeitam prefers-reduced-motion). Backup antes; rebuild api+web; db-app-role reaplicado.
+- **Pós-checagem:** testes 225/225; build web ok; app/site/desenvolvedores/coleção 200, 404 personalizado ok; renova 200; CI verde.
+- **Pendências/riscos:** nenhuma.
+
 ## 2026-11-14 12:30 (fuso de Brasília) — NCM sem custo (notas de fornecedor + sugestão por tipo de bebida)
 - **Pedido:** Cosmos adiada (R$ 499,99+/mês; token só vale com plano pago); usuário escolheu as duas alternativas gratuitas.
 - **Pré-checagem:** servidor alcança a Cosmos (token falso → 401 "Token Inválido"); mensagem de recusa passou a mostrar a resposta da Cosmos (commit b0d2c5e).
