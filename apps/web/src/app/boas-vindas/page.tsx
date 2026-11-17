@@ -130,7 +130,7 @@ export default function WelcomePage() {
               Acessar sistema <ArrowRight className="h-5 w-5" />
             </button>
           )}
-          <InstallAppButton className="w-full justify-center" />
+          <InstallAppButton dark className="w-full justify-center" />
           {me.user.isPlatformAdmin && (
             <Link href="/plataforma" className="df-ghost justify-center"><ShieldCheck className="h-4 w-4" /> Painel da plataforma</Link>
           )}

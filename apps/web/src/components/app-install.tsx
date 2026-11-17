@@ -20,7 +20,7 @@ const standalone = () => typeof window !== 'undefined' && (window.matchMedia?.('
 const isIos = () => typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent);
 
 /** Botão "Instalar aplicativo": usa o convite do navegador; no iPhone mostra o passo a passo. */
-export function InstallAppButton({ className, compact }: { className?: string; compact?: boolean }) {
+export function InstallAppButton({ className, compact, dark }: { className?: string; compact?: boolean; dark?: boolean }) {
   const [can, setCan] = useState(false);
   const [ios, setIos] = useState(false);
   const [help, setHelp] = useState(false);
@@ -42,7 +42,9 @@ export function InstallAppButton({ className, compact }: { className?: string; c
   }
   return (
     <>
-      <Button variant={compact ? 'ghost' : 'secondary'} size={compact ? 'sm' : 'md'} className={className} onClick={install}><Download className="h-4 w-4" /> Instalar aplicativo</Button>
+      {dark
+        ? <button type="button" className={`df-install-dark ${className ?? ''}`} onClick={install}><Download className="h-4 w-4" /> Instalar aplicativo</button>
+        : <Button variant={compact ? 'ghost' : 'secondary'} size={compact ? 'sm' : 'md'} className={className} onClick={install}><Download className="h-4 w-4" /> Instalar aplicativo</Button>}
       <Modal open={help} onClose={() => setHelp(false)} title="Instalar no iPhone">
         <ol className="list-decimal space-y-2 pl-5 text-sm">
           <li>No Safari, toque em <Share className="inline h-4 w-4" /> <b>Compartilhar</b>.</li>

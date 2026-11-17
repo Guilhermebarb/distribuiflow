@@ -161,6 +161,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .df-cta:hover svg { transform: translateX(3px); }
 .df-ghost { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 13px; color: #BBD0F5; padding: 0.4rem 0.6rem; border-radius: 8px; }
 .df-ghost:hover { color: #fff; background: rgba(141, 180, 255, 0.1); }
+.df-install-dark { display: inline-flex; align-items: center; gap: 0.5rem; height: 2.75rem; border-radius: 0.75rem; font-size: 15px; font-weight: 600; color: #E2EBFF; background: rgba(141, 180, 255, 0.08); border: 1px solid rgba(141, 180, 255, 0.3); transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
+.df-install-dark:hover { color: #fff; background: rgba(141, 180, 255, 0.16); border-color: rgba(141, 180, 255, 0.55); }
+.df-install-dark:focus-visible { outline: 2px solid #8DB4FF; outline-offset: 2px; }
 .df-welcome .df-belt { margin: 0 -1.25rem; }
 @media (min-width: 1024px) { .df-welcome .df-belt { margin: 0 -3rem; } }
 .df-welcome :focus-visible { outline: 2px solid #F4B740; outline-offset: 2px; }
