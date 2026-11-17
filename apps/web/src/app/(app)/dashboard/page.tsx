@@ -1,10 +1,12 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { celebrateOnce, CountUp, DashboardSkeleton, Greeting } from '@/components/alive';
 import { DueBuckets, Donut, MoneyBars, MoneyLine } from '@/components/charts';
 import { OnboardingCard } from '@/components/onboarding';
-import { Card, DataTable, Empty, ErrorBox, Field, Input, PageHeader, Select, Spinner, Stat } from '@/components/ui';
+import { useMe } from '@/components/providers';
+import { Card, DataTable, Empty, ErrorBox, Field, Input, PageHeader, Select, Stat, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { brl, date, METHOD_LABELS, num, pct } from '@/lib/format';
 
@@ -19,6 +21,21 @@ export default function DashboardPage() {
     queryKey: ['dashboard', from, to, categoryId],
     queryFn: () => api('/dashboard', { query: { from: `${from}T00:00:00`, to: `${to}T23:59:59`, categoryId } }),
   });
+  const { data: me } = useMe();
+  const toast = useToast();
+  const money = (v: unknown) => <CountUp value={Number(v)} format={brl} />;
+  const count = (v: unknown) => <CountUp value={Number(v)} format={(n) => num(Math.round(n))} />;
+
+  // Recorde: vendas de hoje acima do melhor dia anterior do período (com pelo menos 7 dias de histórico). Comemora uma vez por dia.
+  useEffect(() => {
+    if (!data || to !== iso(new Date())) return;
+    const today = Number(data.kpis.salesToday);
+    const prev = data.charts.dailySales.filter((d: any) => String(d.day).slice(0, 10) !== to).map((d: any) => Number(d.net));
+    if (prev.length >= 7 && today > 0 && today > Math.max(...prev) && celebrateOnce(`df-recorde-${to}`)) {
+      toast.success(`Recorde! Hoje já é o melhor dia de vendas do período: ${brl(today)}.`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, to]);
 
   return (
     <div>
@@ -38,23 +55,26 @@ export default function DashboardPage() {
           </div>
         }
       />
+      <Greeting name={me?.user.name}>
+        {data ? (Number(data.kpis.salesTodayCount) ? <>Hoje já são <b>{num(data.kpis.salesTodayCount)} venda(s)</b>, somando <b>{brl(data.kpis.salesToday)}</b>. Bora vender mais!</> : 'Ainda sem vendas hoje. A primeira está chegando!') : 'Preparando os números do seu negócio…'}
+      </Greeting>
       <OnboardingCard />
       <ErrorBox error={error} />
-      {isLoading || !data ? <Spinner /> : (
+      {isLoading || !data ? <DashboardSkeleton /> : (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <Stat label="Vendas de hoje" value={brl(data.kpis.salesToday)} hint={`${data.kpis.salesTodayCount} venda(s)`} />
-            <Stat label="Vendas do mês" value={brl(data.kpis.salesMonth)} />
-            <Stat label="Recebido no período" value={data.kpis.receivedInPeriod !== null ? brl(data.kpis.receivedInPeriod) : '—'} tone="success" />
-            <Stat label="A receber (aberto)" value={brl(data.kpis.pendingReceivable)} />
-            <Stat label="Compras no período" value={brl(data.kpis.purchasesInPeriod)} />
-            <Stat label="Despesas no período" value={data.kpis.expensesInPeriod !== null ? brl(data.kpis.expensesInPeriod) : '—'} />
-            <Stat label="Contas vencidas" value={data.kpis.overdueCount} hint={`Pagar ${brl(data.kpis.overduePayable)} · Receber ${brl(data.kpis.overdueReceivable)}`} tone={data.kpis.overdueCount ? 'danger' : undefined} />
-            <Stat label="Estoque baixo" value={data.kpis.lowStockCount} hint="produtos abaixo do mínimo" tone={data.kpis.lowStockCount ? 'warning' : undefined} />
-            <Stat label="Produtos ativos" value={num(data.kpis.productsCount)} />
+          <div className="df-stagger grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <Stat label="Vendas de hoje" value={money(data.kpis.salesToday)} hint={`${data.kpis.salesTodayCount} venda(s)`} />
+            <Stat label="Vendas do mês" value={money(data.kpis.salesMonth)} />
+            <Stat label="Recebido no período" value={data.kpis.receivedInPeriod !== null ? money(data.kpis.receivedInPeriod) : '—'} tone="success" />
+            <Stat label="A receber (aberto)" value={money(data.kpis.pendingReceivable)} />
+            <Stat label="Compras no período" value={money(data.kpis.purchasesInPeriod)} />
+            <Stat label="Despesas no período" value={data.kpis.expensesInPeriod !== null ? money(data.kpis.expensesInPeriod) : '—'} />
+            <Stat label="Contas vencidas" value={count(data.kpis.overdueCount)} hint={`Pagar ${brl(data.kpis.overduePayable)} · Receber ${brl(data.kpis.overdueReceivable)}`} tone={data.kpis.overdueCount ? 'danger' : undefined} />
+            <Stat label="Estoque baixo" value={count(data.kpis.lowStockCount)} hint="produtos abaixo do mínimo" tone={data.kpis.lowStockCount ? 'warning' : undefined} />
+            <Stat label="Produtos ativos" value={count(data.kpis.productsCount)} />
             <Stat label="Margem bruta estimada" value={data.kpis.grossMarginPercent !== null ? pct(data.kpis.grossMarginPercent) : '—'} />
             <Stat label="Diferenças de caixa" value={brl(data.kpis.cashDifferences)} hint={`${data.kpis.cashDifferencesCount} fechamento(s)`} tone={Number(data.kpis.cashDifferences) < 0 ? 'danger' : undefined} />
-            <Stat label="Saldo total em contas" value={data.accounts.length ? brl(data.accounts.reduce((a: number, x: any) => a + Number(x.balance), 0)) : '—'} />
+            <Stat label="Saldo total em contas" value={data.accounts.length ? money(data.accounts.reduce((a: number, x: any) => a + Number(x.balance), 0)) : '—'} />
           </div>
 
           {!!data.accounts.length && (

@@ -3,16 +3,32 @@ import { SUPPORT_WHATSAPP_LABEL, whatsappSupport } from '@/lib/site';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, ChevronRight, Circle, LifeBuoy, X } from 'lucide-react';
 import Link from 'next/link';
+import { useEffect } from 'react';
+import { celebrate } from './alive';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { usePerm } from './providers';
-import { Badge, Button, Card } from './ui';
+import { Badge, Button, Card, useToast } from './ui';
 
 /** Painel › "Primeiros passos": some quando tudo obrigatório foi feito ou quando a empresa esconde. */
 export function OnboardingCard() {
   const can = usePerm();
   const { data, refetch } = useQuery({ queryKey: ['onboarding'], queryFn: () => api('/onboarding') });
   const dismiss = useAction(() => api('/onboarding/dismiss', { body: { dismissed: true } }), { onSuccess: () => refetch() });
+  const toast = useToast();
+  // Comemora quando a empresa conclui os Primeiros passos (só se este navegador viu a lista incompleta antes).
+  useEffect(() => {
+    if (!data || data.dismissed) return;
+    try {
+      if (!data.allRequiredDone) { localStorage.setItem('df-onb-pendente', '1'); return; }
+      if (localStorage.getItem('df-onb-pendente')) {
+        localStorage.removeItem('df-onb-pendente');
+        celebrate();
+        toast.success('Tudo pronto! Você concluiu os primeiros passos. Boas vendas! 🎉');
+      }
+    } catch { /* sem armazenamento local: sem comemoração */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.allRequiredDone, data?.dismissed]);
   if (!data || data.dismissed || data.allRequiredDone) return null;
   const pct = Math.round((data.requiredDone / data.requiredTotal) * 100);
   const next = data.steps.find((s: any) => !s.done && !s.optional);

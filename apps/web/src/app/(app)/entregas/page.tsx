@@ -154,8 +154,8 @@ function RouteDetail({ id, onClose }: { id: string; onClose: () => void }) {
               <div className="min-w-0 flex-1">
                 <p className="font-medium">#{s.order.number} · {s.order.customerName} <span className="font-normal text-muted">· {brl(s.order.total)} · {ORDER_PAYMENT_LABELS[s.order.paymentMethod]}</span></p>
                 <p className="text-xs text-muted">{addressText(s.order)}</p>
-                {s.status === 'DELIVERED' && <p className="mt-1 text-xs text-success"><CheckCircle2 className="mr-1 inline h-3.5 w-3.5" />Entregue {date(s.deliveredAt, true)}{s.receiverName ? ` a ${s.receiverName}` : ''} · {s.onAccount ? 'a prazo' : s.payments.length ? s.payments.map((p: any) => `${METHOD[p.method]} ${brl(p.amount)}${p.cashReceived ? ` (recebeu ${brl(p.cashReceived)})` : ''}`).join(' + ') : 'pago no app'}{s.latitude && <> · <a className="underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${s.latitude},${s.longitude}`}>local</a></>}</p>}
-                {s.status === 'FAILED' && <p className="mt-1 text-xs text-danger"><XCircle className="mr-1 inline h-3.5 w-3.5" />Não entregue: {s.failReason}</p>}
+                {s.status === 'DELIVERED' && <p className="df-flip mt-1 text-xs text-success"><CheckCircle2 className="mr-1 inline h-3.5 w-3.5" />Entregue {date(s.deliveredAt, true)}{s.receiverName ? ` a ${s.receiverName}` : ''} · {s.onAccount ? 'a prazo' : s.payments.length ? s.payments.map((p: any) => `${METHOD[p.method]} ${brl(p.amount)}${p.cashReceived ? ` (recebeu ${brl(p.cashReceived)})` : ''}`).join(' + ') : 'pago no app'}{s.latitude && <> · <a className="underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${s.latitude},${s.longitude}`}>local</a></>}</p>}
+                {s.status === 'FAILED' && <p className="df-flip mt-1 text-xs text-danger"><XCircle className="mr-1 inline h-3.5 w-3.5" />Não entregue: {s.failReason}</p>}
               </div>
               {r.status === 'PLANNED' && can('deliveries.manage') && (
                 <div className="flex gap-1">
@@ -199,7 +199,7 @@ export default function DeliveriesPage() {
   const routes = useQuery({ queryKey: ['deliveries-routes', status], queryFn: () => api('/deliveries/routes', { query: { status } }), refetchInterval: 10_000 });
   return (
     <div>
-      <PageHeader title="Entregas" description="Monte as rotas, imprima o romaneio, acompanhe as entregas ao vivo e faça o acerto do entregador."
+      <PageHeader live title="Entregas" description="Monte as rotas, imprima o romaneio, acompanhe as entregas ao vivo e faça o acerto do entregador."
         actions={<div className="flex gap-1">
           <Button variant={tab === 'routes' ? 'primary' : 'secondary'} onClick={() => setTab('routes')}>Rotas</Button>
           <Button variant={tab === 'new' ? 'primary' : 'secondary'} onClick={() => setTab('new')}><Route className="h-4 w-4" /> Montar rota</Button>
@@ -212,7 +212,7 @@ export default function DeliveriesPage() {
               { key: 'number', label: 'Rota', render: (r: any) => <b>#{r.number}</b> },
               { key: 'status', label: 'Situação', render: (r: any) => <Badge tone={ROUTE_STATUS[r.status].tone}>{ROUTE_STATUS[r.status].label}</Badge> },
               { key: 'driver', label: 'Entregador', render: (r: any) => r.driver?.name ?? <span className="text-muted">—</span> },
-              { key: 'stops', label: 'Entregas', render: (r: any) => `${r.delivered}/${r.stops}${r.failed ? ` · ${r.failed} não entregue(s)` : ''}` },
+              { key: 'stops', label: 'Entregas', render: (r: any) => <span key={`${r.delivered}-${r.failed}`} className="df-flip inline-block">{`${r.delivered}/${r.stops}${r.failed ? ` · ${r.failed} não entregue(s)` : ''}`}</span> },
               { key: 'createdAt', label: 'Criada', render: (r: any) => date(r.createdAt, true) },
               { key: 'diff', label: 'Diferença', align: 'right', render: (r: any) => r.cashDifference == null ? '' : <span className={Number(r.cashDifference) < 0 ? 'text-danger' : ''}>{brl(r.cashDifference)}</span> },
             ]} />

@@ -1,6 +1,7 @@
 'use client';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { artFor, Illustration, type ArtName } from './illustrations';
+import { LiveBadge } from './alive';
 import { createContext, forwardRef, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { cn, STATUS_LABELS } from '@/lib/format';
 
@@ -68,11 +69,11 @@ export function Card({ className, children, title, actions }: { className?: stri
   );
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+export function PageHeader({ title, description, actions, live }: { title: string; description?: string; actions?: ReactNode; live?: boolean }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="df-page-title flex flex-wrap items-center gap-2 text-xl tracking-tight md:text-2xl">{title}{live && <LiveBadge />}</h1>
         {description && <p className="text-sm text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

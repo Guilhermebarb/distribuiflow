@@ -1,6 +1,10 @@
 'use client';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { brl, date } from '@/lib/format';
+import { prefersReducedMotion } from './alive';
+
+/** Gráficos se desenham ao entrar (0,9 s); parados para quem pede menos animação. */
+const anim = () => ({ isAnimationActive: !prefersReducedMotion(), animationDuration: 900, animationEasing: 'ease-out' as const });
 
 const PALETTE = ['#2563EB', '#16A34A', '#F59E0B', '#DC2626', '#7C3AED', '#0891B2', '#DB2777', '#65A30D'];
 const axis = { fontSize: 11, fill: 'var(--muted)' };
@@ -17,7 +21,7 @@ export function MoneyBars({ data, x, y, height = 240, horizontal, formatX }: { d
           <XAxis type="number" tick={axis} tickFormatter={short} />
           <YAxis type="category" dataKey={x} tick={axis} width={120} />
           <Tooltip contentStyle={tooltipStyle} formatter={(v: any) => brl(v)} />
-          <Bar dataKey={y} fill="#2563EB" radius={[0, 4, 4, 0]} />
+          <Bar {...anim()} dataKey={y} fill="#2563EB" radius={[0, 4, 4, 0]} />
         </BarChart>
       ) : (
         <BarChart data={rows}>
@@ -25,7 +29,7 @@ export function MoneyBars({ data, x, y, height = 240, horizontal, formatX }: { d
           <XAxis dataKey={x} tick={axis} tickFormatter={formatX} />
           <YAxis tick={axis} tickFormatter={short} width={45} />
           <Tooltip contentStyle={tooltipStyle} formatter={(v: any) => brl(v)} labelFormatter={(l) => (formatX ? formatX(l) : l)} />
-          <Bar dataKey={y} fill="#2563EB" radius={[4, 4, 0, 0]} />
+          <Bar {...anim()} dataKey={y} fill="#2563EB" radius={[4, 4, 0, 0]} />
         </BarChart>
       )}
     </ResponsiveContainer>
@@ -41,7 +45,7 @@ export function MoneyLine({ data, x, y, height = 240 }: { data: any[]; x: string
         <XAxis dataKey={x} tick={axis} tickFormatter={(v) => date(v)} />
         <YAxis tick={axis} tickFormatter={short} width={45} />
         <Tooltip contentStyle={tooltipStyle} formatter={(v: any) => brl(v)} labelFormatter={(l) => date(l)} />
-        <Line type="monotone" dataKey={y} stroke="#2563EB" strokeWidth={2} dot={{ r: 3 }} />
+        <Line {...anim()} type="monotone" dataKey={y} stroke="#2563EB" strokeWidth={2} dot={{ r: 3 }} />
       </LineChart>
     </ResponsiveContainer>
   );
@@ -52,7 +56,7 @@ export function Donut({ data, name, value, height = 240, labels }: { data: any[]
   return (
     <ResponsiveContainer width="100%" height={height}>
       <PieChart>
-        <Pie data={rows} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="85%" paddingAngle={2}>
+        <Pie {...anim()} data={rows} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="85%" paddingAngle={2}>
           {rows.map((_, i) => <Cell key={i} fill={PALETTE[i % PALETTE.length]} />)}
         </Pie>
         <Tooltip contentStyle={tooltipStyle} formatter={(v: any) => brl(v)} />
@@ -73,8 +77,8 @@ export function DueBuckets({ payable, receivable, height = 240 }: { payable: Rec
         <YAxis tick={axis} tickFormatter={short} width={45} />
         <Tooltip contentStyle={tooltipStyle} formatter={(v: any) => brl(v)} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Bar dataKey="receber" name="A receber" fill="#16A34A" radius={[4, 4, 0, 0]} />
-        <Bar dataKey="pagar" name="A pagar" fill="#DC2626" radius={[4, 4, 0, 0]} />
+        <Bar {...anim()} dataKey="receber" name="A receber" fill="#16A34A" radius={[4, 4, 0, 0]} />
+        <Bar {...anim()} dataKey="pagar" name="A pagar" fill="#DC2626" radius={[4, 4, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   );

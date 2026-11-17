@@ -7,6 +7,7 @@ import { CepInput } from '@/components/lookup-fields';
 import { ProductPicker } from '@/components/product-picker';
 import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, ConfirmDialog, DataTable, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, useToast } from '@/components/ui';
+import { useNewIds } from '@/components/alive';
 import { api, ApiError, newKey } from '@/lib/api';
 import { brl, cn, date, maskPhone, num, parseDecimal } from '@/lib/format';
 import { useAction, useDebounced } from '@/lib/hooks';
@@ -391,11 +392,11 @@ function IfoodCancelDialog({ orderId, loading, onClose, onConfirm }: { orderId: 
   );
 }
 
-function OrderCard({ o, onOpen }: { o: any; onOpen: () => void }) {
+function OrderCard({ o, onOpen, isNew }: { o: any; onOpen: () => void; isNew?: boolean }) {
   const ch = channelOf(o.channel);
   const late = o.status === 'NEW' && Date.now() - new Date(o.createdAt).getTime() > 10 * 60_000;
   return (
-    <button onClick={onOpen} className={cn('w-full rounded-lg border border-base bg-surface p-3 text-left shadow-sm transition hover:shadow-md', o.status === 'NEW' && 'ring-2 ring-brand/60', late && 'ring-danger', o.status === 'CANCELLED' && 'opacity-60')}>
+    <button onClick={onOpen} className={cn('df-flip w-full rounded-lg border border-base bg-surface p-3 text-left shadow-sm transition hover:shadow-md', isNew && 'df-new', o.status === 'NEW' && 'ring-2 ring-brand/60', late && 'ring-danger', o.status === 'CANCELLED' && 'opacity-60')}>
       <div className="flex items-center justify-between gap-2">
         <span className="font-semibold">#{o.number}</span>
         <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold text-white', ch.color)}>{ch.label}</span>
@@ -442,10 +443,11 @@ export default function OrdersPage() {
     known.current = ids;
   }, [data]); // eslint-disable-line
 
+  const freshIds = useNewIds(data?.map((o: any) => o.id));
   const filtered = useMemo(() => (data ?? []).filter((o: any) => !channel || o.channel === channel), [data, channel]);
   return (
     <div>
-      <PageHeader title="Central de pedidos" description="WhatsApp, telefone, balcão, link de pedidos e apps de delivery num só lugar, ao vivo."
+      <PageHeader live title="Central de pedidos" description="WhatsApp, telefone, balcão, link de pedidos e apps de delivery num só lugar, ao vivo."
         actions={<>
           <Select className="w-44" value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">Todos os canais</option>{CHANNELS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select>
           <Button variant="secondary" onClick={() => { const v = !sound; setSound(v); try { localStorage.setItem('df:orders-sound', v ? '1' : '0'); } catch {} if (v) beep(); }} title="Som de novo pedido">{sound ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}</Button>
@@ -464,7 +466,7 @@ export default function OrdersPage() {
                   <span className="text-xs text-muted">{brl(total)}</span>
                 </div>
                 <div className="space-y-2">
-                  {items.map((o: any) => <OrderCard key={o.id} o={o} onOpen={() => setOpenId(o.id)} />)}
+                  {items.map((o: any) => <OrderCard key={o.id} o={o} isNew={freshIds.has(o.id)} onOpen={() => setOpenId(o.id)} />)}
                   {!items.length && <p className="p-4 text-center text-xs text-muted">Nenhum pedido</p>}
                 </div>
               </Card>
