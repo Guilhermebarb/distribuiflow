@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-17 (fuso de Brasília) — Sistema mais vivo (5 melhorias visuais)
+- **Pedido:** "Fazer as 5": painel vivo, pedidos/entregas ao vivo, login com cara de marca, confete nas conquistas, fonte nova nos títulos.
+- **Pré-checagem:** commit anterior ace0f17 em produção, CI verde.
+- **Execução:** commit 18ebdc4 — components/alive.tsx (CountUp, Greeting, Skeleton, LiveBadge, useNewIds, celebrate); painel com saudação, contagem, carregamento e confete no recorde do dia; gráficos animados; selo "ao vivo" e destaque de pedido novo; ondas no login; confete ao concluir os Primeiros passos; títulos em Bricolage Grotesque (já empacotada). Tudo desligado com prefers-reduced-motion; PDV sem mudança no fluxo de venda. Backup antes; rebuild só do web.
+- **Pós-checagem:** tsc e build ok; login conferido no navegador (computador e celular); app/site/renova 200; CI verde. Painel/pedidos não conferidos visualmente (exigem login).
+- **Pendências/riscos:** nenhuma.
+
 ## 2026-11-17 (fuso de Brasília) — E-mails com a marca, ilustrações, coleção da API e microanimações
 - **Pedido:** aplicar as 4 ideias inspiradas no guiadevbrasil (Can I email, unDraw, Postman/Insomnia, animações) melhorando o que já existe.
 - **Pré-checagem:** suíte da API 222/222; produção saudável.
