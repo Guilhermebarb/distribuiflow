@@ -211,8 +211,19 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .df-icon { transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .group:hover .df-icon { transform: scale(1.12) rotate(-6deg); }
 
+/* Microanimações do sistema: curtas (< 0,6 s), só transform/opacity/stroke, sem atrasar o PDV */
+.df-check { color: #16A34A; }
+.df-check circle { stroke-dasharray: 145; stroke-dashoffset: 145; animation: df-draw 0.45s ease-out forwards; }
+.df-check path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: df-draw 0.3s 0.3s ease-out forwards; }
+@keyframes df-draw { to { stroke-dashoffset: 0; } }
+.df-tick { animation: df-tick 0.45s cubic-bezier(0.2, 0.8, 0.2, 1.4) both; }
+@keyframes df-tick { 0% { transform: scale(0.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+.df-next { animation: df-next 2.4s ease-in-out 3; }
+@keyframes df-next { 0%, 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); } 50% { box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.18); } }
+
 @media (prefers-reduced-motion: reduce) {
-  .df-float, .df-float-slow, .df-drift, .df-drift-rev, .df-pop, .df-scan, .df-line-new, .df-press, .df-dot, .df-glow, .df-ring, .df-marquee, .df-shine { animation: none !important; }
+  .df-float, .df-float-slow, .df-drift, .df-drift-rev, .df-pop, .df-scan, .df-line-new, .df-press, .df-dot, .df-glow, .df-ring, .df-marquee, .df-shine, .df-tick, .df-next, .df-check circle, .df-check path { animation: none !important; }
+  .df-check circle, .df-check path { stroke-dashoffset: 0; }
   .df-shine { color: #fff; background: none; }
   .df-reveal { opacity: 1; transform: none; transition: none; }
   .df-lift:hover { transform: none; }

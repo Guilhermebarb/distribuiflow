@@ -681,10 +681,11 @@ function PdvTerminal() {
       <HistoryDialog open={dialog === 'history'} onClose={() => setDialog(null)} />
       <CameraScanner open={camera} onClose={() => { setCamera(false); searchRef.current?.focus(); }} onCode={onCameraCode} lastResult={cartCount ? `${cartCount} item(ns) lido(s) nesta leitura` : undefined} />
       <Modal open={!!done} onClose={() => setDone(null)} title={`Venda #${done?.sale.number} concluída`} footer={<><Button variant="secondary" onClick={() => done && printReceipt(done.receipt)}><Printer className="h-4 w-4" /> Imprimir comprovante</Button><Button onClick={() => setDone(null)}>Nova venda (ESC)</Button></>}>
+        <svg viewBox="0 0 52 52" className="df-check mx-auto mb-3 h-14 w-14" aria-hidden="true"><circle cx="26" cy="26" r="23" fill="none" stroke="currentColor" strokeWidth="4" /><path d="M15 27l7 7 15-16" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /></svg>
         {done?.sale.offline
           ? <p className="mb-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Total {brl(done.sale.total)} · <b>guardada neste computador</b>: será registrada no sistema quando a internet voltar.</p>
           : <p className="mb-2 text-sm">Total {brl(done?.sale.total)} · <StatusBadge status={done?.sale.paymentStatus} /></p>}
-        {done?.sale.payments?.find((p: any) => Number(p.changeGiven) > 0) && <p className="mb-2 text-2xl font-bold text-success">Troco: {brl(done.sale.payments.find((p: any) => Number(p.changeGiven) > 0).changeGiven)}</p>}
+        {done?.sale.payments?.find((p: any) => Number(p.changeGiven) > 0) && <p className="df-pop mb-2 text-2xl font-bold text-success">Troco: {brl(done.sale.payments.find((p: any) => Number(p.changeGiven) > 0).changeGiven)}</p>}
         <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded bg-surface-2 p-3 font-mono text-xs">{done?.receipt}</pre>
       </Modal>
     </div>

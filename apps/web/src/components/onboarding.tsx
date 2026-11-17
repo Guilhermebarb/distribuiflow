@@ -20,12 +20,12 @@ export function OnboardingCard() {
     <Card className="mb-4" title={<span className="flex items-center gap-2">Primeiros passos <Badge tone="blue">{data.requiredDone} de {data.requiredTotal}</Badge></span>}
       actions={can('settings.manage') && <Button size="sm" variant="ghost" onClick={() => dismiss.mutate(undefined)} title="Esconder"><X className="h-4 w-4" /> Esconder</Button>}>
       <div className="mb-4 h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-full bg-brand transition-all duration-700 ease-out" style={{ width: `${pct}%` }} />
       </div>
       <div className="grid gap-2 md:grid-cols-2">
         {data.steps.map((s: any) => (
-          <Link key={s.key} href={s.href} className={`group flex items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-surface-2 ${s.key === next?.key ? 'border-brand' : 'border-base'}`}>
-            {s.done ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" /> : <Circle className="mt-0.5 h-5 w-5 shrink-0 text-muted" />}
+          <Link key={s.key} href={s.href} className={`group flex items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-surface-2 ${s.key === next?.key ? 'border-brand df-next' : 'border-base'}`}>
+            {s.done ? <CheckCircle2 className="df-tick mt-0.5 h-5 w-5 shrink-0 text-success" /> : <Circle className="mt-0.5 h-5 w-5 shrink-0 text-muted" />}
             <div className="min-w-0 flex-1">
               <p className={`text-sm font-medium ${s.done ? 'text-muted line-through' : ''}`}>{s.title}{s.optional && <span className="ml-1 text-xs font-normal text-muted">(opcional)</span>}</p>
               {!s.done && <p className="text-xs text-muted">{s.hint}</p>}

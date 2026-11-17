@@ -89,6 +89,10 @@ export default function Page() {
           <Code>{`Authorization: Bearer dfk_…`}</Code>
           <p className="text-sm text-muted">Endereço base: <C>{BASE}</C>. Limite de 300 requisições por minuto. A chave age em nome da pessoa que a criou e só acessa os dados daquela empresa.</p>
           <Code>{`curl -H "Authorization: Bearer dfk_…" "${BASE}/products?pageSize=10"`}</Code>
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-base bg-surface-2 p-3">
+            <a href="/site/distribuiflow-api.postman_collection.json" download className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark">Baixar a coleção pronta da API</a>
+            <p className="flex-1 text-sm text-muted">Funciona no Postman, Insomnia e Thunder Client: importe o arquivo, cole a sua chave na variável <C>apiKey</C> e teste os endpoints sem escrever código.</p>
+          </div>
         </section>
 
         <section className="space-y-2">

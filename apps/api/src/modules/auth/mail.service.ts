@@ -2,11 +2,14 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import nodemailer, { Transporter } from 'nodemailer';
 import { PrismaService } from '../../prisma/prisma.service';
 import { decryptSecret } from './totp';
+import { renderEmailHtml } from '../../common/email-template';
 
 export interface OutboxMessage {
   to: string;
   subject: string;
   body: string;
+  /** Versão HTML com a marca (gerada a partir do texto). */
+  html?: string;
   meta?: Record<string, string>;
 }
 
@@ -98,13 +101,14 @@ export class MailService {
   async sendOrThrow(to: string, subject: string, body: string, meta?: Record<string, string>, opts: { replyTo?: string | null } = {}) {
     const c = await this.resolve();
     if (c.provider === 'log') {
-      this.outbox.push({ to, subject, body, meta });
+      this.outbox.push({ to, subject, body, html: renderEmailHtml(subject, body), meta });
       if (this.outbox.length > 100) this.outbox.shift();
       if (process.env.NODE_ENV === 'development') this.log.log(`[DEV] E-mail para ${to}: ${subject}\n${body}`);
       else this.log.log(`E-mail "${subject}" registrado (provider=log, nenhum envio real)`);
       return { provider: 'log' as const };
     }
-    await this.smtp(c).sendMail({ from: c.from, to, subject, text: body, replyTo: opts.replyTo || c.replyTo });
+    // Texto puro + HTML com a marca: cada leitor de e-mail mostra a melhor versão que suporta.
+    await this.smtp(c).sendMail({ from: c.from, to, subject, text: body, html: renderEmailHtml(subject, body), replyTo: opts.replyTo || c.replyTo });
     this.log.log(`E-mail "${subject}" enviado (${c.source})`);
     return { provider: 'smtp' as const, source: c.source };
   }

@@ -1,5 +1,6 @@
 'use client';
-import { AlertCircle, CheckCircle2, Inbox, Loader2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
+import { artFor, Illustration, type ArtName } from './illustrations';
 import { createContext, forwardRef, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { cn, STATUS_LABELS } from '@/lib/format';
 
@@ -107,10 +108,10 @@ export function Spinner({ label = 'Carregando…' }: { label?: string }) {
   );
 }
 
-export function Empty({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+export function Empty({ title, description, action, art }: { title: string; description?: string; action?: ReactNode; art?: ArtName }) {
   return (
     <div className="flex flex-col items-center gap-2 p-10 text-center">
-      <Inbox className="h-10 w-10 text-muted" />
+      <Illustration name={art ?? artFor(`${title} ${description ?? ''}`)} className="h-24 w-36 df-pop" />
       <p className="font-medium">{title}</p>
       {description && <p className="max-w-md text-sm text-muted">{description}</p>}
       {action}
