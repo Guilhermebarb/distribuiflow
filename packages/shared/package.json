@@ -9,7 +9,7 @@
     "test": "node --test dist/units.test.js dist/ncm.test.js"
   },
   "devDependencies": {
-    "@types/node": "22.15.30",
+    "@types/node": "22.20.5",
     "typescript": "5.9.3"
   }
 }
