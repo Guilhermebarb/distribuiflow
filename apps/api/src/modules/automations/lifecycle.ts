@@ -35,11 +35,11 @@ export class LifecycleService implements OnModuleInit, OnModuleDestroy {
     await this.run();
   }
 
-  /** Executa uma rodada (exposto para testes). Devolve o que foi enviado. */
-  async run(now = new Date()) {
+  /** Executa uma rodada (exposto para testes; `tenantIds` limita a algumas empresas). Devolve o que foi enviado. */
+  async run(now = new Date(), opts: { tenantIds?: string[] } = {}) {
     const sent: { tenantId: string; key: LifecycleKey }[] = [];
     const tenants = await this.prisma.tenant.findMany({
-      where: { status: 'ACTIVE', isDemo: false },
+      where: { status: 'ACTIVE', isDemo: false, ...(opts.tenantIds ? { id: { in: opts.tenantIds } } : {}) },
       select: { id: true, name: true, createdAt: true, lifecycleSent: true, company: { select: { tradeName: true, legalName: true } }, subscription: { select: { status: true, currentPeriodEnd: true, billingExempt: true } } },
     });
     for (const t of tenants) {

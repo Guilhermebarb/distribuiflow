@@ -55,26 +55,27 @@ describe('Acompanhamento dos primeiros clientes', () => {
     const mine = () => mail.outbox.filter((m) => m.to === c.email).map((m) => m.meta?.lifecycle);
     const t0 = (await prisma.tenant.findUniqueOrThrow({ where: { id: c.tenantId } })).createdAt.getTime();
     const at = (days: number) => new Date(t0 + days * DAY);
+    const only = { tenantIds: [c.tenantId] };
 
-    await life.run(at(0.01));
+    await life.run(at(0.01), only);
     expect(mine()).toEqual(['welcome']);
-    await life.run(at(0.02));
+    await life.run(at(0.02), only);
     expect(mine()).toEqual(['welcome']); // não repete
 
-    await life.run(at(3.5)); // passos incompletos
+    await life.run(at(3.5), only); // passos incompletos
     expect(mine()).toEqual(['welcome', 'nudge']);
     const nudge = mail.outbox.filter((m) => m.to === c.email).pop()!;
     expect(nudge.body).toContain('Cadastre seus produtos');
 
     const sub = await prisma.subscription.findUniqueOrThrow({ where: { tenantId: c.tenantId } });
-    await life.run(new Date(sub.currentPeriodEnd.getTime() - 2 * DAY));
+    await life.run(new Date(sub.currentPeriodEnd.getTime() - 2 * DAY), only);
     expect(mine()).toEqual(['welcome', 'nudge', 'trial_end']);
 
     // Sem acesso há 7+ dias
     await prisma.userSession.updateMany({ where: { activeTenantId: c.tenantId }, data: { lastSeenAt: at(1) } });
-    await life.run(at(9));
+    await life.run(at(9), only);
     expect(mine()).toEqual(['welcome', 'nudge', 'trial_end', 'idle']);
-    await life.run(at(20));
+    await life.run(at(20), only);
     expect(mine()).toHaveLength(4);
   });
 
@@ -83,7 +84,7 @@ describe('Acompanhamento dos primeiros clientes', () => {
     const life = app.get(LifecycleService);
     const c = await registerCompany();
     await prisma.tenant.update({ where: { id: c.tenantId }, data: { isDemo: true } });
-    await life.run();
+    expect(await life.run(new Date(), { tenantIds: [c.tenantId] })).toEqual([]);
     expect(mail.outbox.filter((m) => m.to === c.email)).toHaveLength(0);
   });
 });
