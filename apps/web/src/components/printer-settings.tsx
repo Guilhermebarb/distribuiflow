@@ -1,7 +1,7 @@
 'use client';
 import { Printer, Usb } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { choosePrinterPort, DEFAULT_PRINTER, getPrinter, openDrawer, PrinterSettings, printText, savePrinter, serialSupported } from '@/lib/printer';
+import { choosePrinterPort, chooseUsbPrinter, DEFAULT_PRINTER, getPrinter, isDirect, openDrawer, PrinterSettings, printText, savePrinter, serialSupported, usbSupported } from '@/lib/printer';
 import { Button, Card, Field, Select, useToast } from './ui';
 
 const TEST = [
@@ -18,10 +18,11 @@ export function PrinterSettingsCard() {
   const toast = useToast();
   const [s, setS] = useState<PrinterSettings>(DEFAULT_PRINTER);
   const [supported, setSupported] = useState(false);
-  useEffect(() => { setS(getPrinter()); setSupported(serialSupported()); }, []);
+  const [usb, setUsb] = useState(false);
+  useEffect(() => { setS(getPrinter()); setSupported(serialSupported()); setUsb(usbSupported()); }, []);
   const update = (patch: Partial<PrinterSettings>) => { const n = { ...s, ...patch }; setS(n); savePrinter(n); };
   async function connect() {
-    try { await choosePrinterPort(); toast.success('Impressora conectada neste computador'); } catch (e: any) { if (e?.name !== 'NotFoundError') toast.error(e); }
+    try { await (s.mode === 'usb' ? chooseUsbPrinter() : choosePrinterPort()); toast.success('Impressora conectada neste computador'); } catch (e: any) { if (e?.name !== 'NotFoundError') toast.error(e); }
   }
   async function run(fn: () => Promise<unknown>, ok: string) {
     try { await fn(); toast.success(ok); } catch (e) { toast.error(e); }
@@ -33,7 +34,8 @@ export function PrinterSettingsCard() {
         <Field label="Como imprimir">
           <Select value={s.mode} onChange={(e) => update({ mode: e.target.value as any })}>
             <option value="browser">Pelo navegador (qualquer impressora)</option>
-            <option value="serial" disabled={!supported}>Direto na impressora térmica (USB/serial){supported ? '' : ' — use Chrome ou Edge'}</option>
+            <option value="serial" disabled={!supported}>Direto na térmica — porta COM (serial){supported ? '' : ' — use Chrome ou Edge'}</option>
+            <option value="usb" disabled={!usb}>Direto na térmica — USB{usb ? '' : ' — use Chrome ou Edge'}</option>
           </Select>
         </Field>
         <Field label="Largura do papel"><Select value={s.width} onChange={(e) => update({ width: Number(e.target.value) as 58 | 80 })}><option value={80}>80 mm</option><option value={58}>58 mm</option></Select></Field>
@@ -41,16 +43,18 @@ export function PrinterSettingsCard() {
       </div>
       <div className="mt-3 space-y-1 text-sm">
         <label className="flex items-center gap-2"><input type="checkbox" checked={s.autoPrint} onChange={(e) => update({ autoPrint: e.target.checked })} /> Imprimir o comprovante sozinho ao finalizar a venda no PDV</label>
-        {s.mode === 'serial' && <label className="flex items-center gap-2"><input type="checkbox" checked={s.drawerOnCash} onChange={(e) => update({ drawerOnCash: e.target.checked })} /> Abrir a gaveta de dinheiro em vendas com dinheiro</label>}
-        {s.mode === 'serial' && <label className="flex items-center gap-2"><input type="checkbox" checked={s.cut} onChange={(e) => update({ cut: e.target.checked })} /> Cortar o papel no fim (se a impressora tiver guilhotina)</label>}
+        {isDirect(s) && <label className="flex items-center gap-2"><input type="checkbox" checked={s.drawerOnCash} onChange={(e) => update({ drawerOnCash: e.target.checked })} /> Abrir a gaveta de dinheiro em vendas com dinheiro</label>}
+        {isDirect(s) && <label className="flex items-center gap-2"><input type="checkbox" checked={s.cut} onChange={(e) => update({ cut: e.target.checked })} /> Cortar o papel no fim (se a impressora tiver guilhotina)</label>}
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
-        {s.mode === 'serial' && <Button variant="secondary" onClick={connect}><Usb className="h-4 w-4" /> Conectar impressora</Button>}
+        {isDirect(s) && <Button variant="secondary" onClick={connect}><Usb className="h-4 w-4" /> Conectar impressora</Button>}
         <Button variant="secondary" onClick={() => run(() => printText(TEST), 'Teste enviado')}>Imprimir teste</Button>
-        {s.mode === 'serial' && <Button variant="secondary" onClick={() => run(openDrawer, 'Comando de abrir gaveta enviado')}>Testar gaveta</Button>}
+        {isDirect(s) && <Button variant="secondary" onClick={() => run(openDrawer, 'Comando de abrir gaveta enviado')}>Testar gaveta</Button>}
       </div>
       <p className="mt-3 text-xs text-muted">
-        {s.mode === 'serial'
+        {s.mode === 'usb'
+          ? 'USB direto: para térmicas que não aparecem como porta COM. No Windows, se a impressora já tiver o driver de impressão instalado, o navegador pode não conseguir usá-la; nesse caso use a porta COM ou chame o suporte.'
+          : s.mode === 'serial'
           ? 'Conexão direta: a impressora precisa aparecer como porta COM (a maioria das térmicas Elgin, Bematech, Epson e Daruma tem esse modo no driver). A gaveta é ligada no conector da própria impressora.'
           : 'Pelo navegador abre a janela de impressão já no tamanho do cupom. Para imprimir sem a janela, abra o Chrome com a opção --kiosk-printing (o suporte pode ajudar).'}
       </p>

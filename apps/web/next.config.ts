@@ -44,7 +44,7 @@ const nextConfig: NextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           ...(process.env.NODE_ENV === 'production' ? [{ key: 'Content-Security-Policy', value: CSP }] : []),
           // Câmera (leitor de código de barras) e localização (entregador/vendedor) só para o próprio sistema.
-          { key: 'Permissions-Policy', value: 'camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), serial=(), bluetooth=(), interest-cohort=()' },
+          { key: 'Permissions-Policy', value: 'camera=(self), geolocation=(self), microphone=(), payment=(), usb=(self), serial=(self), bluetooth=(), interest-cohort=()' },
           { key: 'X-Permitted-Cross-Domain-Policies', value: 'none' },
         ],
       },

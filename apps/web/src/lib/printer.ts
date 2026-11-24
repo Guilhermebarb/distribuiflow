@@ -5,9 +5,12 @@
  *    Dica: no Chrome com --kiosk-printing a janela não aparece e imprime direto na impressora padrão.
  *  - "serial": conexão direta (Web Serial, Chrome/Edge) com impressora térmica ESC/POS — imprime na hora,
  *    corta o papel e abre a gaveta de dinheiro ligada à impressora.
+ *  - "usb": conexão direta por USB (WebUSB, Chrome/Edge) para térmicas que NÃO aparecem como porta COM.
+ *    No Windows, se a impressora já tem driver de impressão instalado, o sistema pode não liberar o acesso;
+ *    nesse caso use "serial" (driver com porta COM virtual) ou o modo navegador.
  * A configuração é deste computador (localStorage), não da empresa.
  */
-export interface PrinterSettings { mode: 'browser' | 'serial'; width: 58 | 80; autoPrint: boolean; drawerOnCash: boolean; baudRate: number; cut: boolean }
+export interface PrinterSettings { mode: 'browser' | 'serial' | 'usb'; width: 58 | 80; autoPrint: boolean; drawerOnCash: boolean; baudRate: number; cut: boolean }
 const KEY = 'df:printer';
 export const DEFAULT_PRINTER: PrinterSettings = { mode: 'browser', width: 80, autoPrint: false, drawerOnCash: false, baudRate: 9600, cut: true };
 
@@ -18,6 +21,9 @@ export function savePrinter(s: PrinterSettings) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* sem armazenamento */ }
 }
 export const serialSupported = () => typeof navigator !== 'undefined' && 'serial' in navigator;
+export const usbSupported = () => typeof navigator !== 'undefined' && 'usb' in navigator;
+/** Modo de conexão direta (ESC/POS): imprime na hora, corta o papel e abre a gaveta. */
+export const isDirect = (s: PrinterSettings) => s.mode === 'serial' || s.mode === 'usb';
 
 // ---------- ESC/POS ----------
 
@@ -72,6 +78,59 @@ async function writeSerial(bytes: Uint8Array, s: PrinterSettings) {
   try { await writer.write(bytes); } finally { writer.releaseLock(); }
 }
 
+// ---------- Conexão USB (WebUSB) ----------
+
+let usbOpen: { device: any; endpoint: number } | null = null;
+
+/** Pede ao usuário para escolher a impressora USB (precisa de clique). Prefere dispositivos da classe "impressora". */
+export async function chooseUsbPrinter() {
+  if (!usbSupported()) throw new Error('Este navegador não permite conexão USB direta. Use o Chrome ou o Edge no computador.');
+  usbOpen = null;
+  return (navigator as any).usb.requestDevice({ filters: [{ classCode: 7 }, { classCode: 0xff }, { classCode: 0 }] });
+}
+
+/** Acha a saída de dados (endpoint bulk OUT) da impressora e reserva a interface. */
+async function usbPrinter() {
+  if (usbOpen?.device.opened) return usbOpen;
+  if (!usbSupported()) throw new Error('Este navegador não permite conexão USB direta. Use o Chrome ou o Edge no computador.');
+  const devices = await (navigator as any).usb.getDevices();
+  const device = devices[0];
+  if (!device) throw new Error('Impressora USB não conectada. Em Configurações › Operação e PDV › Impressora, clique em "Conectar impressora".');
+  try {
+    if (!device.opened) await device.open();
+    if (!device.configuration) await device.selectConfiguration(1);
+    for (const iface of device.configuration.interfaces) {
+      for (const alt of iface.alternates) {
+        const out = alt.endpoints.find((e: any) => e.direction === 'out' && e.type === 'bulk');
+        if (!out) continue;
+        await device.claimInterface(iface.interfaceNumber);
+        if (iface.alternates.length > 1) await device.selectAlternateInterface(iface.interfaceNumber, alt.alternateSetting);
+        usbOpen = { device, endpoint: out.endpointNumber };
+        return usbOpen;
+      }
+    }
+  } catch (e: any) {
+    if (e?.name === 'SecurityError' || /access denied|Unable to claim/i.test(String(e?.message))) {
+      throw new Error('O computador não liberou a impressora USB para o navegador (ela já está em uso pelo driver do Windows). Use a conexão serial (porta COM) ou peça ajuda ao suporte.');
+    }
+    throw e;
+  }
+  throw new Error('Não encontramos a saída de dados desta impressora USB. Confira se escolheu a impressora certa.');
+}
+
+async function writeUsb(bytes: Uint8Array) {
+  const p = await usbPrinter();
+  // Envia em blocos para não estourar o buffer de impressoras mais simples.
+  for (let i = 0; i < bytes.length; i += 4096) {
+    const r = await p.device.transferOut(p.endpoint, bytes.slice(i, i + 4096));
+    if (r.status !== 'ok') { usbOpen = null; throw new Error('A impressora USB não recebeu os dados. Confira o cabo e se ela está ligada.'); }
+  }
+}
+
+function writeDirect(bytes: Uint8Array, s: PrinterSettings) {
+  return s.mode === 'usb' ? writeUsb(bytes) : writeSerial(bytes, s);
+}
+
 // ---------- API usada pelas telas ----------
 
 function printInBrowser(text: string, width: 58 | 80) {
@@ -85,12 +144,12 @@ function printInBrowser(text: string, width: 58 | 80) {
 /** Imprime um texto (cupom, pedido, romaneio curto). drawer=true abre a gaveta junto (modo direto). */
 export async function printText(text: string, opts: { drawer?: boolean } = {}) {
   const s = getPrinter();
-  if (s.mode === 'serial') return writeSerial(escposBytes(text, { cut: s.cut, drawer: opts.drawer }), s);
+  if (isDirect(s)) return writeDirect(escposBytes(text, { cut: s.cut, drawer: opts.drawer }), s);
   printInBrowser(text, s.width);
 }
 
 export async function openDrawer() {
   const s = getPrinter();
-  if (s.mode !== 'serial') throw new Error('A gaveta abre pela impressora em conexão direta. Configure em Configurações › Operação e PDV › Impressora.');
-  return writeSerial(drawerBytes(), s);
+  if (!isDirect(s)) throw new Error('A gaveta abre pela impressora em conexão direta. Configure em Configurações › Operação e PDV › Impressora.');
+  return writeDirect(drawerBytes(), s);
 }
