@@ -1839,6 +1839,9 @@ model DeliveryStop {
   latitude     Float?
   longitude    Float?
   notes        String?
+  /// Comprovante: foto da entrega e assinatura de quem recebeu (StoredFile privado, nunca pela rota pública /files)
+  proofPhotoKey String?
+  signatureKey  String?
   settled      Boolean       @default(false)
   route        DeliveryRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
 

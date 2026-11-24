@@ -38,7 +38,7 @@ export class FilesService {
     return p;
   }
 
-  /** Grava uma imagem (base64) e devolve a URL pública. */
+  /** Grava uma imagem (base64) e devolve a URL (pública só para PRODUCT_IMAGE). */
   async saveImage(tenantId: string, userId: string | null, base64: string, purpose = 'PRODUCT_IMAGE') {
     const buf = Buffer.from(base64.replace(/^data:[^;]+;base64,/, ''), 'base64');
     if (!buf.length) throw new BusinessError('FILE_REQUIRED', 'Envie a imagem');
@@ -63,10 +63,20 @@ export class FilesService {
     await rm(this.pathOf(key), { force: true }).catch((e) => this.log.warn(`Falha ao apagar ${key}: ${e?.message}`));
   }
 
+  /** Arquivo público (só fotos de produto). Comprovantes de entrega NUNCA saem por aqui. */
   async read(key: string) {
+    return this.readWhere(key, (f) => f.purpose === 'PRODUCT_IMAGE');
+  }
+
+  /** Arquivo privado da empresa (ex.: comprovante de entrega), lido por uma rota com login e permissão. */
+  async readPrivate(tenantId: string, key: string) {
+    return this.readWhere(key, (f) => f.tenantId === tenantId);
+  }
+
+  private async readWhere(key: string, ok: (f: { tenantId: string; purpose: string }) => boolean) {
     if (!/^[a-z0-9]{10,40}\/[0-9a-f]{32}\.(jpg|png|webp)$/.test(key)) return null;
     const f = await this.prisma.storedFile.findUnique({ where: { key } });
-    if (!f) return null;
+    if (!f || !ok(f)) return null;
     try { return { mime: f.mime, body: await readFile(this.pathOf(key)) }; } catch { return null; }
   }
 }

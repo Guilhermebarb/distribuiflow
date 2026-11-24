@@ -1,9 +1,11 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, LogOut, MapPin, MessageCircle, Navigation, Phone, RotateCcw, XCircle } from 'lucide-react';
+import { Camera, CheckCircle2, LogOut, MapPin, MessageCircle, Navigation, Phone, RotateCcw, XCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/logo';
+import { shrinkImage } from '@/components/product-photo';
+import { SignaturePad } from '@/components/signature-pad';
 import { useMe, usePerm } from '@/components/providers';
 import { Badge, Button, ErrorBox, Field, Input, Modal, Select, Spinner, Textarea, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -26,6 +28,13 @@ function DeliverDialog({ stop, onClose, onDone }: { stop: any; onClose: () => vo
   const [received, setReceived] = useState(o.changeFor ? String(o.changeFor) : '');
   const [receiver, setReceiver] = useState('');
   const [geo, setGeo] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [signature, setSignature] = useState<string | null>(null);
+  const toast = useToast();
+  async function pickPhoto(file?: File) {
+    if (!file) return;
+    try { setPhoto(await shrinkImage(file)); } catch (e) { toast.error(e); }
+  }
   useEffect(() => {
     try { navigator.geolocation?.getCurrentPosition((p) => setGeo({ latitude: p.coords.latitude, longitude: p.coords.longitude }), () => undefined, { enableHighAccuracy: true, timeout: 8000 }); } catch { /* sem GPS */ }
   }, []);
@@ -35,7 +44,7 @@ function DeliverDialog({ stop, onClose, onDone }: { stop: any; onClose: () => vo
   const save = useAction(() => api(`/deliveries/stops/${stop.id}/deliver`, {
     body: {
       payments: appPaid || mode === 'ON_ACCOUNT' ? [] : [{ method: mode, amount: total.toFixed(2), ...(mode === 'CASH' && recv ? { cashReceived: recv.toFixed(2) } : {}) }],
-      onAccount: mode === 'ON_ACCOUNT', receiverName: receiver || null, ...(geo ?? {}),
+      onAccount: mode === 'ON_ACCOUNT', receiverName: receiver || null, ...(geo ?? {}), photo, signature,
     },
   }), { success: 'Entrega registrada', onSuccess: onDone });
   return (
@@ -56,6 +65,16 @@ function DeliverDialog({ stop, onClose, onDone }: { stop: any; onClose: () => vo
           </Field>
         )}
         <Field label="Quem recebeu (opcional)"><Input value={receiver} onChange={(e) => setReceiver(e.target.value)} placeholder="Nome de quem recebeu" /></Field>
+        <Field label="Foto da entrega (opcional)" hint="Mercadoria entregue, canhoto ou fachada: evita o 'não recebi'.">
+          <div className="flex items-center gap-3">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-base px-3 py-2 text-sm hover:bg-surface-2">
+              <Camera className="h-4 w-4" /> {photo ? 'Trocar foto' : 'Tirar foto'}
+              <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Foto da entrega" onChange={(e) => pickPhoto(e.target.files?.[0])} />
+            </label>
+            {photo && <img src={photo} alt="Foto da entrega" className="h-14 w-14 rounded object-cover" />}
+          </div>
+        </Field>
+        <Field label="Assinatura de quem recebeu (opcional)"><SignaturePad onChange={setSignature} /></Field>
         <p className="text-xs text-muted">{geo ? 'Localização registrada.' : 'Localização: permita o GPS para registrar onde foi entregue (opcional).'}</p>
         <ErrorBox error={save.error} />
       </div>
