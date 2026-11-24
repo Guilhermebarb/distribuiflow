@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-23 23:20 (fuso de Brasília) — Publicação das 24 atualizações de bibliotecas (Dependabot #7)
+- **Pedido:** publicar em produção o commit 14a731b (merge do PR #7: 24 atualizações de bibliotecas, sem mudança de código nem migração).
+- **Pré-checagem:** produção em 8e6f6d9 (conferido por sha256 de package-lock.json e docker-compose.yml; a pasta do servidor não é repositório git, a publicação é por `git archive | tar`); api/postgres healthy, web up; app/site/renova 200; disco 29%. CI do 14a731b verde (test + docker).
+- **Execução:** backup.sh ok (dump + fotos + cópia externa cifrada conferida); arquivos do 14a731b extraídos em /opt/distribuiflow; `docker compose --env-file .env.docker up -d --build` (api e web recriadas); db-app-role.sh ok.
+- **Pós-checagem:** API healthy, /api/health 200, sem erros no log da API; app/login 200, site 200, renova 200. Renova e Caddy não tocados.
+- **Pendências/riscos:** @zxing (leitor de código de barras pela câmera) subiu de 0.1 para 0.2 e React para 19.3; vale testar a leitura pela câmera no celular. Não conferido visualmente com login.
+
 ## 2026-11-17 (fuso de Brasília) — Sistema mais vivo (5 melhorias visuais)
 - **Pedido:** "Fazer as 5": painel vivo, pedidos/entregas ao vivo, login com cara de marca, confete nas conquistas, fonte nova nos títulos.
 - **Pré-checagem:** commit anterior ace0f17 em produção, CI verde.
