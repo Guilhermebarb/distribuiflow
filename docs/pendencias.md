@@ -1,6 +1,6 @@
 # Pendências conhecidas
 
-Estado real em 12/11/2026. Nada aqui está implementado; o que está pronto está no [README](../README.md).
+Estado real em 24/11/2026. Nada aqui está implementado; o que está pronto está no [README](../README.md).
 
 ## Bloqueiam uso comercial pleno
 | Item | Detalhe | Depende de |
@@ -23,13 +23,13 @@ Estado real em 12/11/2026. Nada aqui está implementado; o que está pronto est�
 - **Estoque:** sugestão de compra por estoque mínimo; transferência em duas etapas (envio e recebimento conferido); pedidos da Central saindo de outro depósito; inventário por lote.
 - **Compras:** gerar o pedido de compra direto do XML da NF-e importado; crédito financeiro com fornecedor na devolução de compra.
 - **Financeiro:** (régua de cobrança automática já entregue) conciliação de um lançamento bancário com vários movimentos (depósito de lote de cartão); centro de custo com relatório; regras de desconto por cliente/grupo além da tabela de preços.
-- **Pedidos:** (entregas, rotas e acerto já entregues; faltam foto/assinatura do comprovante e roteirização automática) mídia (imagens/áudios) nas conversas do WhatsApp; webhook do iFood (hoje polling a cada 30 s).
-- **PDV:** outras maquininhas além da Point (Stone, Cielo, PagSeguro — TEF dedicado), estorno no cartão direto pelo sistema, impressora térmica dedicada (hoje via impressão do navegador), balança.
+- **Pedidos:** (entregas, rotas, acerto e comprovante com foto/assinatura já entregues; falta roteirização automática) mídia (imagens/áudios) nas conversas do WhatsApp; webhook do iFood (hoje polling a cada 30 s).
+- **PDV:** outras maquininhas além da Point (Stone, Cielo, PagSeguro — TEF dedicado), estorno no cartão direto pelo sistema, balança. (Impressão direta em térmica por porta COM ou USB já existe; falta testar com os modelos mais comuns — Elgin i9, Bematech MP-4200, Epson TM-T20.)
 - **Plataforma:** limites por plano além de usuários (unidades, volume); vídeos na central de ajuda.
 - **Futuro previsto na especificação:** app de entregadores, roteirização, vasilhames, loja B2B completa, previsão de demanda/IA, funcionamento offline.
 
 ## Qualidade
-- Testes E2E da interface (Playwright) para os fluxos críticos: login, PDV, fechamento de caixa e central de pedidos.
+- Testes E2E da interface (Playwright): login, PDV e fechamento de caixa já cobertos (`npm run e2e`, job `e2e` no CI); falta a central de pedidos.
 - Teste de carga (k6) do checkout e da central de pedidos.
 - Acessibilidade: auditoria completa (WCAG) — hoje só o básico (rótulos, foco, navegação por teclado no PDV).
 

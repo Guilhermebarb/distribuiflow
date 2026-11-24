@@ -126,10 +126,10 @@ export const HELP: HelpArticle[] = [
       'Cadastre cada entregador em Usuários com o perfil Entregador: ele entra pelo celular e vê só as próprias entregas.',
       'Em Entregas › Montar rota, marque os pedidos (agrupados por bairro), escolha o entregador e monte a rota.',
       'Ajuste a ordem das paradas, imprima o romaneio (carga somada e paradas) e clique em Dar saída.',
-      'Na rua, o entregador abre o mapa, liga ou chama no WhatsApp e marca cada parada: Entregue (como o cliente pagou) ou Não entregue (motivo).',
+      'Na rua, o entregador abre o mapa, liga ou chama no WhatsApp e marca cada parada: Entregue (como o cliente pagou) ou Não entregue (motivo). Se quiser, tira uma foto da entrega e colhe a assinatura de quem recebeu com o dedo.',
       'Na volta, com seu caixa aberto, abra a rota e faça o acerto: informe o dinheiro entregue; cada entrega vira venda e os não entregues voltam para a fila.',
     ],
-    tips: ['A diferença de dinheiro (falta ou sobra) fica registrada na rota.'],
+    tips: ['A diferença de dinheiro (falta ou sobra) fica registrada na rota.', 'A foto e a assinatura aparecem como links "foto" e "assinatura" na parada entregue; só a sua equipe consegue abrir.'],
     link: { href: '/entregas', label: 'Abrir Entregas' },
   },
   {
