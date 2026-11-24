@@ -6,7 +6,7 @@ import { MailService } from '../src/modules/auth/mail.service';
 import { LifecycleService } from '../src/modules/automations/lifecycle';
 import { healthOf } from '../src/modules/platform/platform.controller';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { Api, app, enableMfa, login, registerCompany, setupStore, startApp } from './helpers';
+import { Api, app, enableMfa, login, registerCompany, setupStore, startApp, userWithRole } from './helpers';
 
 const DAY = 86_400_000;
 
@@ -85,5 +85,48 @@ describe('Acompanhamento dos primeiros clientes', () => {
     await prisma.tenant.update({ where: { id: c.tenantId }, data: { isDemo: true } });
     await life.run();
     expect(mail.outbox.filter((m) => m.to === c.email)).toHaveLength(0);
+  });
+});
+
+describe('Dados de exemplo', () => {
+  beforeAll(async () => { await startApp(); });
+  afterAll(async () => { await app.close(); });
+
+  it('carrega produtos, clientes, estoque e pedidos de exemplo e remove tudo sem apagar histórico', async () => {
+    const c = await registerCompany();
+    expect((await c.api.get('/onboarding/sample-data')).body).toEqual({ loaded: false });
+    const load = await c.api.post('/onboarding/sample-data');
+    expect(load.status).toBe(200);
+    expect(load.body).toEqual({ loaded: true });
+    expect((await c.api.post('/onboarding/sample-data')).body.code).toBe('SAMPLE_LOADED');
+
+    const products = await c.api.get('/products?q=Exemplo');
+    expect(products.body.total).toBeGreaterThanOrEqual(8);
+    const orders = await c.api.get('/orders');
+    const list = orders.body.data ?? orders.body;
+    expect(list.filter((o: any) => o.customerName.startsWith('[Exemplo]'))).toHaveLength(2);
+
+    // Exemplos não contam como passos concluídos
+    const ob = await c.api.get('/onboarding');
+    expect(ob.body.steps.find((s: any) => s.key === 'products').done).toBe(false);
+    expect(ob.body.steps.find((s: any) => s.key === 'stock').done).toBe(false);
+
+    const rm = await c.api.delete('/onboarding/sample-data');
+    expect(rm.status).toBe(200);
+    expect(rm.body).toEqual({ loaded: false });
+    const prisma = app.get(PrismaService);
+    const balances = await prisma.stockBalance.findMany({ where: { tenantId: c.tenantId } });
+    expect(balances.every((b) => b.quantity.isZero() && b.reserved.isZero())).toBe(true);
+    expect(await prisma.product.count({ where: { tenantId: c.tenantId, active: true } })).toBe(0);
+    expect(await prisma.order.count({ where: { tenantId: c.tenantId, status: { not: 'CANCELLED' } } })).toBe(0);
+
+    // Dá para carregar de novo
+    expect((await c.api.post('/onboarding/sample-data')).body).toEqual({ loaded: true });
+  });
+
+  it('só quem administra a empresa carrega ou remove', async () => {
+    const c = await registerCompany();
+    const cashier = await userWithRole(c.api, 'cashier');
+    expect((await cashier.post('/onboarding/sample-data')).status).toBe(403);
   });
 });
