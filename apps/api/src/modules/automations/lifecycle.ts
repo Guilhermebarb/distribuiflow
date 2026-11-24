@@ -33,11 +33,11 @@ export class LifecycleService implements OnModuleInit, OnModuleDestroy {
   private async runScheduled() {
     if (!(await this.mail.isLive())) return;
     // Sem trava de sessão: a reserva atômica em "lifecycleSent" já impede envio em dobro, mesmo com rodadas simultâneas.
-    await this.run();
+    await this.run(new Date(), { requireLive: true });
   }
 
   /** Executa uma rodada (exposto para testes; `tenantIds` limita a algumas empresas). Devolve o que foi enviado. */
-  async run(now = new Date(), opts: { tenantIds?: string[] } = {}) {
+  async run(now = new Date(), opts: { tenantIds?: string[]; requireLive?: boolean } = {}) {
     const sent: { tenantId: string; key: LifecycleKey }[] = [];
     const tenants = await this.prisma.tenant.findMany({
       where: { status: 'ACTIVE', isDemo: false, ...(opts.tenantIds ? { id: { in: opts.tenantIds } } : {}) },
@@ -51,10 +51,14 @@ export class LifecycleService implements OnModuleInit, OnModuleDestroy {
         if (!owner) continue;
         const msg = await this.message(key, t, owner.user.name, now);
         // Reserva atômica: só quem marcar a chave primeiro envia (nada sai em dobro se duas rodadas se cruzarem).
+        // Escolha consciente: se o processo cair entre a reserva e o aceite do servidor de e-mail, essa mensagem
+        // não é reenviada (melhor perder um lembrete do que mandar o mesmo e-mail duas vezes).
         const claimed = await this.prisma.$executeRaw`UPDATE "tenants" SET "lifecycleSent" = array_append("lifecycleSent", ${key}) WHERE "id" = ${t.id} AND NOT (${key} = ANY("lifecycleSent"))`;
         if (claimed !== 1) continue;
         try {
-          await this.mail.sendOrThrow(owner.user.email, msg.subject, msg.body, { lifecycle: key });
+          const r = await this.mail.sendOrThrow(owner.user.email, msg.subject, msg.body, { lifecycle: key });
+          // O e-mail real foi desligado no meio da rodada: nada saiu, então a reserva é liberada.
+          if (opts.requireLive && r.provider !== 'smtp') throw new Error('envio de e-mail desligado durante a rodada');
         } catch (e) {
           // Falha antes de o servidor de e-mail aceitar: libera a reserva para tentar na próxima rodada.
           await this.prisma.$executeRaw`UPDATE "tenants" SET "lifecycleSent" = array_remove("lifecycleSent", ${key}) WHERE "id" = ${t.id}`;
