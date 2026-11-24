@@ -135,6 +135,11 @@ describe('Entregas e rotas', () => {
     let route = (await api.post('/deliveries/routes', { orderIds: [o.id], driverId })).body;
     route = (await api.post(`/deliveries/routes/${route.id}/start`)).body;
     const stopId = route.stops[0].id;
+    // Assinatura inválida: nada é gravado (nem a foto válida)
+    const files0 = await prisma.storedFile.count({ where: { tenantId } });
+    const bad = await driver.post(`/deliveries/stops/${stopId}/deliver`, { payments: [{ method: 'PIX', amount: route.stops[0].order.total }], photo: jpg, signature: 'data:image/png;base64,YWJj' });
+    expect(bad.body.code).toBe('INVALID_IMAGE');
+    expect(await prisma.storedFile.count({ where: { tenantId } })).toBe(files0);
     const r = await driver.post(`/deliveries/stops/${stopId}/deliver`, { payments: [{ method: 'PIX', amount: route.stops[0].order.total }], receiverName: 'Seu João', photo: jpg, signature: png });
     expect(r.status).toBe(200);
     const st = await prisma.deliveryStop.findUniqueOrThrow({ where: { id: stopId } });

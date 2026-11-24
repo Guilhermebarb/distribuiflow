@@ -32,7 +32,9 @@ export class LifecycleService implements OnModuleInit, OnModuleDestroy {
 
   private async runScheduled() {
     if (!(await this.mail.isLive())) return;
-    await this.run();
+    const [{ locked }] = await this.prisma.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_lock(424246) AS locked`;
+    if (!locked) return;
+    try { await this.run(); } finally { await this.prisma.$queryRaw`SELECT pg_advisory_unlock(424246)`; }
   }
 
   /** Executa uma rodada (exposto para testes; `tenantIds` limita a algumas empresas). Devolve o que foi enviado. */
@@ -49,9 +51,16 @@ export class LifecycleService implements OnModuleInit, OnModuleDestroy {
         const owner = await this.prisma.membership.findFirst({ where: { tenantId: t.id, active: true, role: { key: 'owner' }, user: { active: true } }, orderBy: { createdAt: 'asc' }, select: { user: { select: { email: true, name: true } } } });
         if (!owner) continue;
         const msg = await this.message(key, t, owner.user.name, now);
-        // Marca antes de enviar: se o envio falhar, não insiste (evita repetir a mesma mensagem).
-        await this.prisma.tenant.update({ where: { id: t.id }, data: { lifecycleSent: { push: key } } });
-        await this.mail.send(owner.user.email, msg.subject, msg.body, { lifecycle: key });
+        // Reserva atômica: só quem marcar a chave primeiro envia (nada sai em dobro se duas rodadas se cruzarem).
+        const claimed = await this.prisma.$executeRaw`UPDATE "tenants" SET "lifecycleSent" = array_append("lifecycleSent", ${key}) WHERE "id" = ${t.id} AND NOT (${key} = ANY("lifecycleSent"))`;
+        if (claimed !== 1) continue;
+        try {
+          await this.mail.sendOrThrow(owner.user.email, msg.subject, msg.body, { lifecycle: key });
+        } catch (e) {
+          // Falha antes de o servidor de e-mail aceitar: libera a reserva para tentar na próxima rodada.
+          await this.prisma.$executeRaw`UPDATE "tenants" SET "lifecycleSent" = array_remove("lifecycleSent", ${key}) WHERE "id" = ${t.id}`;
+          throw e;
+        }
         sent.push({ tenantId: t.id, key });
       } catch (e: any) {
         this.log.error(`Falha na empresa ${t.id}: ${e?.message ?? e}`);

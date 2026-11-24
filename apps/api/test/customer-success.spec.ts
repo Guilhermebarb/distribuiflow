@@ -79,6 +79,17 @@ describe('Acompanhamento dos primeiros clientes', () => {
     expect(mine()).toHaveLength(4);
   });
 
+  it('falha no envio do e-mail não marca a mensagem como enviada (tenta de novo depois)', async () => {
+    const mail = app.get(MailService);
+    const life = app.get(LifecycleService);
+    const c = await registerCompany();
+    const spy = jest.spyOn(mail, 'sendOrThrow').mockRejectedValueOnce(new Error('SMTP fora do ar'));
+    expect(await life.run(new Date(), { tenantIds: [c.tenantId] })).toEqual([]);
+    expect((await prisma.tenant.findUniqueOrThrow({ where: { id: c.tenantId } })).lifecycleSent).toEqual([]);
+    spy.mockRestore();
+    expect(await life.run(new Date(), { tenantIds: [c.tenantId] })).toEqual([{ tenantId: c.tenantId, key: 'welcome' }]);
+  });
+
   it('não manda mensagens para empresa de demonstração', async () => {
     const mail = app.get(MailService);
     const life = app.get(LifecycleService);
@@ -123,6 +134,18 @@ describe('Dados de exemplo', () => {
 
     // Dá para carregar de novo
     expect((await c.api.post('/onboarding/sample-data')).body).toEqual({ loaded: true });
+  });
+
+  it('não remove exemplos enquanto um pedido de verdade reserva um produto de exemplo', async () => {
+    const c = await registerCompany();
+    await c.api.post('/onboarding/sample-data');
+    const prod = (await c.api.get('/products?q=Exemplo')).body.items[0];
+    const real = await c.api.post('/orders', { channel: 'PHONE', customerName: 'Cliente de verdade', deliveryType: 'PICKUP', items: [{ productId: prod.id, unitCode: 'UN', quantity: '1' }], paymentMethod: 'CASH', confirm: true });
+    expect(real.status).toBe(201);
+    const rm = await c.api.delete('/onboarding/sample-data');
+    expect(rm.body.code).toBe('SAMPLE_RESERVED');
+    expect(rm.body.message).toContain(`#${real.body.number}`);
+    expect((await c.api.get('/onboarding/sample-data')).body.loaded).toBe(true);
   });
 
   it('só quem administra a empresa carrega ou remove', async () => {

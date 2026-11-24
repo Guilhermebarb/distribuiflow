@@ -10,6 +10,8 @@ import { Button } from './ui';
 export function SignaturePad({ onChange, height = 160 }: { onChange: (dataUrl: string | null) => void; height?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
+  /** Tamanho lógico do desenho (fixado na abertura); o toque é convertido pela largura exibida atual. */
+  const logical = useRef({ w: 1, h: 1 });
   const [empty, setEmpty] = useState(true);
 
   useEffect(() => {
@@ -17,6 +19,7 @@ export function SignaturePad({ onChange, height = 160 }: { onChange: (dataUrl: s
     const ratio = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     c.width = Math.round(c.clientWidth * ratio);
     c.height = Math.round(height * ratio);
+    logical.current = { w: c.clientWidth || 1, h: height };
     const ctx = c.getContext('2d')!;
     ctx.scale(ratio, ratio);
     ctx.fillStyle = '#ffffff';
@@ -28,8 +31,9 @@ export function SignaturePad({ onChange, height = 160 }: { onChange: (dataUrl: s
   }, [height]);
 
   const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // Se a tela girar, a largura exibida muda mas o desenho não é refeito (apagaria a assinatura): converte a escala.
     const r = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    return { x: ((e.clientX - r.left) * logical.current.w) / (r.width || 1), y: ((e.clientY - r.top) * logical.current.h) / (r.height || 1) };
   };
   const start = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);

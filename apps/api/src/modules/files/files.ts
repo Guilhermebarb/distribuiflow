@@ -39,12 +39,18 @@ export class FilesService {
   }
 
   /** Grava uma imagem (base64) e devolve a URL (pública só para PRODUCT_IMAGE). */
-  async saveImage(tenantId: string, userId: string | null, base64: string, purpose = 'PRODUCT_IMAGE') {
+  /** Confere a imagem (tamanho e formato real) sem gravar nada. */
+  checkImage(base64: string) {
     const buf = Buffer.from(base64.replace(/^data:[^;]+;base64,/, ''), 'base64');
     if (!buf.length) throw new BusinessError('FILE_REQUIRED', 'Envie a imagem');
     if (buf.length > MAX_IMAGE_BYTES) throw new BusinessError('FILE_TOO_BIG', 'Imagem maior que 2 MB');
     const kind = sniffImage(buf);
     if (!kind) throw new BusinessError('INVALID_IMAGE', 'Envie uma imagem JPEG, PNG ou WebP');
+    return { buf, kind };
+  }
+
+  async saveImage(tenantId: string, userId: string | null, base64: string, purpose = 'PRODUCT_IMAGE') {
+    const { buf, kind } = this.checkImage(base64);
     const key = `${tenantId}/${randomBytes(16).toString('hex')}.${kind.ext}`;
     const path = this.pathOf(key);
     await mkdir(dirname(path), { recursive: true });

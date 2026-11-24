@@ -257,17 +257,27 @@ export class DeliveriesService {
       throw new BusinessError('PAYMENT_TOTAL', `Os pagamentos (${paid.toFixed(2)}) precisam somar o total do pedido (${D(o.total).toFixed(2)}).`);
     }
     // Comprovante (opcional): foto e assinatura ficam como arquivos privados da empresa.
+    if (input.photo) this.files.checkImage(input.photo);
+    if (input.signature) this.files.checkImage(input.signature);
     const photo = input.photo ? await this.files.saveImage(ctx.tenantId, ctx.userId, input.photo, 'DELIVERY_PROOF') : null;
-    const signature = input.signature ? await this.files.saveImage(ctx.tenantId, ctx.userId, input.signature, 'DELIVERY_SIGNATURE') : null;
-    await this.removeProof(ctx.tenantId, s);
-    await this.prisma.deliveryStop.update({
-      where: { id: s.id },
-      data: {
-        status: 'DELIVERED', deliveredAt: new Date(), failReason: null, payments: payments.map((p) => ({ method: p.method, amount: money(p.amount).toFixed(2), ...(p.method === 'CASH' && p.cashReceived ? { cashReceived: money(p.cashReceived).toFixed(2) } : {}) })) as any,
-        onAccount: !!input.onAccount, receiverName: input.receiverName?.trim() || null, latitude: input.latitude ?? null, longitude: input.longitude ?? null, notes: input.notes?.trim() || null,
-        proofPhotoKey: photo?.key ?? null, signatureKey: signature?.key ?? null,
-      },
-    });
+    let signature: { key: string } | null = null;
+    try {
+      signature = input.signature ? await this.files.saveImage(ctx.tenantId, ctx.userId, input.signature, 'DELIVERY_SIGNATURE') : null;
+      await this.prisma.deliveryStop.update({
+        where: { id: s.id },
+        data: {
+          status: 'DELIVERED', deliveredAt: new Date(), failReason: null, payments: payments.map((p) => ({ method: p.method, amount: money(p.amount).toFixed(2), ...(p.method === 'CASH' && p.cashReceived ? { cashReceived: money(p.cashReceived).toFixed(2) } : {}) })) as any,
+          onAccount: !!input.onAccount, receiverName: input.receiverName?.trim() || null, latitude: input.latitude ?? null, longitude: input.longitude ?? null, notes: input.notes?.trim() || null,
+          proofPhotoKey: photo?.key ?? null, signatureKey: signature?.key ?? null,
+        },
+      });
+    } catch (e) {
+      // Não deixa arquivo solto se a entrega não foi registrada; o comprovante anterior continua valendo.
+      await this.removeProof(ctx.tenantId, { proofPhotoKey: photo?.key ?? null, signatureKey: signature?.key ?? null }).catch(() => undefined);
+      throw e;
+    }
+    // Só depois de gravar a parada apaga o comprovante anterior (se houver).
+    await this.removeProof(ctx.tenantId, s).catch(() => undefined);
     await this.refreshRoute(s.routeId);
     await this.prisma.orderEvent.create({ data: { tenantId: ctx.tenantId, orderId: o.id, status: 'NOTE', userId: ctx.userId, note: `Entregue${input.receiverName ? ` a ${input.receiverName.trim()}` : ''} (rota #${s.route.number}) — aguardando acerto` } });
     return this.get(ctx.tenantId, s.routeId);
@@ -275,7 +285,8 @@ export class DeliveriesService {
 
   async failStop(ctx: Ctx, stopId: string, reason: string) {
     const s = await this.stopFor(ctx, stopId);
-    await this.prisma.deliveryStop.update({ where: { id: s.id }, data: { status: 'FAILED', failReason: reason.trim(), payments: [] as any, onAccount: false, deliveredAt: new Date() } });
+    await this.prisma.deliveryStop.update({ where: { id: s.id }, data: { status: 'FAILED', failReason: reason.trim(), payments: [] as any, onAccount: false, deliveredAt: new Date(), proofPhotoKey: null, signatureKey: null } });
+    await this.removeProof(ctx.tenantId, s);
     await this.refreshRoute(s.routeId);
     await this.prisma.orderEvent.create({ data: { tenantId: ctx.tenantId, orderId: s.orderId, status: 'NOTE', userId: ctx.userId, note: `Não entregue (rota #${s.route.number}): ${reason.trim()}` } });
     return this.get(ctx.tenantId, s.routeId);
@@ -284,14 +295,15 @@ export class DeliveriesService {
   /** Desfaz o registro de uma parada (engano do entregador), antes do acerto. */
   async reopenStop(ctx: Ctx, stopId: string) {
     const s = await this.stopFor(ctx, stopId);
-    await this.removeProof(ctx.tenantId, s);
     await this.prisma.deliveryStop.update({ where: { id: s.id }, data: { status: 'PENDING', failReason: null, payments: [] as any, onAccount: false, deliveredAt: null, receiverName: null, proofPhotoKey: null, signatureKey: null } });
+    await this.removeProof(ctx.tenantId, s).catch(() => undefined);
     await this.refreshRoute(s.routeId);
     return this.get(ctx.tenantId, s.routeId);
   }
 
+  /** Apaga arquivos do comprovante (idempotente: arquivo já apagado é ignorado). */
   private async removeProof(tenantId: string, s: { proofPhotoKey: string | null; signatureKey: string | null }) {
-    for (const key of [s.proofPhotoKey, s.signatureKey]) if (key) await this.files.removeByUrl(tenantId, `${FILE_URL_PREFIX}${key}`);
+    for (const key of [s.proofPhotoKey, s.signatureKey]) if (key) await this.files.removeByUrl(tenantId, `${FILE_URL_PREFIX}${key}`).catch(() => undefined);
   }
 
   /** Foto ou assinatura do comprovante (só para quem gerencia entregas ou o próprio entregador da rota). */

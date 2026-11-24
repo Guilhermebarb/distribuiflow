@@ -30,10 +30,12 @@ function DeliverDialog({ stop, onClose, onDone }: { stop: any; onClose: () => vo
   const [geo, setGeo] = useState<{ latitude: number; longitude: number } | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [signature, setSignature] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const toast = useToast();
   async function pickPhoto(file?: File) {
     if (!file) return;
-    try { setPhoto(await shrinkImage(file)); } catch (e) { toast.error(e); }
+    setPhotoBusy(true);
+    try { setPhoto(await shrinkImage(file)); } catch (e) { toast.error(e); } finally { setPhotoBusy(false); }
   }
   useEffect(() => {
     try { navigator.geolocation?.getCurrentPosition((p) => setGeo({ latitude: p.coords.latitude, longitude: p.coords.longitude }), () => undefined, { enableHighAccuracy: true, timeout: 8000 }); } catch { /* sem GPS */ }
@@ -48,7 +50,7 @@ function DeliverDialog({ stop, onClose, onDone }: { stop: any; onClose: () => vo
     },
   }), { success: 'Entrega registrada', onSuccess: onDone });
   return (
-    <Modal open onClose={onClose} title={`Entregar #${o.number}`} footer={<Button variant="success" className="w-full" loading={save.isPending} disabled={mode === 'CASH' && !!received && change < 0} onClick={() => save.mutate(undefined)}><CheckCircle2 className="h-4 w-4" /> Confirmar entrega</Button>}>
+    <Modal open onClose={onClose} title={`Entregar #${o.number}`} footer={<Button variant="success" className="w-full" loading={save.isPending} disabled={photoBusy || (mode === 'CASH' && !!received && change < 0)} onClick={() => save.mutate(undefined)}><CheckCircle2 className="h-4 w-4" /> Confirmar entrega</Button>}>
       <div className="space-y-3">
         <p className="text-center text-3xl font-bold">{brl(total)}</p>
         {appPaid ? <p className="rounded bg-success/10 p-2 text-center text-sm text-success">Pago no aplicativo — não cobre nada do cliente.</p> : (
@@ -68,8 +70,8 @@ function DeliverDialog({ stop, onClose, onDone }: { stop: any; onClose: () => vo
         <Field label="Foto da entrega (opcional)" hint="Mercadoria entregue, canhoto ou fachada: evita o 'não recebi'.">
           <div className="flex items-center gap-3">
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-base px-3 py-2 text-sm hover:bg-surface-2">
-              <Camera className="h-4 w-4" /> {photo ? 'Trocar foto' : 'Tirar foto'}
-              <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Foto da entrega" onChange={(e) => pickPhoto(e.target.files?.[0])} />
+              <Camera className="h-4 w-4" /> {photoBusy ? 'Preparando foto…' : photo ? 'Trocar foto' : 'Tirar foto'}
+              <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Foto da entrega" disabled={photoBusy} onChange={(e) => pickPhoto(e.target.files?.[0])} />
             </label>
             {photo && <img src={photo} alt="Foto da entrega" className="h-14 w-14 rounded object-cover" />}
           </div>

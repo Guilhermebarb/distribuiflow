@@ -81,20 +81,36 @@ async function writeSerial(bytes: Uint8Array, s: PrinterSettings) {
 // ---------- Conexão USB (WebUSB) ----------
 
 let usbOpen: { device: any; endpoint: number } | null = null;
+let usbChosen: any = null;
+const USB_KEY = 'df:printer-usb';
+const usbId = (d: any) => `${d.vendorId}:${d.productId}:${d.serialNumber ?? ''}`;
 
 /** Pede ao usuário para escolher a impressora USB (precisa de clique). Prefere dispositivos da classe "impressora". */
 export async function chooseUsbPrinter() {
   if (!usbSupported()) throw new Error('Este navegador não permite conexão USB direta. Use o Chrome ou o Edge no computador.');
+  const device = await (navigator as any).usb.requestDevice({ filters: [{ classCode: 7 }, { classCode: 0xff }, { classCode: 0 }] });
+  if (usbOpen && usbOpen.device !== device) { try { await usbOpen.device.close(); } catch { /* já fechada */ } }
   usbOpen = null;
-  return (navigator as any).usb.requestDevice({ filters: [{ classCode: 7 }, { classCode: 0xff }, { classCode: 0 }] });
+  usbChosen = device;
+  try { localStorage.setItem(USB_KEY, usbId(device)); } catch { /* sem armazenamento */ }
+  return device;
+}
+
+/** A impressora escolhida (ou, depois de recarregar a página, a autorizada com a mesma identificação). */
+async function chosenUsbDevice() {
+  if (usbChosen) return usbChosen;
+  const devices = await (navigator as any).usb.getDevices();
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(USB_KEY); } catch { /* sem armazenamento */ }
+  usbChosen = devices.find((d: any) => usbId(d) === saved) ?? (devices.length === 1 ? devices[0] : null);
+  return usbChosen;
 }
 
 /** Acha a saída de dados (endpoint bulk OUT) da impressora e reserva a interface. */
 async function usbPrinter() {
   if (usbOpen?.device.opened) return usbOpen;
   if (!usbSupported()) throw new Error('Este navegador não permite conexão USB direta. Use o Chrome ou o Edge no computador.');
-  const devices = await (navigator as any).usb.getDevices();
-  const device = devices[0];
+  const device = await chosenUsbDevice();
   if (!device) throw new Error('Impressora USB não conectada. Em Configurações › Operação e PDV › Impressora, clique em "Conectar impressora".');
   try {
     if (!device.opened) await device.open();
@@ -118,13 +134,25 @@ async function usbPrinter() {
   throw new Error('Não encontramos a saída de dados desta impressora USB. Confira se escolheu a impressora certa.');
 }
 
-async function writeUsb(bytes: Uint8Array) {
-  const p = await usbPrinter();
-  // Envia em blocos para não estourar o buffer de impressoras mais simples.
-  for (let i = 0; i < bytes.length; i += 4096) {
-    const r = await p.device.transferOut(p.endpoint, bytes.slice(i, i + 4096));
-    if (r.status !== 'ok') { usbOpen = null; throw new Error('A impressora USB não recebeu os dados. Confira o cabo e se ela está ligada.'); }
-  }
+/** Fila: um cupom só começa depois que o anterior terminou (os blocos não se misturam). */
+let usbQueue: Promise<unknown> = Promise.resolve();
+
+function writeUsb(bytes: Uint8Array) {
+  const job = usbQueue.then(async () => {
+    const p = await usbPrinter();
+    // Envia em blocos para não estourar o buffer de impressoras mais simples.
+    for (let i = 0; i < bytes.length; i += 4096) {
+      const r = await p.device.transferOut(p.endpoint, bytes.slice(i, i + 4096));
+      if (r.status === 'stall') {
+        // Destrava a saída para a próxima impressão; esta não é reenviada (parte pode já ter saído).
+        try { await p.device.clearHalt('out', p.endpoint); } catch { usbOpen = null; }
+        throw new Error('A impressora USB travou no meio do cupom. Confira o papel e imprima de novo.');
+      }
+      if (r.status !== 'ok') { usbOpen = null; throw new Error('A impressora USB não recebeu os dados. Confira o cabo e se ela está ligada.'); }
+    }
+  });
+  usbQueue = job.catch(() => undefined);
+  return job;
 }
 
 function writeDirect(bytes: Uint8Array, s: PrinterSettings) {

@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { call, company, loginUi, productWithStock } from './helpers';
+import { call, createCompany, loginUi, productWithStock } from './helpers';
 
 test.describe.serial('PDV e caixa', () => {
   test('abre o caixa, vende pelo código de barras em dinheiro e fecha o caixa', async ({ page }) => {
-    const c = company();
+    // Empresa nova a cada tentativa: uma repetição não encontra o caixa da tentativa anterior aberto.
+    const c = await createCompany();
     const prod = await productWithStock(c, '5.00');
     await loginUi(page, c);
 

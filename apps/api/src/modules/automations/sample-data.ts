@@ -46,9 +46,10 @@ export class SampleDataService {
   async load(ctx: RequestContext) {
     const tenantId = ctx.tenantId;
     if ((await this.status(tenantId)).loaded) throw new BusinessError('SAMPLE_LOADED', 'Os dados de exemplo já estão carregados.');
-    const productIds = await this.prisma.tx(async (tx) => {
+    const { productIds, customers } = await this.prisma.tx(async (tx) => {
       const supplier = await tx.supplier.create({ data: { tenantId, name: `${TAG} Fornecedor de Bebidas` } });
-      await tx.customer.createMany({ data: CUSTOMERS.map((c) => ({ tenantId, ...c, whatsapp: c.phone })) });
+      const customers = [];
+      for (const c of CUSTOMERS) customers.push(await tx.customer.create({ data: { tenantId, ...c, whatsapp: c.phone } }));
       const cats = new Map<string, string>();
       for (const name of [...new Set(PRODUCTS.map((p) => p.cat))]) {
         const c = await tx.category.upsert({ where: { tenantId_name: { tenantId, name } }, update: {}, create: { tenantId, name } });
@@ -68,11 +69,20 @@ export class SampleDataService {
         ids.push(prod.id);
       }
       await this.audit.log(ctx, 'sample_data.load', 'tenant', tenantId, { products: ids.length }, tx);
-      return ids;
+      return { productIds: ids, customers };
     });
-    const customers = await this.prisma.customer.findMany({ where: { tenantId, name: { startsWith: TAG } }, orderBy: { createdAt: 'asc' } });
-    const bar = customers.find((c) => c.name.includes('Bar'));
-    const ana = customers.find((c) => c.name.includes('Ana'));
+    const [, bar, ana] = customers;
+    try {
+      await this.createSampleOrders(ctx, productIds, bar, ana);
+    } catch (e) {
+      // Sem os pedidos, desfaz a carga (a pessoa pode tentar de novo do zero).
+      await this.remove(ctx).catch(() => undefined);
+      throw e;
+    }
+    return this.status(tenantId);
+  }
+
+  private async createSampleOrders(ctx: RequestContext, productIds: string[], bar?: { id: string; name: string; phone: string | null }, ana?: { id: string; name: string; phone: string | null }) {
     await this.orders.create(ctx, {
       channel: 'WHATSAPP', customerId: bar?.id, customerName: bar?.name ?? `${TAG} Bar do Zé`, customerPhone: bar?.phone ?? undefined, deliveryType: 'DELIVERY',
       address: { street: 'Rua das Flores', addressNumber: '120', district: 'Centro' },
@@ -84,7 +94,6 @@ export class SampleDataService {
       items: [{ productId: productIds[1], unitCode: 'UN', quantity: '2' }, { productId: productIds[4], unitCode: 'CX', quantity: '1' }],
       paymentMethod: 'CASH', notes: 'Pedido de exemplo para retirar no balcão.',
     });
-    return this.status(tenantId);
   }
 
   async remove(ctx: RequestContext) {
@@ -94,7 +103,16 @@ export class SampleDataService {
     const open = await this.prisma.order.findMany({ where: { tenantId, customerName: { startsWith: TAG }, status: { notIn: ['DELIVERED', 'CANCELLED'] } }, select: { id: true } });
     for (const o of open) await this.orders.cancel(ctx, o.id, 'Remoção dos dados de exemplo');
     await this.prisma.tx(async (tx) => {
-      const balances = await tx.stockBalance.findMany({ where: { tenantId, productId: { in: products.map((p) => p.id) }, quantity: { gt: 0 } } });
+      const ids = products.map((p) => p.id);
+      // Trava os saldos (mesma ordem do StockService) antes de ler as quantidades.
+      const warehouses = await tx.stockBalance.findMany({ where: { tenantId, productId: { in: ids } }, select: { warehouseId: true }, distinct: ['warehouseId'] });
+      for (const w of warehouses) await this.stock.lockBalances(tx, tenantId, w.warehouseId, ids);
+      const balances = await tx.stockBalance.findMany({ where: { tenantId, productId: { in: ids } } });
+      if (balances.some((b) => b.reserved.gt(0))) {
+        const res = await tx.stockReservation.findMany({ where: { tenantId, productId: { in: ids }, status: 'ACTIVE', originType: 'ORDER' }, select: { originId: true } });
+        const orders = await tx.order.findMany({ where: { tenantId, id: { in: res.map((r) => r.originId) } }, select: { number: true } });
+        throw new BusinessError('SAMPLE_RESERVED', `Há pedidos de verdade usando produtos de exemplo (${orders.map((o) => `#${o.number}`).join(', ') || 'reservas em aberto'}). Entregue ou troque os itens desses pedidos antes de remover os exemplos.`);
+      }
       for (const b of balances) {
         const free = b.quantity.minus(b.reserved);
         if (free.lte(0)) continue;

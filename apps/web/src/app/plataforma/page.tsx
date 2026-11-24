@@ -34,7 +34,7 @@ export default function PlatformPage() {
   const tenants = useQuery({ queryKey: ['p-tenants'], queryFn: () => api('/platform/tenants'), enabled: !!me?.user.isPlatformAdmin });
   const activity = useQuery({ queryKey: ['p-activity'], queryFn: () => api('/platform/tenants/activity'), enabled: !!me?.user.isPlatformAdmin });
   const usage = new Map<string, any>((activity.data ?? []).map((a: any) => [a.tenantId, a]));
-  const attention = (activity.data ?? []).filter((a: any) => a.health === 'IDLE' || a.health === 'STUCK').length;
+  const attention = activity.data ? activity.data.filter((a: any) => a.health === 'IDLE' || a.health === 'STUCK').length : null;
   const plans = useQuery({ queryKey: ['p-plans'], queryFn: () => api('/platform/plans'), enabled: !!me?.user.isPlatformAdmin });
   const [action, setAction] = useState<{ tenant: any; status: string } | null>(null);
   const [planFor, setPlanFor] = useState<any>(null);
@@ -46,7 +46,7 @@ export default function PlatformPage() {
     if (TABS.some((t) => t.key === h)) setTab(h as Tab);
   }, []);
   const go = (t: Tab) => { setTab(t); history.replaceState(null, '', `#${t}`); };
-  const inv = ['p-metrics', 'p-tenants', 'p-plans'];
+  const inv = ['p-metrics', 'p-tenants', 'p-plans', 'p-activity'];
   const setStatus = useAction((reason: string) => api(`/platform/tenants/${action!.tenant.id}/status`, { method: 'PATCH', body: { status: action!.status, reason } }), { success: 'Status atualizado', invalidate: inv, onSuccess: () => setAction(null) });
   const exempt = useAction((v: { id: string; exempt: boolean }) => api(`/platform/tenants/${v.id}/billing-exempt`, { method: 'PATCH', body: { exempt: v.exempt } }), { success: 'Cobrança atualizada', invalidate: inv });
   const founder = useAction((v: { id: string; enabled: boolean }) => api(`/platform/tenants/${v.id}/founder`, { method: 'PATCH', body: { enabled: v.enabled } }), { success: 'Oferta de fundador atualizada', invalidate: inv });
@@ -82,7 +82,7 @@ export default function PlatformPage() {
             <Stat label="Empresas ativas" value={metrics.data.tenantsActive} hint={`${metrics.data.tenantsTotal} no total`} />
             <Stat label="Em avaliação" value={metrics.data.tenantsTrial} />
             <Stat label="Suspensas" value={metrics.data.tenantsSuspended} tone={metrics.data.tenantsSuspended ? 'warning' : undefined} />
-            <Stat label="Precisam de atenção" value={attention} hint="paradas ou travadas no começo" tone={attention ? 'warning' : undefined} />
+            <Stat label="Precisam de atenção" value={attention ?? '—'} hint={activity.isError ? <button className="underline" onClick={() => activity.refetch()}>Não carregou. Tentar de novo</button> : 'paradas ou travadas no começo'} tone={attention ? 'warning' : undefined} />
             <Stat label="Faturas vencidas" value={metrics.data.overdueInvoices} hint={brl(metrics.data.overdueAmount)} tone={metrics.data.overdueInvoices ? 'danger' : undefined} />
           </div>
         )}
