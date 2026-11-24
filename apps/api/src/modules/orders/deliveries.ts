@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Injectable, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Injectable, Logger, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
@@ -28,6 +28,7 @@ export interface DoorPayment { method: (typeof DOOR_METHODS)[number]; amount: st
 
 @Injectable()
 export class DeliveriesService {
+  private readonly proofLog = new Logger('Comprovantes');
   constructor(
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
@@ -303,7 +304,7 @@ export class DeliveriesService {
 
   /** Apaga arquivos do comprovante (idempotente: arquivo já apagado é ignorado). */
   private async removeProof(tenantId: string, s: { proofPhotoKey: string | null; signatureKey: string | null }) {
-    for (const key of [s.proofPhotoKey, s.signatureKey]) if (key) await this.files.removeByUrl(tenantId, `${FILE_URL_PREFIX}${key}`).catch(() => undefined);
+    for (const key of [s.proofPhotoKey, s.signatureKey]) if (key) await this.files.removeByUrl(tenantId, `${FILE_URL_PREFIX}${key}`).catch((e) => this.proofLog.warn(`Falha ao apagar comprovante ${key}: ${e?.message ?? e}`));
   }
 
   /** Foto ou assinatura do comprovante (só para quem gerencia entregas ou o próprio entregador da rota). */
