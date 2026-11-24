@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-24 00:45 (fuso de Brasília) — 6 melhorias para conquistar e manter os primeiros clientes (PR, sem publicar)
+- **Pedido:** implementar as melhorias 1 a 6 sugeridas (saúde dos clientes, mensagens do teste grátis, dados de exemplo, testes E2E, impressão direta na térmica, comprovante de entrega com foto/assinatura).
+- **Pré-checagem:** main em 9e748e4; typecheck limpo; suíte da API verde no CI; migração mais recente 20261119000000_billing_cycle_founder.
+- **Execução:** branch `claude/project-thread-yidxxg`. Migrações novas só com ADD COLUMN: `tenants.lifecycleSent` e `delivery_stops.proofPhotoKey/signatureKey` (tabelas já com RLS onde há tenantId). Painel da plataforma ganhou indicador de uso (só contagens). Rotina de mensagens do teste (LIFECYCLE_SCHEDULER=off desliga; não roda sem SMTP). Dados de exemplo marcados com [Exemplo]/EXEMPLO-, removíveis sem apagar histórico. Playwright (login, PDV+caixa, impressora USB simulada) + job `e2e` no CI. Modo de impressão WebUSB e correção do Permissions-Policy, que desde 14/11 bloqueava serial/USB (a impressão direta já existente não funcionava). Comprovante de entrega privado; rota pública /files restrita a fotos de produto.
+- **Pós-checagem:** suíte da API completa no PostgreSQL 16 local com usuário sem superpoderes (RLS ativo); 5 testes E2E verdes contra o build de produção da web; build da web ok.
+- **Pendências/riscos:** publicar em produção depende do OK do usuário (rotina do AGENTS.md); mensagens automáticas só começam quando o SMTP real for ligado; WebUSB no Windows pode não pegar impressora com driver de impressão instalado (aí usar porta COM).
+
 ## 2026-11-23 23:20 (fuso de Brasília) — Publicação das 24 atualizações de bibliotecas (Dependabot #7)
 - **Pedido:** publicar em produção o commit 14a731b (merge do PR #7: 24 atualizações de bibliotecas, sem mudança de código nem migração).
 - **Pré-checagem:** produção em 8e6f6d9 (conferido por sha256 de package-lock.json e docker-compose.yml; a pasta do servidor não é repositório git, a publicação é por `git archive | tar`); api/postgres healthy, web up; app/site/renova 200; disco 29%. CI do 14a731b verde (test + docker).

@@ -97,6 +97,11 @@ export class MailService {
     return this.transporter;
   }
 
+  /** true quando há envio real (SMTP); false no modo log (nada sai do servidor). */
+  async isLive() {
+    return (await this.resolve()).provider === 'smtp';
+  }
+
   /** Envia lançando erro em caso de falha (usado pelo teste do painel). */
   async sendOrThrow(to: string, subject: string, body: string, meta?: Record<string, string>, opts: { replyTo?: string | null } = {}) {
     const c = await this.resolve();

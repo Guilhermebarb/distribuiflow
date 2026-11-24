@@ -26,8 +26,8 @@ export class OnboardingService {
     const [company, settings, products, stockIn, cash, sales, members, asaas, focus] = await Promise.all([
       this.prisma.company.findUnique({ where: t }),
       this.prisma.companySettings.findUnique({ where: t }),
-      this.prisma.product.count({ where: t }),
-      this.prisma.stockMovement.count({ where: { ...t, type: { in: ['PURCHASE_IN', 'ADJUSTMENT_IN', 'INVENTORY'] } } }),
+      this.prisma.product.count({ where: { ...t, NOT: { sku: { startsWith: 'EXEMPLO-' } } } }),
+      this.prisma.stockMovement.count({ where: { ...t, type: { in: ['PURCHASE_IN', 'ADJUSTMENT_IN', 'INVENTORY'] }, originType: { not: 'SAMPLE_DATA' } } }),
       this.prisma.cashSession.count({ where: t }),
       this.prisma.sale.count({ where: t }),
       this.prisma.membership.count({ where: { ...t, active: true } }),

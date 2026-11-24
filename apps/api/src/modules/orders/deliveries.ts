@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Injectable, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Injectable, Logger, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AuditService, SequenceService } from '../../common/audit.service';
@@ -10,6 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { IfoodService } from '../integrations/ifood';
 import { WhatsappService } from '../integrations/whatsapp';
 import { OrdersService } from './orders.service';
+import { FILE_URL_PREFIX, FilesService } from '../files/files';
 
 /**
  * Entregas e rotas.
@@ -26,6 +28,7 @@ export interface DoorPayment { method: (typeof DOOR_METHODS)[number]; amount: st
 
 @Injectable()
 export class DeliveriesService {
+  private readonly proofLog = new Logger('Comprovantes');
   constructor(
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
@@ -33,6 +36,7 @@ export class DeliveriesService {
     private readonly seq: SequenceService,
     private readonly ifood: IfoodService,
     private readonly whatsapp: WhatsappService,
+    private readonly files: FilesService,
   ) {}
 
   /** Pessoas da empresa que podem fazer entregas (perfil com a permissão de entregador). */
@@ -119,6 +123,7 @@ export class DeliveriesService {
       return {
         id: s.id, sequence: s.sequence, status: s.status, deliveredAt: s.deliveredAt, failReason: s.failReason, payments: (s.payments ?? []) as unknown as DoorPayment[],
         onAccount: s.onAccount, receiverName: s.receiverName, latitude: s.latitude, longitude: s.longitude, notes: s.notes, settled: s.settled,
+        hasPhoto: !!s.proofPhotoKey, hasSignature: !!s.signatureKey,
         order: o && {
           id: o.id, number: o.number, status: o.status, channel: o.channel, externalRef: o.externalRef, customerId: o.customerId, customerName: o.customerName, customerPhone: o.customerPhone,
           street: o.street, addressNumber: o.addressNumber, complement: o.complement, district: o.district, city: o.city, state: o.state, zipCode: o.zipCode, reference: o.reference,
@@ -236,7 +241,7 @@ export class DeliveriesService {
   }
 
   /** Entregue: registra como o cliente pagou (a venda nasce no acerto). */
-  async deliverStop(ctx: Ctx, stopId: string, input: { payments: DoorPayment[]; onAccount?: boolean; receiverName?: string | null; latitude?: number | null; longitude?: number | null; notes?: string | null }) {
+  async deliverStop(ctx: Ctx, stopId: string, input: { payments: DoorPayment[]; onAccount?: boolean; receiverName?: string | null; latitude?: number | null; longitude?: number | null; notes?: string | null; photo?: string | null; signature?: string | null }) {
     const s = await this.stopFor(ctx, stopId);
     const o = await this.prisma.order.findFirstOrThrow({ where: { id: s.orderId, tenantId: ctx.tenantId } });
     const appPaid = o.paymentMethod === 'PAID_IN_APP';
@@ -252,13 +257,28 @@ export class DeliveriesService {
     } else if (!appPaid && !paid.equals(o.total)) {
       throw new BusinessError('PAYMENT_TOTAL', `Os pagamentos (${paid.toFixed(2)}) precisam somar o total do pedido (${D(o.total).toFixed(2)}).`);
     }
-    await this.prisma.deliveryStop.update({
-      where: { id: s.id },
-      data: {
-        status: 'DELIVERED', deliveredAt: new Date(), failReason: null, payments: payments.map((p) => ({ method: p.method, amount: money(p.amount).toFixed(2), ...(p.method === 'CASH' && p.cashReceived ? { cashReceived: money(p.cashReceived).toFixed(2) } : {}) })) as any,
-        onAccount: !!input.onAccount, receiverName: input.receiverName?.trim() || null, latitude: input.latitude ?? null, longitude: input.longitude ?? null, notes: input.notes?.trim() || null,
-      },
-    });
+    // Comprovante (opcional): foto e assinatura ficam como arquivos privados da empresa.
+    if (input.photo) this.files.checkImage(input.photo);
+    if (input.signature) this.files.checkImage(input.signature);
+    const photo = input.photo ? await this.files.saveImage(ctx.tenantId, ctx.userId, input.photo, 'DELIVERY_PROOF') : null;
+    let signature: { key: string } | null = null;
+    try {
+      signature = input.signature ? await this.files.saveImage(ctx.tenantId, ctx.userId, input.signature, 'DELIVERY_SIGNATURE') : null;
+      await this.prisma.deliveryStop.update({
+        where: { id: s.id },
+        data: {
+          status: 'DELIVERED', deliveredAt: new Date(), failReason: null, payments: payments.map((p) => ({ method: p.method, amount: money(p.amount).toFixed(2), ...(p.method === 'CASH' && p.cashReceived ? { cashReceived: money(p.cashReceived).toFixed(2) } : {}) })) as any,
+          onAccount: !!input.onAccount, receiverName: input.receiverName?.trim() || null, latitude: input.latitude ?? null, longitude: input.longitude ?? null, notes: input.notes?.trim() || null,
+          proofPhotoKey: photo?.key ?? null, signatureKey: signature?.key ?? null,
+        },
+      });
+    } catch (e) {
+      // Não deixa arquivo solto se a entrega não foi registrada; o comprovante anterior continua valendo.
+      await this.removeProof(ctx.tenantId, { proofPhotoKey: photo?.key ?? null, signatureKey: signature?.key ?? null }).catch(() => undefined);
+      throw e;
+    }
+    // Só depois de gravar a parada apaga o comprovante anterior (se houver).
+    await this.removeProof(ctx.tenantId, s).catch(() => undefined);
     await this.refreshRoute(s.routeId);
     await this.prisma.orderEvent.create({ data: { tenantId: ctx.tenantId, orderId: o.id, status: 'NOTE', userId: ctx.userId, note: `Entregue${input.receiverName ? ` a ${input.receiverName.trim()}` : ''} (rota #${s.route.number}) — aguardando acerto` } });
     return this.get(ctx.tenantId, s.routeId);
@@ -266,7 +286,8 @@ export class DeliveriesService {
 
   async failStop(ctx: Ctx, stopId: string, reason: string) {
     const s = await this.stopFor(ctx, stopId);
-    await this.prisma.deliveryStop.update({ where: { id: s.id }, data: { status: 'FAILED', failReason: reason.trim(), payments: [] as any, onAccount: false, deliveredAt: new Date() } });
+    await this.prisma.deliveryStop.update({ where: { id: s.id }, data: { status: 'FAILED', failReason: reason.trim(), payments: [] as any, onAccount: false, deliveredAt: new Date(), proofPhotoKey: null, signatureKey: null } });
+    await this.removeProof(ctx.tenantId, s);
     await this.refreshRoute(s.routeId);
     await this.prisma.orderEvent.create({ data: { tenantId: ctx.tenantId, orderId: s.orderId, status: 'NOTE', userId: ctx.userId, note: `Não entregue (rota #${s.route.number}): ${reason.trim()}` } });
     return this.get(ctx.tenantId, s.routeId);
@@ -275,9 +296,26 @@ export class DeliveriesService {
   /** Desfaz o registro de uma parada (engano do entregador), antes do acerto. */
   async reopenStop(ctx: Ctx, stopId: string) {
     const s = await this.stopFor(ctx, stopId);
-    await this.prisma.deliveryStop.update({ where: { id: s.id }, data: { status: 'PENDING', failReason: null, payments: [] as any, onAccount: false, deliveredAt: null, receiverName: null } });
+    await this.prisma.deliveryStop.update({ where: { id: s.id }, data: { status: 'PENDING', failReason: null, payments: [] as any, onAccount: false, deliveredAt: null, receiverName: null, proofPhotoKey: null, signatureKey: null } });
+    await this.removeProof(ctx.tenantId, s).catch(() => undefined);
     await this.refreshRoute(s.routeId);
     return this.get(ctx.tenantId, s.routeId);
+  }
+
+  /** Apaga arquivos do comprovante (idempotente: arquivo já apagado é ignorado). */
+  private async removeProof(tenantId: string, s: { proofPhotoKey: string | null; signatureKey: string | null }) {
+    for (const key of [s.proofPhotoKey, s.signatureKey]) if (key) await this.files.removeByUrl(tenantId, `${FILE_URL_PREFIX}${key}`).catch((e) => this.proofLog.warn(`Falha ao apagar comprovante ${key}: ${e?.message ?? e}`));
+  }
+
+  /** Foto ou assinatura do comprovante (só para quem gerencia entregas ou o próprio entregador da rota). */
+  async proof(ctx: Ctx, stopId: string, kind: 'photo' | 'signature') {
+    const s = await this.prisma.deliveryStop.findFirst({ where: { id: stopId, tenantId: ctx.tenantId }, include: { route: { select: { driverId: true } } } });
+    if (!s) throw new NotFound('Parada');
+    if (s.route.driverId !== ctx.userId && !ctx.permissions.has('deliveries.manage')) throw new Forbidden('Esta entrega é de outro entregador.');
+    const key = kind === 'photo' ? s.proofPhotoKey : s.signatureKey;
+    const f = key ? await this.files.readPrivate(ctx.tenantId, key) : null;
+    if (!f) throw new NotFound(kind === 'photo' ? 'Foto da entrega' : 'Assinatura');
+    return f;
   }
 
   // ---------- Acerto ----------
@@ -340,6 +378,9 @@ const deliverSchema = z.object({
   latitude: z.number().min(-90).max(90).nullish(),
   longitude: z.number().min(-180).max(180).nullish(),
   notes: z.string().trim().max(300).nullish(),
+  /** Imagens em base64 (data URL), já reduzidas no celular. */
+  photo: z.string().max(3_500_000).nullish(),
+  signature: z.string().max(1_000_000).nullish(),
 });
 const failSchema = z.object({ reason: z.string().trim().min(3, 'Informe o motivo').max(200) });
 const settleSchema = z.object({ cashReceived: z.string().regex(/^\d+(\.\d{1,2})?$/, 'Valor inválido'), failed: z.enum(['requeue', 'cancel']).default('requeue') });
@@ -426,6 +467,17 @@ export class DeliveriesController {
   @ZBody(deliverSchema)
   deliver(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: z.infer<typeof deliverSchema>) {
     return this.deliveries.deliverStop(ctx, id, body as any);
+  }
+
+  @Get('stops/:id/proof/:kind')
+  async proof(@Ctx() ctx: RequestContext, @Param('id') id: string, @Param('kind') kind: string, @Res() res: Response) {
+    if (kind !== 'photo' && kind !== 'signature') throw new NotFound('Comprovante');
+    const f = await this.deliveries.proof(ctx, id, kind);
+    res.setHeader('Content-Type', f.mime);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
+    res.send(f.body);
   }
 
   @Post('stops/:id/fail')

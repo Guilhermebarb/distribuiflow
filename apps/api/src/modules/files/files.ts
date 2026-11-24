@@ -38,18 +38,30 @@ export class FilesService {
     return p;
   }
 
-  /** Grava uma imagem (base64) e devolve a URL pública. */
-  async saveImage(tenantId: string, userId: string | null, base64: string, purpose = 'PRODUCT_IMAGE') {
+  /** Grava uma imagem (base64) e devolve a URL (pública só para PRODUCT_IMAGE). */
+  /** Confere a imagem (tamanho e formato real) sem gravar nada. */
+  checkImage(base64: string) {
     const buf = Buffer.from(base64.replace(/^data:[^;]+;base64,/, ''), 'base64');
     if (!buf.length) throw new BusinessError('FILE_REQUIRED', 'Envie a imagem');
     if (buf.length > MAX_IMAGE_BYTES) throw new BusinessError('FILE_TOO_BIG', 'Imagem maior que 2 MB');
     const kind = sniffImage(buf);
     if (!kind) throw new BusinessError('INVALID_IMAGE', 'Envie uma imagem JPEG, PNG ou WebP');
+    return { buf, kind };
+  }
+
+  async saveImage(tenantId: string, userId: string | null, base64: string, purpose = 'PRODUCT_IMAGE') {
+    const { buf, kind } = this.checkImage(base64);
     const key = `${tenantId}/${randomBytes(16).toString('hex')}.${kind.ext}`;
     const path = this.pathOf(key);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, buf, { mode: 0o644 });
-    await this.prisma.storedFile.create({ data: { tenantId, key, purpose, mime: kind.mime, size: buf.length, createdById: userId } });
+    try {
+      await this.prisma.storedFile.create({ data: { tenantId, key, purpose, mime: kind.mime, size: buf.length, createdById: userId } });
+    } catch (e) {
+      // Sem registro, ninguém acharia o arquivo depois: apaga o que acabou de ser gravado.
+      await rm(path, { force: true }).catch(() => undefined);
+      throw e;
+    }
     return { key, url: `${FILE_URL_PREFIX}${key}`, size: buf.length, mime: kind.mime };
   }
 
@@ -63,10 +75,20 @@ export class FilesService {
     await rm(this.pathOf(key), { force: true }).catch((e) => this.log.warn(`Falha ao apagar ${key}: ${e?.message}`));
   }
 
+  /** Arquivo público (só fotos de produto). Comprovantes de entrega NUNCA saem por aqui. */
   async read(key: string) {
+    return this.readWhere(key, (f) => f.purpose === 'PRODUCT_IMAGE');
+  }
+
+  /** Arquivo privado da empresa (ex.: comprovante de entrega), lido por uma rota com login e permissão. */
+  async readPrivate(tenantId: string, key: string) {
+    return this.readWhere(key, (f) => f.tenantId === tenantId);
+  }
+
+  private async readWhere(key: string, ok: (f: { tenantId: string; purpose: string }) => boolean) {
     if (!/^[a-z0-9]{10,40}\/[0-9a-f]{32}\.(jpg|png|webp)$/.test(key)) return null;
     const f = await this.prisma.storedFile.findUnique({ where: { key } });
-    if (!f) return null;
+    if (!f || !ok(f)) return null;
     try { return { mime: f.mime, body: await readFile(this.pathOf(key)) }; } catch { return null; }
   }
 }

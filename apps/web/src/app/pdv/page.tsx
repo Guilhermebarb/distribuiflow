@@ -10,7 +10,7 @@ import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, Modal, Select, 
 import { api, newKey } from '@/lib/api';
 import { CameraScanner } from '@/components/camera-scanner';
 import { CardTerminalCharge } from '@/components/channels';
-import { getPrinter, openDrawer, printText } from '@/lib/printer';
+import { getPrinter, isDirect, openDrawer, printText } from '@/lib/printer';
 import { brl, cn, date, METHOD_LABELS, num, parseDecimal } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
 import { findByCode, isNetworkError, loadCatalog, loadQueue, loadSnapshot, localQuote, nextRef, OfflineCatalog, offlineReceipt, QueuedSale, saveCatalog, saveQueue, saveSnapshot, searchLocal } from '@/lib/offline-pdv';
@@ -454,8 +454,8 @@ function PdvTerminal() {
     setDone({ sale: { number: ref, total: total.toFixed(2), offline: true, payments: pays.map((p) => ({ ...p, changeGiven: p.cashReceived ? Number(p.cashReceived) - Number(p.amount) : 0 })) }, receipt });
     const pr = getPrinter();
     const hasCash = pays.some((p) => p.method === 'CASH');
-    if (pr.autoPrint) printReceipt(receipt, { drawer: pr.mode === 'serial' && pr.drawerOnCash && hasCash });
-    else if (pr.mode === 'serial' && pr.drawerOnCash && hasCash) openDrawer().catch(() => undefined);
+    if (pr.autoPrint) printReceipt(receipt, { drawer: isDirect(pr) && pr.drawerOnCash && hasCash });
+    else if (isDirect(pr) && pr.drawerOnCash && hasCash) openDrawer().catch(() => undefined);
     reset();
   }
 
@@ -484,8 +484,8 @@ function PdvTerminal() {
       // Impressora deste computador: comprovante automático e gaveta em venda com dinheiro.
       const pr = getPrinter();
       const cash = (sale.payments ?? []).some((p: any) => p.methodCode === 'CASH');
-      if (pr.autoPrint) printReceipt(receipt.text, { drawer: pr.mode === 'serial' && pr.drawerOnCash && cash });
-      else if (pr.mode === 'serial' && pr.drawerOnCash && cash) openDrawer().catch(() => undefined);
+      if (pr.autoPrint) printReceipt(receipt.text, { drawer: isDirect(pr) && pr.drawerOnCash && cash });
+      else if (isDirect(pr) && pr.drawerOnCash && cash) openDrawer().catch(() => undefined);
       qc.invalidateQueries({ queryKey: ['cash-current'] });
       qc.invalidateQueries({ queryKey: ['/sales'] });
       reset();
@@ -717,7 +717,7 @@ function Clock() {
 /** Frente de caixa em tela cheia: sem menu administrativo, focada em operação rápida. */
 function DrawerButton() {
   const [show, setShow] = useState(false);
-  useEffect(() => setShow(getPrinter().mode === 'serial'), []);
+  useEffect(() => setShow(isDirect(getPrinter())), []);
   if (!show) return null;
   return <button onClick={() => openDrawer().catch((e) => alert(e?.message))} className="rounded-lg bg-white/15 px-3 py-1.5 hover:bg-white/25">Abrir gaveta</button>;
 }

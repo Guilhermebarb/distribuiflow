@@ -61,6 +61,7 @@ Referência completa e comentada: [`.env.example`](../.env.example) (desenvolvim
 | `COOKIE_SECURE` | sim em produção | `true` com HTTPS |
 | `MAIL_PROVIDER`, `SMTP_*`, `MAIL_FROM` | recomendado | E-mail transacional |
 | `SESSION_TTL_HOURS` | não | Duração da sessão (padrão 12) |
+| `LIFECYCLE_SCHEDULER` | não | `off` desliga as mensagens automáticas do teste grátis (boas-vindas, lembrete dos primeiros passos, fim do teste, "sentimos sua falta"). Só rodam com e-mail real (SMTP) ligado |
 | `RATE_LIMIT_PER_MIN` | não | Limite global por IP (padrão 300) |
 | `TRUST_PROXY` | não | Proxies na frente da API (compose: 2 = proxy HTTPS + Next). Ajuste se houver CDN/balanceador extra |
 | `LOOKUP_PROVIDER` | não | `off` desliga consulta CNPJ/CEP |

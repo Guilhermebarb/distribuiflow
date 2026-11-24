@@ -128,4 +128,39 @@ describe('Entregas e rotas', () => {
     expect((await api.get(`/orders/${o.id}`)).body.status).toBe('CONFIRMED');
     expect((await api.get('/deliveries/routes?status=open')).body.find((x: any) => x.id === r.id)).toBeUndefined();
   });
+  it('comprovante de entrega: foto e assinatura privadas, vistas só pela empresa', async () => {
+    const png = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString('base64');
+    const jpg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64');
+    const o = await order({ paymentMethod: 'PIX' });
+    let route = (await api.post('/deliveries/routes', { orderIds: [o.id], driverId })).body;
+    route = (await api.post(`/deliveries/routes/${route.id}/start`)).body;
+    const stopId = route.stops[0].id;
+    // Assinatura inválida: nada é gravado (nem a foto válida)
+    const files0 = await prisma.storedFile.count({ where: { tenantId } });
+    const bad = await driver.post(`/deliveries/stops/${stopId}/deliver`, { payments: [{ method: 'PIX', amount: route.stops[0].order.total }], photo: jpg, signature: 'data:image/png;base64,YWJj' });
+    expect(bad.body.code).toBe('INVALID_IMAGE');
+    expect(await prisma.storedFile.count({ where: { tenantId } })).toBe(files0);
+    const r = await driver.post(`/deliveries/stops/${stopId}/deliver`, { payments: [{ method: 'PIX', amount: route.stops[0].order.total }], receiverName: 'Seu João', photo: jpg, signature: png });
+    expect(r.status).toBe(200);
+    const st = await prisma.deliveryStop.findUniqueOrThrow({ where: { id: stopId } });
+    expect(st.proofPhotoKey).toMatch(/\.jpg$/);
+    expect(st.signatureKey).toMatch(/\.png$/);
+
+    const photo = await api.get(`/deliveries/stops/${stopId}/proof/photo`);
+    expect(photo.status).toBe(200);
+    expect(photo.headers['content-type']).toContain('image/jpeg');
+    expect(photo.headers['cache-control']).toContain('no-store');
+    expect((await driver.get(`/deliveries/stops/${stopId}/proof/signature`)).status).toBe(200);
+    // Outro entregador e outra empresa não veem; a rota pública de fotos de produto também não serve
+    expect((await other.get(`/deliveries/stops/${stopId}/proof/photo`)).status).toBe(403);
+    const stranger = await registerCompany();
+    expect((await stranger.api.get(`/deliveries/stops/${stopId}/proof/photo`)).status).toBe(404);
+    expect((await api.get(`/files/${st.proofPhotoKey}`)).status).toBe(404);
+
+    // Reabrir a entrega descarta o comprovante
+    await driver.post(`/deliveries/stops/${stopId}/reopen`, {});
+    const after = await prisma.deliveryStop.findUniqueOrThrow({ where: { id: stopId } });
+    expect(after.proofPhotoKey).toBeNull();
+    expect(await prisma.storedFile.count({ where: { key: { in: [st.proofPhotoKey!, st.signatureKey!] } } })).toBe(0);
+  });
 });
