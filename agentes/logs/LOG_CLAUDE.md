@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-24 01:50 (fuso de Brasília) — Publicação das 6 melhorias (PR #8)
+- **Pedido:** publicar em produção o commit b166b88 (merge do PR #8: saúde dos clientes, mensagens do teste grátis, dados de exemplo, testes E2E, impressão direta na térmica, comprovante de entrega). Autorizado pelo usuário ("Pode publicar").
+- **Pré-checagem:** produção em 14a731b (conferido por sha256 de package-lock.json); api/postgres healthy, web up; /api/health, app/login, site e renova 200; disco 35%; migração mais recente 20261119000000_billing_cycle_founder. CI do b166b88 verde (test, docker, e2e).
+- **Execução:** backup.sh ok (dump + fotos + cópia externa cifrada conferida); arquivos do b166b88 extraídos em /opt/distribuiflow (`git archive | tar`); `docker compose --env-file .env.docker up -d --build api web`; API subiu healthy aplicando as migrações; db-app-role.sh ok. A primeira tentativa de SSH foi barrada pela proteção de permissões local antes de qualquer ação; seguiu após a autorização direta do usuário.
+- **Pós-checagem:** API healthy; migrações 20261124000000_lifecycle_messages e 20261124010000_delivery_proof aplicadas; sem erros nas últimas 100 linhas do log da API; /api/health, app/login, site e renova 200; Permissions-Policy com usb=(self) e serial=(self). Caddy e renova não tocados; seed não rodado.
+- **Pendências/riscos:** mensagens automáticas do teste só começam com SMTP real ligado; testar a impressão direta (USB/COM) numa térmica real; comprovante de entrega não conferido visualmente com login.
+
 ## 2026-11-24 00:45 (fuso de Brasília) — 6 melhorias para conquistar e manter os primeiros clientes (PR, sem publicar)
 - **Pedido:** implementar as melhorias 1 a 6 sugeridas (saúde dos clientes, mensagens do teste grátis, dados de exemplo, testes E2E, impressão direta na térmica, comprovante de entrega com foto/assinatura).
 - **Pré-checagem:** main em 9e748e4; typecheck limpo; suíte da API verde no CI; migração mais recente 20261119000000_billing_cycle_founder.
