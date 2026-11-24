@@ -149,7 +149,7 @@ function UsageCell({ a }: { a?: any }) {
   return (
     <div title={h.tip}>
       <div className="flex flex-wrap items-center gap-1"><Badge tone={h.tone}>{h.label}</Badge>{a.trialDaysLeft !== null && <span className="text-xs text-muted">teste: {a.trialDaysLeft > 0 ? `${a.trialDaysLeft} dia${a.trialDaysLeft > 1 ? 's' : ''}` : 'acabou'}</span>}</div>
-      <p className="mt-0.5 text-xs text-muted">{seen} · {a.sales7d + a.orders7d} vendas/pedidos em 7 dias · passos {a.onboardingDone}/{a.onboardingTotal}{a.activeUsers7d > 1 ? ` · ${a.activeUsers7d} pessoas` : ''}</p>
+      <p className="mt-0.5 text-xs text-muted">{seen} · em 7 dias: {a.sales7d} {a.sales7d === 1 ? 'venda' : 'vendas'} e {a.orders7d} {a.orders7d === 1 ? 'pedido' : 'pedidos'} · passos {a.onboardingDone}/{a.onboardingTotal}{a.activeUsers7d > 1 ? ` · ${a.activeUsers7d} pessoas` : ''}</p>
     </div>
   );
 }

@@ -89,15 +89,33 @@ const usbId = (d: any) => `${d.vendorId}:${d.productId}:${d.serialNumber ?? ''}`
 export async function chooseUsbPrinter() {
   if (!usbSupported()) throw new Error('Este navegador não permite conexão USB direta. Use o Chrome ou o Edge no computador.');
   const device = await (navigator as any).usb.requestDevice({ filters: [{ classCode: 7 }, { classCode: 0xff }, { classCode: 0 }] });
-  if (usbOpen && usbOpen.device !== device) { try { await usbOpen.device.close(); } catch { /* já fechada */ } }
-  usbOpen = null;
-  usbChosen = device;
+  watchUsbDisconnect();
+  // A troca entra na mesma fila dos cupons: espera o cupom em andamento terminar antes de fechar a impressora anterior.
+  const swap = usbQueue.then(async () => {
+    if (usbOpen && usbOpen.device !== device) { try { await usbOpen.device.close(); } catch { /* já fechada */ } }
+    usbOpen = null;
+    usbChosen = device;
+  });
+  usbQueue = swap.catch(() => undefined);
+  await swap;
   try { localStorage.setItem(USB_KEY, usbId(device)); } catch { /* sem armazenamento */ }
   return device;
 }
 
+/** Ao desconectar o cabo, o navegador cria outro objeto na reconexão: esquece o antigo para a próxima impressão achar o novo. */
+let usbWatching = false;
+function watchUsbDisconnect() {
+  if (usbWatching || !usbSupported()) return;
+  usbWatching = true;
+  (navigator as any).usb.addEventListener?.('disconnect', (ev: any) => {
+    if (ev.device === usbChosen) usbChosen = null;
+    if (ev.device === usbOpen?.device) usbOpen = null;
+  });
+}
+
 /** A impressora escolhida (ou, depois de recarregar a página, a autorizada com a mesma identificação). */
 async function chosenUsbDevice() {
+  watchUsbDisconnect();
   if (usbChosen) return usbChosen;
   const devices = await (navigator as any).usb.getDevices();
   let saved: string | null = null;
@@ -142,7 +160,8 @@ function writeUsb(bytes: Uint8Array) {
     const p = await usbPrinter();
     // Envia em blocos para não estourar o buffer de impressoras mais simples.
     for (let i = 0; i < bytes.length; i += 4096) {
-      const r = await p.device.transferOut(p.endpoint, bytes.slice(i, i + 4096));
+      let r: any;
+      try { r = await p.device.transferOut(p.endpoint, bytes.slice(i, i + 4096)); } catch (e) { usbOpen = null; throw e; }
       if (r.status === 'stall') {
         // Destrava a saída para a próxima impressão; esta não é reenviada (parte pode já ter saído).
         try { await p.device.clearHalt('out', p.endpoint); } catch { usbOpen = null; }

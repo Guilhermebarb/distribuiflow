@@ -18,7 +18,7 @@ test('imprime o teste direto na térmica USB', async ({ page }) => {
       async selectAlternateInterface() {},
       async transferOut(ep: number, data: Uint8Array) { sent.push([ep, ...Array.from(data)]); return { status: 'ok', bytesWritten: data.length }; },
     };
-    Object.defineProperty(navigator, 'usb', { value: { getDevices: async () => [device], requestDevice: async () => device } });
+    Object.defineProperty(navigator, 'usb', { value: { getDevices: async () => [device], requestDevice: async () => device, addEventListener: () => undefined } });
     localStorage.setItem('df:printer', JSON.stringify({ mode: 'usb', width: 80, autoPrint: false, drawerOnCash: false, baudRate: 9600, cut: true }));
   });
   await loginUi(page, company());

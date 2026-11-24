@@ -55,7 +55,13 @@ export class FilesService {
     const path = this.pathOf(key);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, buf, { mode: 0o644 });
-    await this.prisma.storedFile.create({ data: { tenantId, key, purpose, mime: kind.mime, size: buf.length, createdById: userId } });
+    try {
+      await this.prisma.storedFile.create({ data: { tenantId, key, purpose, mime: kind.mime, size: buf.length, createdById: userId } });
+    } catch (e) {
+      // Sem registro, ninguém acharia o arquivo depois: apaga o que acabou de ser gravado.
+      await rm(path, { force: true }).catch(() => undefined);
+      throw e;
+    }
     return { key, url: `${FILE_URL_PREFIX}${key}`, size: buf.length, mime: kind.mime };
   }
 

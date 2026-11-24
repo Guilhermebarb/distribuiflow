@@ -17,6 +17,8 @@ Estado real em 24/11/2026. Nada aqui está implementado; o que está pronto est�
 - Revisão de dependências com `npm audit` (há avisos em dependências de desenvolvimento) e atualização periódica.
 - Teste de restauração de backup executado de verdade num servidor (os scripts existem mas ainda não foram rodados).
 - `docker compose up` validado num host com Docker (o CI constrói as imagens, mas não as executou).
+- Rotinas agendadas (cobrança 424242, monitor 424243, automações 424244, régua de cobrança 424245) pegam e soltam a trava `pg_advisory_lock` em consultas separadas; o Prisma pode usar conexões diferentes, e a trava pode ficar presa naquela conexão até ela fechar (rodadas puladas, sem erro). Corrigir com uma trava por tempo (linha com validade) ou conexão dedicada. As mensagens do teste grátis já não usam essa trava.
+- Remover os dados de exemplo não impede, no mesmo segundo, uma entrada manual de estoque num produto de exemplo (as gravações de estoque não conferem se o produto está ativo).
 
 ## Funcionalidades
 - **Arquivos:** comprovantes anexados a contas e vendas; armazenamento em S3 quando houver mais de um servidor (fotos de produto já existem, em disco).

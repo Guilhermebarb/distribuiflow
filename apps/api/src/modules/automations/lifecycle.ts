@@ -32,9 +32,8 @@ export class LifecycleService implements OnModuleInit, OnModuleDestroy {
 
   private async runScheduled() {
     if (!(await this.mail.isLive())) return;
-    const [{ locked }] = await this.prisma.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_lock(424246) AS locked`;
-    if (!locked) return;
-    try { await this.run(); } finally { await this.prisma.$queryRaw`SELECT pg_advisory_unlock(424246)`; }
+    // Sem trava de sessão: a reserva atômica em "lifecycleSent" já impede envio em dobro, mesmo com rodadas simultâneas.
+    await this.run();
   }
 
   /** Executa uma rodada (exposto para testes; `tenantIds` limita a algumas empresas). Devolve o que foi enviado. */
