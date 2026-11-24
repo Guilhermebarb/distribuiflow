@@ -60,3 +60,8 @@ marketing/**/*.zip
 # Exceção: planilhas de agendamento do LinkedIn (só textos públicos de marketing)
 !marketing/linkedin/buffer/*.csv
 !marketing/social/buffer/*.csv
+
+# Testes de ponta a ponta (Playwright)
+e2e/.e2e-company.json
+playwright-report/
+test-results/

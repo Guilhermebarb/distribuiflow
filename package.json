@@ -19,6 +19,10 @@
     "dev:web": "npm run dev -w @distribuiflow/web",
     "test": "npm run build:shared && npm run test -w @distribuiflow/shared && npm run test -w @distribuiflow/api",
     "build": "npm run build:shared && npm run build -w @distribuiflow/api && npm run build -w @distribuiflow/web",
-    "typecheck": "npm run build:shared && npm run typecheck -w @distribuiflow/api && npm run typecheck -w @distribuiflow/web"
+    "typecheck": "npm run build:shared && npm run typecheck -w @distribuiflow/api && npm run typecheck -w @distribuiflow/web",
+    "e2e": "playwright test -c e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
   }
 }
