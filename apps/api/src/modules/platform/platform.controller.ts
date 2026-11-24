@@ -13,6 +13,7 @@ import { FocusCompaniesService } from '../fiscal/focus-companies';
 import { BarcodeInfoService } from '../catalog/barcode-info';
 import { BillingService } from '../billing/billing.service';
 import { MonitorService } from './monitor.service';
+import { OnboardingService } from '../automations/automations';
 
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'CANCELLED']), reason: z.string().min(5).max(300) });
 const planChange = z.object({ planCode: z.string(), reason: z.string().min(3).max(300) });
@@ -32,13 +33,15 @@ const invoiceSchema = z.object({ amount: zPositiveDecimal.optional(), dueDate: z
 
 /**
  * Painel da administração da plataforma. Exibe somente dados cadastrais e comerciais das
- * empresas — NUNCA dados operacionais (vendas, clientes, estoque). Toda ação é auditada.
+ * empresas — NUNCA dados operacionais (vendas, clientes, estoque). A única exceção é o
+ * indicador de uso (`tenants/activity`): só CONTAGENS e datas (nenhum valor, cliente ou produto),
+ * para a plataforma saber quem está travado no começo. Toda ação é auditada.
  */
 @ApiTags('Plataforma (SaaS)')
 @PlatformAdmin()
 @Controller('platform')
 export class PlatformController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly focusCompanies: FocusCompaniesService, private readonly billing: BillingService, private readonly monitor: MonitorService, private readonly barcodeInfo: BarcodeInfoService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly focusCompanies: FocusCompaniesService, private readonly billing: BillingService, private readonly monitor: MonitorService, private readonly barcodeInfo: BarcodeInfoService, private readonly onboarding: OnboardingService) {}
 
   @Get('metrics')
   async metrics() {
@@ -68,6 +71,44 @@ export class PlatformController {
       orderBy: { createdAt: 'desc' },
     });
     return tenants;
+  }
+
+  /**
+   * Saúde de uso de cada empresa: último acesso, pessoas que entraram, quantidade de vendas e pedidos
+   * nos últimos 7 dias e passos obrigatórios dos "Primeiros passos". Só contagens — nada de valores.
+   */
+  @Get('tenants/activity')
+  async activity() {
+    const now = Date.now();
+    const since = new Date(now - 7 * 86_400_000);
+    const tenants = await this.prisma.tenant.findMany({ select: { id: true, createdAt: true, isDemo: true, status: true, subscription: { select: { status: true, currentPeriodEnd: true } } } });
+    const [seen, users7d, sales7d, orders7d] = await Promise.all([
+      this.prisma.userSession.groupBy({ by: ['activeTenantId'], where: { activeTenantId: { not: null } }, _max: { lastSeenAt: true } }),
+      this.prisma.userSession.findMany({ where: { activeTenantId: { not: null }, lastSeenAt: { gte: since } }, select: { activeTenantId: true, userId: true }, distinct: ['activeTenantId', 'userId'] }),
+      this.prisma.sale.groupBy({ by: ['tenantId'], where: { createdAt: { gte: since } }, _count: { _all: true } }),
+      this.prisma.order.groupBy({ by: ['tenantId'], where: { createdAt: { gte: since } }, _count: { _all: true } }),
+    ]);
+    const lastSeen = new Map(seen.map((s) => [s.activeTenantId!, s._max.lastSeenAt]));
+    const users = new Map<string, number>();
+    for (const u of users7d) users.set(u.activeTenantId!, (users.get(u.activeTenantId!) ?? 0) + 1);
+    const sales = new Map(sales7d.map((s) => [s.tenantId, s._count._all]));
+    const orders = new Map(orders7d.map((s) => [s.tenantId, s._count._all]));
+    const out = [];
+    for (const t of tenants) {
+      const ob = await this.onboarding.status(t.id);
+      const last = lastSeen.get(t.id) ?? null;
+      const s = sales.get(t.id) ?? 0;
+      const o = orders.get(t.id) ?? 0;
+      const ageDays = Math.floor((now - t.createdAt.getTime()) / 86_400_000);
+      const idleDays = last ? Math.floor((now - last.getTime()) / 86_400_000) : null;
+      const trialDaysLeft = t.subscription?.status === 'TRIALING' ? Math.ceil((t.subscription.currentPeriodEnd.getTime() - now) / 86_400_000) : null;
+      out.push({
+        tenantId: t.id, lastSeenAt: last, idleDays, activeUsers7d: users.get(t.id) ?? 0, sales7d: s, orders7d: o,
+        onboardingDone: ob.requiredDone, onboardingTotal: ob.requiredTotal, ageDays, trialDaysLeft,
+        health: healthOf({ status: t.status, sales: s + o, idleDays, ageDays, onboardingComplete: ob.allRequiredDone }),
+      });
+    }
+    return out;
   }
 
   @Get('tenants/:id/invoices')
@@ -305,4 +346,16 @@ Enviado em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' 
   audits() {
     return this.prisma.auditLog.findMany({ where: { action: { startsWith: 'platform.' } }, orderBy: { createdAt: 'desc' }, take: 200 });
   }
+}
+
+/**
+ * Classifica o uso para a plataforma agir: ACTIVE (vendendo), IDLE (sem entrar há 7+ dias ou nunca entrou),
+ * STUCK (passos obrigatórios incompletos depois de 3 dias), EXPLORING (entrando, ainda sem vender).
+ */
+export function healthOf(i: { status: string; sales: number; idleDays: number | null; ageDays: number; onboardingComplete: boolean }): 'ACTIVE' | 'IDLE' | 'STUCK' | 'EXPLORING' | 'INACTIVE' {
+  if (i.status !== 'ACTIVE') return 'INACTIVE';
+  if (i.sales > 0) return 'ACTIVE';
+  if (i.idleDays === null ? i.ageDays >= 1 : i.idleDays >= 7) return 'IDLE';
+  if (!i.onboardingComplete && i.ageDays >= 3) return 'STUCK';
+  return 'EXPLORING';
 }

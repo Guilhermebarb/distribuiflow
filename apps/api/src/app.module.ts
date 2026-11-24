@@ -41,6 +41,7 @@ import { ReceivedInvoicesController, ReceivedInvoicesService } from './modules/p
 import { AssetsController, AssetsService } from './modules/returnables/assets';
 import { ContainersController, ContainersService } from './modules/returnables/containers';
 import { AutomationsController, AutomationsService, OnboardingController, OnboardingService } from './modules/automations/automations';
+import { LifecycleService } from './modules/automations/lifecycle';
 import { PaymentsService, PIX_PROVIDER } from './modules/payments/payments.service';
 import { pixProviderFactory } from './modules/payments/pix.provider';
 import { LookupController } from './modules/integrations/lookup.controller';
@@ -98,7 +99,7 @@ class HealthController {
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
-    CashService, SalesService, PaymentsService, ReportsService, LookupService, BarcodeInfoService, ApiKeysService, WebhooksService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, SecurityMonitorService, FilesService, OnboardingService, AutomationsService,
+    CashService, SalesService, PaymentsService, ReportsService, LookupService, BarcodeInfoService, ApiKeysService, WebhooksService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, SecurityMonitorService, FilesService, OnboardingService, AutomationsService, LifecycleService,
     WhatsappService, MercadoPagoService, IfoodService, CollectionService, DeliveriesService, FieldSalesService, AccountingService, DeliveryZonesService, PromotionsService, KitsService, CommissionsService, LoyaltyService, ContainersService, AssetsService, LabelsService, InventoryCountService, TabsService, ReceivedInvoicesService,
     { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
     { provide: APP_GUARD, useClass: ThrottlerGuard },

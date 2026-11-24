@@ -11,7 +11,7 @@ import { ApiAccessPlatformCard, CosmosPlatformCard, FocusPlatformCard } from '@/
 import { IfoodPlatformCard, MercadoPagoPlatformCard } from '@/components/channels';
 import { Logo } from '@/components/logo';
 import { useMe } from '@/components/providers';
-import { Button, Card, ConfirmDialog, DataTable, Field, Input, Modal, Select, Spinner, Stat, StatusBadge } from '@/components/ui';
+import { Badge, Button, Card, ConfirmDialog, DataTable, Field, Input, Modal, Select, Spinner, Stat, StatusBadge } from '@/components/ui';
 import { api } from '@/lib/api';
 import { brl, cn, date, maskCpfCnpj, parseDecimal } from '@/lib/format';
 
@@ -32,6 +32,9 @@ export default function PlatformPage() {
   const qc = useQueryClient();
   const metrics = useQuery({ queryKey: ['p-metrics'], queryFn: () => api('/platform/metrics'), enabled: !!me?.user.isPlatformAdmin });
   const tenants = useQuery({ queryKey: ['p-tenants'], queryFn: () => api('/platform/tenants'), enabled: !!me?.user.isPlatformAdmin });
+  const activity = useQuery({ queryKey: ['p-activity'], queryFn: () => api('/platform/tenants/activity'), enabled: !!me?.user.isPlatformAdmin });
+  const usage = new Map<string, any>((activity.data ?? []).map((a: any) => [a.tenantId, a]));
+  const attention = (activity.data ?? []).filter((a: any) => a.health === 'IDLE' || a.health === 'STUCK').length;
   const plans = useQuery({ queryKey: ['p-plans'], queryFn: () => api('/platform/plans'), enabled: !!me?.user.isPlatformAdmin });
   const [action, setAction] = useState<{ tenant: any; status: string } | null>(null);
   const [planFor, setPlanFor] = useState<any>(null);
@@ -73,12 +76,13 @@ export default function PlatformPage() {
           ))}
         </nav>
         {tab === 'empresas' && metrics.data && (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-7">
             <Stat label="MRR (pagantes)" value={brl(metrics.data.mrr)} tone="success" />
             <Stat label="MRR potencial" value={brl(metrics.data.potentialMrr)} hint="inclui avaliações" />
             <Stat label="Empresas ativas" value={metrics.data.tenantsActive} hint={`${metrics.data.tenantsTotal} no total`} />
             <Stat label="Em avaliação" value={metrics.data.tenantsTrial} />
             <Stat label="Suspensas" value={metrics.data.tenantsSuspended} tone={metrics.data.tenantsSuspended ? 'warning' : undefined} />
+            <Stat label="Precisam de atenção" value={attention} hint="paradas ou travadas no começo" tone={attention ? 'warning' : undefined} />
             <Stat label="Faturas vencidas" value={metrics.data.overdueInvoices} hint={brl(metrics.data.overdueAmount)} tone={metrics.data.overdueInvoices ? 'danger' : undefined} />
           </div>
         )}
@@ -87,6 +91,7 @@ export default function PlatformPage() {
             { key: 'name', label: 'Empresa', render: (t: any) => <div><p>{t.company?.legalName ?? t.name}{t.isDemo && <span className="ml-1 text-xs text-warning">[DEMO]</span>}</p><p className="text-xs text-muted">{t.company?.document ? maskCpfCnpj(t.company.document) : ''} {t.company?.city ? `· ${t.company.city}/${t.company.state ?? ''}` : ''}</p></div> },
             { key: 'plan', label: 'Plano', render: (t: any) => t.subscription?.plan?.name ?? <span className="text-warning">Sem plano</span> }, { key: 'price', label: 'Mensalidade', align: 'right', render: (t: any) => brl(t.subscription?.priceMonthly) },
             { key: 'sub', label: 'Assinatura', render: (t: any) => <div className="flex flex-wrap gap-1"><StatusBadge status={t.subscription?.status} />{t.subscription?.billingExempt && <span className="text-xs text-muted">isenta</span>}{t.subscription?.billingCycle === 'YEARLY' && <span className="text-xs text-muted">anual</span>}{t.subscription?.founderGrantedAt && <span className="text-xs text-success">fundador{t.subscription.founderChargesLeft > 0 ? ` (${t.subscription.founderChargesLeft} c/ desconto)` : ''}</span>}{t.subscription?.providerSubscriptionId && <span className="text-xs text-muted">Asaas</span>}</div> }, { key: 'status', label: 'Acesso', render: (t: any) => <StatusBadge status={t.status} /> },
+            { key: 'usage', label: 'Uso', render: (t: any) => <UsageCell a={usage.get(t.id)} /> },
             { key: 'users', label: 'Usuários', align: 'right', render: (t: any) => t._count.memberships }, { key: 'createdAt', label: 'Desde', render: (t: any) => date(t.createdAt) },
             { key: 'a', label: '', align: 'right', render: (t: any) => (
               <div className="flex justify-end gap-1">
@@ -124,6 +129,27 @@ export default function PlatformPage() {
           <p className="text-xs text-muted">Alterar o preço não muda assinaturas existentes (o valor contratado é mantido).</p>
         </div>}
       </Modal>
+    </div>
+  );
+}
+
+const HEALTH: Record<string, { label: string; tone: 'green' | 'yellow' | 'red' | 'blue' | 'gray'; tip: string }> = {
+  ACTIVE: { label: 'Usando', tone: 'green', tip: 'Fez vendas ou pedidos nos últimos 7 dias.' },
+  EXPLORING: { label: 'Começando', tone: 'blue', tip: 'Entrou recentemente, ainda sem vender.' },
+  STUCK: { label: 'Travada', tone: 'yellow', tip: 'Passos obrigatórios incompletos há mais de 3 dias: vale ligar e ajudar.' },
+  IDLE: { label: 'Parada', tone: 'red', tip: 'Ninguém entra há 7 dias ou mais (ou nunca entrou).' },
+  INACTIVE: { label: 'Sem acesso', tone: 'gray', tip: 'Empresa suspensa ou cancelada.' },
+};
+
+/** Indicador de uso da empresa: só contagens e datas, nunca dados do negócio. */
+function UsageCell({ a }: { a?: any }) {
+  if (!a) return <span className="text-xs text-muted">—</span>;
+  const h = HEALTH[a.health] ?? HEALTH.EXPLORING;
+  const seen = a.idleDays === null ? 'nunca entrou' : a.idleDays === 0 ? 'entrou hoje' : `último acesso há ${a.idleDays} dia${a.idleDays > 1 ? 's' : ''}`;
+  return (
+    <div title={h.tip}>
+      <div className="flex flex-wrap items-center gap-1"><Badge tone={h.tone}>{h.label}</Badge>{a.trialDaysLeft !== null && <span className="text-xs text-muted">teste: {a.trialDaysLeft > 0 ? `${a.trialDaysLeft} dia${a.trialDaysLeft > 1 ? 's' : ''}` : 'acabou'}</span>}</div>
+      <p className="mt-0.5 text-xs text-muted">{seen} · {a.sales7d + a.orders7d} vendas/pedidos em 7 dias · passos {a.onboardingDone}/{a.onboardingTotal}{a.activeUsers7d > 1 ? ` · ${a.activeUsers7d} pessoas` : ''}</p>
     </div>
   );
 }

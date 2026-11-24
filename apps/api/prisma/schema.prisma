@@ -69,6 +69,8 @@ model Tenant {
   apiAccess            String    @default("NONE")
   apiAccessRequestedAt DateTime?
   apiAccessNote        String?
+  /// Mensagens automáticas do teste já enviadas ao proprietário (welcome, nudge, trial_end, idle)
+  lifecycleSent        String[]  @default([])
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
   company      Company?
