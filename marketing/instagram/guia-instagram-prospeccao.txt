@@ -41,7 +41,7 @@ Onde: Editar perfil > Links > Adicionar link externo. Adicione os dois, nesta or
 Link 1
 URL:
 -----
-https://wa.me/5561993652073?text=Ol%C3%A1!%20Vim%20pelo%20Instagram%20e%20quero%20conhecer%20o%20DistribuiFlow.
+https://distribuiflow.tech/whatsapp
 -----
 Título:
 -----
