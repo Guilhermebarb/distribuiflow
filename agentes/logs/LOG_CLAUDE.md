@@ -2,6 +2,14 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-27 03:00 (fuso de Brasília) — Acessos e velocidade, imagens no GitHub e ajuste do PostgreSQL
+- **Pedido:** ver o volume de acesso do sistema e aplicar as melhorias 1 a 4.
+- **Pré-checagem:** servidor ocioso (1 vCPU, 1,3/3,8 GB RAM, disco 35%); 2 empresas; nenhum erro em 7 dias. Vigia interno (5 min) e externo do GitHub já existiam; o externo roda irregularmente (horas entre execuções).
+- **Execução:** commit 0dd637e — métricas por hora (request_metrics/request_route_metrics, 30 dias, sem dados pessoais) + painel em Plataforma › Saúde com consultas lentas (pg_stat_statements); workflow "Imagens" + scripts/deploy.sh (servidor só baixa por link temporário, sem token guardado; plano B --local); PostgreSQL com shared_buffers 256MB, pg_stat_statements e log > 500 ms (banco reiniciado na publicação, com backup antes). Cache de montagem reduzido (disco 37% → 28%); limpeza diária agora mantém 2 GB.
+- **Incidente corrigido:** publicações de 26/11 (só o web) saíram de uma cópia local sem o PR #8 (impressora USB, comprovante de entrega), tirando essas telas do ar de 26 a 27/11. Causa: push falhou em silêncio (`2>/dev/null`) e o git archive usou o HEAD local. Correção: rebase sobre origin/main e nova publicação; o deploy.sh agora exige commit igual ao origin/main e CI verde.
+- **Pós-checagem:** CI e Imagens verdes; app, site e renova 200; migração aplicada; métricas gravando (8 acessos na 1ª hora).
+- **Pendências/riscos:** usuário criar o UptimeRobot (vigia externo confiável). Teste local de banco desligado (serviço precisa de administrador); validação feita pelo CI com PostgreSQL real.
+
 ## 2026-11-24 00:45 (fuso de Brasília) — 6 melhorias para conquistar e manter os primeiros clientes (PR, sem publicar)
 - **Pedido:** implementar as melhorias 1 a 6 sugeridas (saúde dos clientes, mensagens do teste grátis, dados de exemplo, testes E2E, impressão direta na térmica, comprovante de entrega com foto/assinatura).
 - **Pré-checagem:** main em 9e748e4; typecheck limpo; suíte da API verde no CI; migração mais recente 20261119000000_billing_cycle_founder.
