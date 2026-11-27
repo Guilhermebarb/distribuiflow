@@ -33,6 +33,13 @@ próprio negócio continuam permitidos).
 - Limites: máx. de respostas automáticas por contato/hora, só dentro da janela de 24 h, horário configurável.
 - Auditoria: toda resposta automática fica marcada como "IA" na conversa.
 
+## Andamento da fase 0 (27/11/2026)
+- ✅ Portfólio empresarial "DistribuiFlow" criado (ID 1444522064505153), 2FA para todos.
+- ✅ Domínio distribuiflow.tech verificado (metatag no layout do site).
+- ✅ App "DistribuiFlow Atendimento" criado (caso de uso WhatsApp, ligado ao portfólio).
+- ⏳ Verificação da empresa enviada (CCMEI + cartão CNPJ; telefone da verificação = celular pessoal do titular, como no cartão). Prazo ~2 dias úteis.
+- Próximo: após aprovação → Provedor de Tecnologia, análise do app (vídeo de demonstração), ligar o número em coexistência.
+
 ## Fases
 | Fase | O quê | Quem | Esforço |
 |---|---|---|---|
