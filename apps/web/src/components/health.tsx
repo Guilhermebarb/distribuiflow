@@ -1,10 +1,10 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, CheckCircle2, Database, HardDrive, RefreshCw, Send, Server, XCircle } from 'lucide-react';
+import { Activity, CheckCircle2, Database, Gauge, HardDrive, RefreshCw, Send, Server, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
 import { date } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
-import { Badge, Button, Card, DataTable, ErrorBox, Spinner, useToast } from './ui';
+import { Badge, Button, Card, DataTable, ErrorBox, Spinner, Stat, useToast } from './ui';
 
 const ago = (iso?: string | null) => {
   if (!iso) return '—';
@@ -21,6 +21,74 @@ function Item({ ok, warn, icon: Icon, title, detail }: { ok: boolean; warn?: boo
         <div className="text-xs text-muted">{detail}</div>
       </div>
     </div>
+  );
+}
+
+const ms = (v?: number | null) => (v == null ? '—' : v >= 1000 ? `${(v / 1000).toFixed(1).replace('.', ',')} s` : `${v} ms`);
+const hh = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+
+/** Acessos e velocidade da API (agregados por hora; sem dados pessoais). */
+function TrafficCard() {
+  const { data, error } = useQuery({ queryKey: ['p-traffic'], queryFn: () => api('/platform/health/traffic'), refetchInterval: 60_000 });
+  if (!data) return <Card title="Acessos e velocidade"><ErrorBox error={error} /><Spinner /></Card>;
+  const max = Math.max(1, ...data.hourly.map((h: any) => h.requests));
+  const p95 = data.last24h.p95Ms;
+  const tone = p95 == null ? undefined : p95 > 2000 ? 'danger' : p95 > 1000 ? 'warning' : 'success';
+  return (
+    <Card title={<span className="flex items-center gap-2"><Gauge className="h-4 w-4" /> Acessos e velocidade</span>}>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <Stat label="Acessos (24 h)" value={data.last24h.requests.toLocaleString('pt-BR')} hint={data.peakHour?.requests ? `pico ${data.peakHour.requests} às ${hh(data.peakHour.hour)}` : undefined} />
+        <Stat label="Acessos (7 dias)" value={data.last7d.requests.toLocaleString('pt-BR')} />
+        <Stat label="Tempo médio (24 h)" value={ms(data.last24h.avgMs)} />
+        <Stat label="95% respondem em até" value={ms(p95)} tone={tone as any} hint="meta: menos de 1 s" />
+        <Stat label="Erros do servidor (24 h)" value={data.last24h.errors5xx} tone={data.last24h.errors5xx ? 'danger' : undefined} hint={`${data.last24h.errors4xx} recusados (4xx)`} />
+        <Stat label="Tempo médio (7 dias)" value={ms(data.last7d.avgMs)} />
+      </div>
+      <div className="mt-4">
+        <p className="mb-1 text-xs text-muted">Acessos por hora — últimas 24 h</p>
+        {data.hourly.length ? (
+          <div className="flex h-28 items-end gap-1 rounded-lg bg-surface-2 p-2">
+            {data.hourly.map((h: any) => (
+              <div key={h.hour} className="group relative flex flex-1 flex-col items-center justify-end" title={`${hh(h.hour)} · ${h.requests} acessos · média ${ms(h.avgMs)}${h.errors ? ` · ${h.errors} erro(s)` : ''}`}>
+                <div className={`w-full rounded-t ${h.errors ? 'bg-danger' : (h.p95Ms ?? 0) > 1000 ? 'bg-warning' : 'bg-brand'}`} style={{ height: `${Math.max(4, (h.requests / max) * 100)}%` }} />
+              </div>
+            ))}
+          </div>
+        ) : <p className="text-sm text-muted">Ainda sem acessos registrados.</p>}
+        <p className="mt-1 text-[11px] text-muted">Azul: normal · amarelo: hora com lentidão (acima de 1 s) · vermelho: hora com erro do servidor.</p>
+      </div>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div>
+          <p className="mb-1 text-sm font-medium">Rotas mais lentas (7 dias)</p>
+          <DataTable rowKey="path" rows={data.slowestRoutes} empty={<p className="text-xs text-muted">Sem dados suficientes ainda.</p>} columns={[
+            { key: 'path', label: 'Rota', render: (r: any) => <span className="font-mono text-xs">{r.method} {r.path}</span> },
+            { key: 'avgMs', label: 'Média', align: 'right', render: (r: any) => ms(r.avgMs) },
+            { key: 'maxMs', label: 'Pior', align: 'right', render: (r: any) => ms(r.maxMs) },
+            { key: 'slow', label: '> 1 s', align: 'right' },
+          ]} />
+        </div>
+        <div>
+          <p className="mb-1 text-sm font-medium">Rotas mais usadas (7 dias)</p>
+          <DataTable rowKey="path" rows={data.busiestRoutes} empty={<p className="text-xs text-muted">Sem dados ainda.</p>} columns={[
+            { key: 'path', label: 'Rota', render: (r: any) => <span className="font-mono text-xs">{r.method} {r.path}</span> },
+            { key: 'count', label: 'Acessos', align: 'right', render: (r: any) => r.count.toLocaleString('pt-BR') },
+            { key: 'avgMs', label: 'Média', align: 'right', render: (r: any) => ms(r.avgMs) },
+          ]} />
+        </div>
+      </div>
+      {data.slowQueries?.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-1 text-sm font-medium">Consultas mais lentas do banco (desde a última reinicialização)</p>
+          <DataTable rowKey="query" rows={data.slowQueries} columns={[
+            { key: 'query', label: 'Consulta', render: (q: any) => <span className="line-clamp-2 font-mono text-[11px]">{q.query}</span> },
+            { key: 'meanMs', label: 'Média', align: 'right', render: (q: any) => ms(q.meanMs) },
+            { key: 'maxMs', label: 'Pior', align: 'right', render: (q: any) => ms(q.maxMs) },
+            { key: 'calls', label: 'Vezes', align: 'right', render: (q: any) => q.calls.toLocaleString('pt-BR') },
+          ]} />
+        </div>
+      )}
+      <p className="mt-3 text-xs text-muted">Quando os "95%" passarem de 1 s com frequência nos horários de pico, é hora de aumentar o servidor. Os números não guardam quem acessou nem dados das empresas.</p>
+    </Card>
   );
 }
 
@@ -66,6 +134,8 @@ export function HealthPanel() {
           <Button size="sm" variant="ghost" loading={test.isPending} onClick={() => test.mutate(undefined)}><Send className="h-4 w-4" /> Testar e-mail de alerta</Button>
         </div>
       </Card>
+
+      <TrafficCard />
 
       <Card title={`Erros do sistema · ${data.errorsLast24h} nas últimas 24 h`}>
         <DataTable rows={data.errors} empty={<p className="flex items-center gap-2 text-sm text-success"><CheckCircle2 className="h-4 w-4" /> Nenhum erro interno em aberto.</p>} columns={[

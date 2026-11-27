@@ -27,13 +27,15 @@ Vale para schema, migração, autenticação, cobrança, fiscal, RLS e publicaç
 1. **Pré-checagem:** registre o estado atual (testes passando, `npx tsc --noEmit`, saúde da API, migração mais recente, rotas afetadas).
 2. **Execução com pós-checagem imediata:** aplique a alteração e valide na hora contra a pré-checagem (testes, saúde, RLS da tabela nova, outros sites do servidor, CI).
 
-Rotina de publicação (nesta ordem):
-1. backup (`scripts/backup.sh`);
-2. build da API e da web;
-3. `up -d`, esperando a API ficar saudável;
-4. `scripts/db-app-role.sh`;
-5. conferências de saúde e dos outros sites;
-6. CI verde.
+Rotina de publicação: `scripts/deploy.sh`, depois do commit e do push. Ele faz, nesta ordem:
+1. confere que o commit está no GitHub e que o CI (testes) passou;
+2. usa as imagens montadas no GitHub (workflow "Imagens"); o servidor só baixa por um link temporário, sem token guardado;
+3. backup (`scripts/backup.sh`);
+4. troca API e web (`up -d --no-build`), esperando a API ficar saudável;
+5. `scripts/db-app-role.sh`;
+6. conferências do app, do site e dos outros sites da VPS.
+Plano B, se o GitHub estiver fora: `scripts/deploy.sh --local` (monta no servidor, com prioridade baixa).
+Mudanças no `docker-compose.yml` do PostgreSQL só valem com `up -d postgres` (reinicia o banco por alguns segundos): fazer de madrugada, com backup antes.
 
 ### Resiliência de código
 

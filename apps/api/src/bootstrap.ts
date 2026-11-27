@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { JsonLogger } from './common/logger';
 import { SecurityMonitorService } from './modules/platform/security-monitor';
+import { RequestMetricsService } from './modules/platform/request-metrics.service';
 
 export function buildOpenApi(app: INestApplication) {
   const config = new DocumentBuilder()
@@ -29,6 +30,8 @@ export async function createApp(opts: { logger?: boolean } = {}): Promise<INestA
   app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
   // Primeiro: correlação, bloqueio temporário de varreduras e registro de eventos de segurança.
   app.use(app.get(SecurityMonitorService).middleware());
+  // Acessos e velocidade (agregados por hora, sem dados pessoais) para o Painel da plataforma › Saúde.
+  app.use(app.get(RequestMetricsService).middleware());
   app.use(helmet());
   app.use(cookieParser());
   app.useBodyParser('json', { limit: '6mb' });

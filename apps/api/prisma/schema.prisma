@@ -1694,6 +1694,37 @@ model ErrorEvent {
   @@map("error_events")
 }
 
+/// Acessos da API por hora (Painel da plataforma › Saúde). Sem dados pessoais.
+model RequestMetric {
+  hour      DateTime @id
+  requests  Int      @default(0)
+  errors4xx Int      @default(0)
+  errors5xx Int      @default(0)
+  totalMs   BigInt   @default(0)
+  maxMs     Int      @default(0)
+  /// Histograma de tempo: ≤50, ≤100, ≤200, ≤500, ≤1000, ≤2000, ≤5000, >5000 ms
+  buckets   Int[]    @default([0, 0, 0, 0, 0, 0, 0, 0])
+
+  @@map("request_metrics")
+}
+
+/// Acessos por rota (normalizada, ids trocados por :id) e hora.
+model RouteMetric {
+  hour    DateTime
+  method  String
+  path    String
+  count   Int      @default(0)
+  totalMs BigInt   @default(0)
+  maxMs   Int      @default(0)
+  slow    Int      @default(0)
+  errors  Int      @default(0)
+
+  @@id([hour, method, path])
+  @@index([hour])
+  @@map("request_route_metrics")
+}
+
+
 /// Arquivo enviado pela empresa (ex.: foto de produto). Conteúdo no disco (UPLOAD_DIR), nunca no banco.
 model StoredFile {
   id          String   @id @default(cuid())

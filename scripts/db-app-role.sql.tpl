@@ -19,3 +19,6 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENC
 REVOKE ALL ON TABLE "_prisma_migrations" FROM __APP_USER__;
 -- Auditoria só aceita registros novos: a aplicação não altera nem apaga o histórico (rastro de segurança).
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE "audit_logs" FROM __APP_USER__;
+-- Estatística de consultas (consultas lentas no Painel da plataforma › Saúde). Só funciona quando o
+-- PostgreSQL carrega pg_stat_statements (docker-compose.yml); em outros ambientes não faz nada.
+DO $$ BEGIN CREATE EXTENSION IF NOT EXISTS pg_stat_statements; EXCEPTION WHEN OTHERS THEN NULL; END $$;
