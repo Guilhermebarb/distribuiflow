@@ -1,0 +1,285 @@
+INSTAGRAM DO DISTRIBUIFLOW — PERFIL + PROSPECÇÃO DE ADEGAS E LOJAS
+Versão final. Faça na ordem. Cada texto entre as linhas ----- é para copiar e colar inteiro.
+
+Onde fazer cada coisa:
+  📱 = só no aplicativo do celular
+  💻📱 = no celular ou no computador (instagram.com)
+
+====================================================================
+PARTE 1 — ARRUMAR O PERFIL (uma vez só, ~20 min)
+====================================================================
+
+1.1) CONTA PROFISSIONAL  📱
+Onde: Perfil > ☰ (menu) > Configurações e privacidade > Tipo de conta e ferramentas > Mudar para conta profissional > Empresa
+(Se já aparecer "Ferramentas para empresas" no menu, ela já é profissional: pule.)
+Categoria: Software
+(Se não achar, use "Produto/serviço".)
+
+1.2) FOTO  💻📱
+Use a do WhatsApp do suporte. Abra no celular, toque e segure > Salvar imagem:
+https://distribuiflow.tech/marca/distribuiflow-perfil.jpg
+
+1.3) NOME  💻📱
+Onde: Editar perfil > Nome
+(O nome entra na busca. Por isso ele leva as palavras que o dono da adega digita.)
+-----
+DistribuiFlow | Sistema p/ Adega e Depósito
+-----
+
+1.4) BIO  💻📱
+Onde: Editar perfil > Bio
+-----
+🍺 Sistema para adega, depósito e distribuidora
+📦 Caixa, estoque, fiado, cascos e iFood
+🎁 Teste grátis por 14 dias
+👇 Fale com a gente no WhatsApp
+-----
+
+1.5) LINKS  💻📱
+Onde: Editar perfil > Links > Adicionar link externo. Adicione os dois, nesta ordem.
+
+Link 1
+URL:
+-----
+https://wa.me/5561993652073?text=Ol%C3%A1!%20Vim%20pelo%20Instagram%20e%20quero%20conhecer%20o%20DistribuiFlow.
+-----
+Título:
+-----
+Falar no WhatsApp
+-----
+
+Link 2
+URL:
+-----
+https://distribuiflow.tech
+-----
+Título:
+-----
+Teste grátis 14 dias
+-----
+
+1.6) BOTÃO DE WHATSAPP NO PERFIL  📱
+Onde: Editar perfil > Opções de contato (ou "Botões de ação" / "Contato comercial") > WhatsApp > (61) 99365-2073
+Também marque "E-mail": suporte@distribuiflow.tech
+(No computador essa opção não aparece.)
+
+1.7) DESTAQUES (5 bolinhas abaixo da bio)  📱
+As imagens já estão prontas. Abra esta página no celular:
+https://distribuiflow.tech/marca/social/destaques/index.html
+Toque na imagem, depois toque e segure > Salvar imagem.
+
+Para cada destaque, nesta ordem (1 a 5):
+  a) Publique os "story" do destaque nos seus Stories, um por um (ícone + > Story).
+  b) Depois de publicados: Perfil > botão "+" (Novo) abaixo da bio > marque os stories daquele destaque > Avançar.
+  c) Escreva o nome do destaque (abaixo) > Editar capa > ícone de galeria > escolha a imagem "capa" > Concluir.
+
+  1 · Comece aqui   → 1-comece-story-1, 2 e 3   · capa 1-comece-capa
+  2 · Planos        → 2-planos-story-1 e 2      · capa 2-planos-capa
+  3 · Como funciona → 3-funciona-story-1, 2 e 3 · capa 3-funciona-capa
+  4 · Dúvidas       → 4-duvidas-story-1 e 2     · capa 4-duvidas-capa
+  5 · Suporte       → 5-suporte-story-1         · capa 5-suporte-capa
+
+Dica: publique os 11 stories no mesmo dia. Assim quem visitar o perfil vê a bolinha colorida.
+
+1.8) FIXAR 3 POSTS NO TOPO  📱
+Em cada post: "..." (no canto do post) > Fixar no perfil. Fixe estes, já publicados:
+  • Reels "PDV sem internet" (20/11)
+  • "Oferta cliente fundador" (21/11)
+  • "Por que existimos" (22/11)
+
+1.9) RESPOSTAS SALVAS (atalhos de mensagem)  📱
+Onde: ☰ > Configurações e privacidade > Ferramentas para empresas (ou "Ferramentas e controles comerciais") > Respostas salvas > +
+Para usar: na conversa, digite o atalho (ex.: /planos) e toque na sugestão.
+
+Atalho: /planos
+-----
+Temos 3 planos:
+✅ Essencial — R$ 149/mês: PDV, estoque, caixa, financeiro e cascos. Até 2 usuários.
+✅ Pro — R$ 249/mês: tudo do Essencial + entregas, iFood, WhatsApp, Pix e boleto. Até 5 usuários.
+✅ Business — R$ 399/mês: tudo do Pro + vendedor externo e automações. Até 15 usuários.
+Todos com 14 dias grátis para testar. Qual combina mais com a sua loja?
+-----
+
+Atalho: /fundador
+-----
+Estamos com a oferta de cliente fundador: 50% de desconto nas 3 primeiras mensalidades, no plano mensal. São só 5 vagas. Quer que eu reserve uma para você?
+-----
+
+Atalho: /teste
+-----
+Você pode testar grátis por 14 dias: é só se cadastrar em distribuiflow.tech. Funciona no computador, no celular e no tablet, sem instalar nada. Se quiser, te ajudo a cadastrar os primeiros produtos.
+-----
+
+Atalho: /zap
+-----
+Fica mais fácil te mostrar pelo WhatsApp: (61) 99365-2073. Ou me passa o seu número que eu te chamo agora.
+-----
+
+Atalho: /demo
+-----
+Posso te mostrar o sistema funcionando em 15 minutos, por chamada de vídeo no WhatsApp, já com os produtos da sua loja. Qual horário fica melhor para você: manhã ou tarde?
+-----
+
+1.10) PERGUNTAS FREQUENTES NA CONVERSA  📱
+Onde: ☰ > Configurações e privacidade > Ferramentas para empresas > Perguntas frequentes (ou "Sugestões de perguntas")
+Aparecem como botões quando alguém abre conversa com vocês. Cadastre:
+-----
+Quanto custa?
+-----
+-----
+Funciona sem internet?
+-----
+-----
+Como faço para testar grátis?
+-----
+-----
+Quero ver o sistema funcionando
+-----
+Resposta para cada uma: use as respostas salvas acima (/planos, /teste, /demo).
+Sem internet: "Sim! O caixa continua vendendo sem internet e envia tudo sozinho quando a conexão volta."
+
+====================================================================
+PARTE 2 — ACHAR AS ADEGAS E LOJAS
+====================================================================
+
+Comece pela sua região (DF e Entorno). Depois amplie.
+
+Onde procurar:  💻📱
+  1. Busca do Instagram: digite "adega" + cidade (ex.: adega taguatinga, adega ceilândia, adega águas claras,
+     depósito de bebidas samambaia, distribuidora de bebidas gama). Abra a aba "Contas".
+  2. Busca > aba "Locais" (ou "Lugares"): digite a cidade e veja quem marca a localização.
+  3. Hashtags: #adegabrasilia #adegadf #depositodebebidas #distribuidoradebebidas #adegadelivery #conveniencia
+  4. Google Maps: pesquise "adega" ou "depósito de bebidas". Muitas lojas têm o @ do Instagram ou o WhatsApp no cadastro.
+
+Quem chamar primeiro (melhor chance):
+  ✅ postou nos últimos 7 dias (está ativo)
+  ✅ faz entrega (fala em delivery, iFood ou WhatsApp na bio)
+  ✅ de 500 a 15 mil seguidores (pequena ou média, decide rápido)
+  ✅ tem WhatsApp na bio
+  ❌ evite grandes redes e franquias (quem decide não está no Instagram)
+
+Anote cada loja na planilha (Parte 5) ANTES de mandar mensagem.
+
+====================================================================
+PARTE 3 — COMO ABORDAR (sem parecer propaganda)
+====================================================================
+
+Antes da mensagem, "aqueça" a loja (2 minutos por loja):
+  1. Siga a loja.
+  2. Curta 2 posts recentes.
+  3. Se tiver story no ar, reaja ou responda algo simples ("Que promo boa! 🍻").
+Quem já viu o seu perfil responde muito mais.
+
+Regras da mensagem:
+  • Troque [NOME] pelo nome da loja ou do dono, e [DETALHE] por algo real do perfil dela.
+  • Nunca mande link na primeira mensagem: o Instagram trata como spam e a mensagem cai em "Solicitações".
+  • Uma pergunta por mensagem. Curta. Sem textão.
+  • Não mande a mesma mensagem idêntica para todo mundo: alterne A, B e C e mude o [DETALHE].
+
+PRIMEIRA MENSAGEM — escolha uma
+
+Mensagem A (geral)
+-----
+Oi, pessoal da [NOME]! Tudo bem? Vi aqui o perfil de vocês, [DETALHE] ficou show. Pergunta rápida: hoje vocês controlam o caixa e o estoque num sistema ou ainda no caderno e na planilha?
+-----
+
+Mensagem B (direta)
+-----
+Boa tarde, [NOME]! Aqui é do DistribuiFlow, um sistema feito só para adega e depósito de bebidas. Não quero tomar seu tempo: hoje o que mais dá dor de cabeça aí é fechar o caixa, o estoque que não bate ou o fiado?
+-----
+
+Mensagem C (para quem faz entrega)
+-----
+Oi, [NOME]! Vi que vocês fazem entrega pelo [WhatsApp / iFood]. Curiosidade: como vocês organizam os pedidos quando lota no fim de semana?
+-----
+
+RESPOSTAS, CONFORME O QUE A LOJA DISSER
+
+"Caderno / planilha / de cabeça"
+-----
+Entendo demais, a maioria começa assim. O problema é que no fim do mês ninguém sabe direito quanto lucrou, né? O DistribuiFlow resolve isso: o caixa fecha certinho, o estoque baixa sozinho a cada venda (mesmo comprando em caixa e vendendo em unidade) e o fiado fica com limite. Dá para testar grátis por 14 dias. Quer que eu te mostre funcionando em 15 minutos?
+-----
+
+"Já tenho sistema"
+-----
+Show! Qual vocês usam? Pergunto porque muita gente chega até nós pelo que falta no sistema atual: controle de cascos, caixa que vende sem internet, ou pedidos do WhatsApp e do iFood num lugar só. Tem alguma coisa que te incomoda no de hoje?
+-----
+
+"Quanto custa?"
+→ use /planos e, em seguida, /fundador
+
+"Agora não tenho tempo"
+-----
+Tranquilo, sei como é a correria de loja! Qual o melhor horário para eu te chamar rapidinho, de manhã ou à tarde? Se preferir, me passa seu WhatsApp que eu te mando um vídeo curto.
+-----
+
+"Manda mais informações"
+-----
+Claro! Dá uma olhada nos destaques do nosso perfil ("Como funciona" e "Planos"), que está tudo resumido lá. E se quiser ver com os seus produtos, me passa seu WhatsApp que eu te mostro em 15 minutos.
+-----
+
+"Não tenho interesse"
+-----
+Sem problema, obrigado pela atenção! Se um dia o caixa ou o estoque der dor de cabeça, é só chamar aqui. Boas vendas! 🍻
+-----
+(Marque "Sem interesse" na planilha e não chame de novo.)
+
+OBJETIVO DE TODA CONVERSA: levar para o WhatsApp (61) 99365-2073 ou marcar a demonstração de 15 minutos.
+Quando a pessoa passar o número, chame no WhatsApp do suporte no mesmo dia.
+
+LEMBRETES PARA QUEM NÃO RESPONDEU
+
+Depois de 2 dias (de preferência respondendo a um story novo dela)
+-----
+Oi, [NOME]! Passando só para saber se você viu minha mensagem 🙂
+-----
+
+Depois de 6 dias
+-----
+[NOME], uma coisa que os donos de adega mais gostam no DistribuiFlow: quando a internet cai, o caixa continua vendendo normalmente e envia tudo quando ela volta. Quer ver como funciona?
+-----
+
+Depois de 12 dias (último)
+-----
+Oi, [NOME]! Não vou mais te incomodar. Se um dia quiser organizar caixa, estoque e fiado num lugar só, é só chamar aqui ou no WhatsApp (61) 99365-2073. Sucesso aí! 🍻
+-----
+(Depois do último, marque "Sem resposta" na planilha e encerre.)
+
+====================================================================
+PARTE 4 — LIMITES PARA A CONTA NÃO SER BLOQUEADA
+====================================================================
+
+O Instagram bloqueia quem manda muitas mensagens iguais para quem não segue a conta.
+  • Semana 1: até 15 mensagens novas por dia
+  • Semana 2: até 25 por dia
+  • Da semana 3 em diante: até 40 por dia (não passe disso)
+  • Espere 2 a 3 minutos entre uma mensagem nova e outra.
+  • Respostas para quem já respondeu NÃO contam no limite.
+  • Não use programas ou robôs que mandam mensagem sozinhos: é contra as regras do Instagram e bloqueia a conta.
+  • Se aparecer "Ação bloqueada" ou "Tente novamente mais tarde": pare 48 horas e volte com metade do volume.
+
+====================================================================
+PARTE 5 — ROTINA DIÁRIA (~45 min, segunda a sábado)
+====================================================================
+  10 min · achar lojas novas e anotar na planilha
+  10 min · aquecer (seguir, curtir 2 posts, reagir ao story)
+  15 min · mandar as primeiras mensagens do dia
+  10 min · responder quem respondeu e mandar os lembretes do dia (coluna "Próximo contato" = hoje)
+  + 1 story por dia (pode repostar o post do dia ou um destaque)
+
+Melhor horário para mandar: das 9h às 11h e das 14h às 16h. Evite sexta à noite e sábado à tarde: é quando a adega mais vende.
+
+Planilha: marketing/instagram/prospeccao-instagram.xlsx
+(Abre no Excel e também no Google Planilhas: Arquivo > Importar.)
+Situações:
+  A abordar → Mensagem enviada → Respondeu → Demonstração marcada → Testando → Cliente
+  ou: Sem interesse / Sem resposta
+
+Meta das primeiras 4 semanas: 400 lojas abordadas, 60 conversas, 15 demonstrações, 5 clientes fundadores.
+
+====================================================================
+⏳ NÃO FAÇA AGORA (só depois)
+====================================================================
+  • Impulsionar posts ou anúncios pagos: só depois de 20 conversas, quando já soubermos qual mensagem funciona melhor.
+  • Automação de mensagens no Instagram (ex.: ManyChat): só depois do WhatsApp Nível 2 e da verificação da empresa na Meta.
+  • Mudar a oferta de fundador: quando as 5 vagas acabarem, trocamos os textos de /fundador e do destaque "Planos".
