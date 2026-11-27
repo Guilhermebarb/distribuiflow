@@ -1724,6 +1724,21 @@ model RouteMetric {
   @@map("request_route_metrics")
 }
 
+/// Visitas do site e cadastros por dia, origem e página (agregado; sem cookies, IP ou dados pessoais).
+model SiteMetric {
+  day    DateTime @db.Date
+  /// visit (1ª página da sessão) · pageview · signup_click · signup
+  kind   String
+  /// google, instagram, whatsapp, linkedin, facebook, x, direto ou outro domínio
+  source String
+  path   String
+  count  Int      @default(0)
+
+  @@id([day, kind, source, path])
+  @@index([day])
+  @@map("site_metrics")
+}
+
 
 /// Arquivo enviado pela empresa (ex.: foto de produto). Conteúdo no disco (UPLOAD_DIR), nunca no banco.
 model StoredFile {

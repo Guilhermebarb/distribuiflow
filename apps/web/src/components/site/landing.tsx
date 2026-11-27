@@ -3,6 +3,8 @@ import {
   Printer, QrCode, Recycle, ScanBarcode, Sheet, ShoppingCart, Smartphone, Target, Wine, Zap,
 } from 'lucide-react';
 import { AnimatedPdv, Reveal, Segment, SegmentCarousel } from './motion';
+import { DemoVideoButton } from './demo-video';
+import { SiteBeacon } from './beacon';
 import { SUPPORT_WHATSAPP_LABEL, whatsappSupport, STATUS_PAGE_URL } from '@/lib/site';
 
 /** Site público do DistribuiFlow (distribuiflow.tech). Componente de servidor: sem JavaScript no navegador. */
@@ -35,7 +37,7 @@ function Mark({ className = 'h-8 w-8' }: { className?: string }) {
   );
 }
 
-function Logo({ light }: { light?: boolean }) {
+export function Logo({ light }: { light?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2 text-lg font-bold tracking-tight">
       <Mark />
@@ -106,8 +108,9 @@ export function Landing({ plans, appUrl, trialDays = 14, yearlyMonths = 10, foun
   return (
     <div className="min-h-screen bg-white text-slate-700 [&_h1]:text-slate-900 [&_h2]:text-slate-900 [&_h3]:text-slate-900">
       <noscript><style>{'.df-reveal{opacity:1!important;transform:none!important}'}</style></noscript>
+      <SiteBeacon />
       {/* Contato rápido: conversa no WhatsApp do suporte (ícone genérico de conversa, sem logo de terceiros). */}
-      <a href={whatsappSupport('Olá! Quero conhecer o DistribuiFlow.')} target="_blank" rel="noreferrer" aria-label="Fale conosco no WhatsApp"
+      <a href={whatsappSupport('Olá! Vim pelo site e quero conhecer o DistribuiFlow.')} target="_blank" rel="noreferrer" aria-label="Fale conosco no WhatsApp"
         className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-3.5 font-bold text-white shadow-xl shadow-emerald-600/30 transition hover:scale-105 hover:bg-emerald-600">
         <MessageCircle className="h-6 w-6" /><span className="hidden sm:inline">Fale conosco no WhatsApp</span>
       </a>
@@ -147,7 +150,7 @@ export function Landing({ plans, appUrl, trialDays = 14, yearlyMonths = 10, foun
                 <a href={signup} className="df-ring group inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-base font-bold text-blue-700 shadow-lg shadow-blue-950/30 hover:bg-blue-50">
                   Começar teste grátis de {trialDays} dias <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
                 </a>
-                <a href="#planos" className="inline-flex items-center rounded-xl px-5 py-3.5 text-base font-semibold text-white ring-1 ring-white/40 hover:bg-white/10">Ver planos</a>
+                <DemoVideoButton />
               </div></div>
               <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-blue-100">
                 {['Sem cartão de crédito', 'Nada para instalar', 'Computador e celular'].map((t) => (
@@ -362,6 +365,9 @@ export function Landing({ plans, appUrl, trialDays = 14, yearlyMonths = 10, foun
               <li><a href="#planos" className="hover:text-blue-600">Planos</a></li>
               <li><a href={signup} className="hover:text-blue-600">Teste grátis</a></li>
               <li><a href={login} className="hover:text-blue-600">Entrar</a></li>
+              <li><a href="/sistema-para-adega" className="hover:text-blue-600">Sistema para adega</a></li>
+              <li><a href="/sistema-para-deposito-de-bebidas" className="hover:text-blue-600">Sistema para depósito</a></li>
+              <li><a href="/sistema-para-distribuidora-de-bebidas" className="hover:text-blue-600">Sistema para distribuidora</a></li>
             </ul>
           </div>
           <div className="text-sm">

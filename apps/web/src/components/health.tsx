@@ -1,6 +1,6 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, CheckCircle2, Database, Gauge, HardDrive, RefreshCw, Send, Server, XCircle } from 'lucide-react';
+import { Activity, CheckCircle2, Database, Gauge, Globe, HardDrive, RefreshCw, Send, Server, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
 import { date } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -92,6 +92,57 @@ function TrafficCard() {
   );
 }
 
+const SOURCE_LABELS: Record<string, string> = { google: 'Google', bing: 'Bing', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', x: 'X (Twitter)', youtube: 'YouTube', status: 'Página de status', ia: 'ChatGPT e outras IAs', direto: 'Direto (digitou o endereço)', site: 'Site' };
+
+/** Site e cadastros: visitas do site público, de onde vieram e quantas viraram cadastro (30 dias). */
+function SiteCard() {
+  const { data, error } = useQuery({ queryKey: ['p-site'], queryFn: () => api('/platform/health/site'), refetchInterval: 5 * 60_000 });
+  if (!data) return <Card title="Site e cadastros"><ErrorBox error={error} /><Spinner /></Card>;
+  const f = data.funnel;
+  const max = Math.max(1, ...data.daily.map((d: any) => d.visit));
+  const pctTxt = (v: number | null) => (v == null ? '—' : `${String(v).replace('.', ',')}%`);
+  return (
+    <Card title={<span className="flex items-center gap-2"><Globe className="h-4 w-4" /> Site e cadastros · últimos 30 dias</span>}>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <Stat label="Visitas ao site" value={f.visits.toLocaleString('pt-BR')} hint={`${data.totals.pageview.toLocaleString('pt-BR')} páginas vistas`} />
+        <Stat label="Cliques em Teste grátis" value={f.signupClicks.toLocaleString('pt-BR')} hint={`${pctTxt(f.clickRate)} das visitas`} />
+        <Stat label="Cadastros pelo site" value={f.signups.toLocaleString('pt-BR')} hint={`${pctTxt(f.signupRate)} das visitas`} tone={f.signups ? 'success' : undefined} />
+        <Stat label="Empresas criadas" value={f.companiesCreated} hint="no sistema, por qualquer caminho" />
+        <Stat label="Assinaturas ativas" value={f.activeSubscriptions} hint="clientes pagando hoje" />
+      </div>
+      <div className="mt-4">
+        <p className="mb-1 text-xs text-muted">Visitas por dia</p>
+        <div className="flex h-24 items-end gap-0.5 rounded-lg bg-surface-2 p-2">
+          {data.daily.map((d: any) => (
+            <div key={d.day} className="flex flex-1 flex-col justify-end" title={`${new Date(d.day + 'T12:00:00').toLocaleDateString('pt-BR')} · ${d.visit} visitas · ${d.signup} cadastro(s)`}>
+              <div className={`w-full rounded-t ${d.signup ? 'bg-success' : 'bg-brand'}`} style={{ height: `${Math.max(3, (d.visit / max) * 100)}%` }} />
+            </div>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] text-muted">Verde: dia com cadastro. Sem cookies e sem dados pessoais: só contagens.</p>
+      </div>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div>
+          <p className="mb-1 text-sm font-medium">De onde vieram</p>
+          <DataTable rowKey="source" rows={data.sources} empty={<p className="text-xs text-muted">Ainda sem visitas registradas.</p>} columns={[
+            { key: 'source', label: 'Origem', render: (r: any) => SOURCE_LABELS[r.source] ?? r.source },
+            { key: 'visits', label: 'Visitas', align: 'right' },
+            { key: 'signups', label: 'Cadastros', align: 'right' },
+          ]} />
+        </div>
+        <div>
+          <p className="mb-1 text-sm font-medium">Páginas mais vistas</p>
+          <DataTable rowKey="path" rows={data.pages} empty={<p className="text-xs text-muted">Ainda sem visitas registradas.</p>} columns={[
+            { key: 'path', label: 'Página', render: (r: any) => <span className="font-mono text-xs">{r.path === '/' ? '/ (página inicial)' : r.path}</span> },
+            { key: 'views', label: 'Vistas', align: 'right' },
+          ]} />
+        </div>
+      </div>
+      <p className="mt-3 text-xs text-muted">Dica: em links de campanha, acrescente <span className="font-mono">?origem=nome</span> (ex.: distribuiflow.tech/?origem=panfleto) para ver aqui quantas visitas e cadastros cada campanha trouxe.</p>
+    </Card>
+  );
+}
+
 /** Painel da plataforma › Saúde. */
 export function HealthPanel() {
   const toast = useToast();
@@ -134,6 +185,8 @@ export function HealthPanel() {
           <Button size="sm" variant="ghost" loading={test.isPending} onClick={() => test.mutate(undefined)}><Send className="h-4 w-4" /> Testar e-mail de alerta</Button>
         </div>
       </Card>
+
+      <SiteCard />
 
       <TrafficCard />
 

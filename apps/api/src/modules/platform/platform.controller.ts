@@ -15,6 +15,7 @@ import { BillingService } from '../billing/billing.service';
 import { MonitorService } from './monitor.service';
 import { OnboardingService } from '../automations/automations';
 import { RequestMetricsService } from './request-metrics.service';
+import { SiteMetricsService } from './site-metrics.service';
 
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'CANCELLED']), reason: z.string().min(5).max(300) });
 const planChange = z.object({ planCode: z.string(), reason: z.string().min(3).max(300) });
@@ -42,7 +43,7 @@ const invoiceSchema = z.object({ amount: zPositiveDecimal.optional(), dueDate: z
 @PlatformAdmin()
 @Controller('platform')
 export class PlatformController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly focusCompanies: FocusCompaniesService, private readonly billing: BillingService, private readonly monitor: MonitorService, private readonly traffic: RequestMetricsService, private readonly barcodeInfo: BarcodeInfoService, private readonly onboarding: OnboardingService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly focusCompanies: FocusCompaniesService, private readonly billing: BillingService, private readonly monitor: MonitorService, private readonly traffic: RequestMetricsService, private readonly site: SiteMetricsService, private readonly barcodeInfo: BarcodeInfoService, private readonly onboarding: OnboardingService) {}
 
   @Get('metrics')
   async metrics() {
@@ -281,6 +282,12 @@ export class PlatformController {
   @Get('health/traffic')
   healthTraffic() {
     return this.traffic.summary();
+  }
+
+  /** Site e cadastros: visitas por dia, origens, páginas e funil (30 dias). */
+  @Get('health/site')
+  healthSite() {
+    return this.site.summary();
   }
 
   @Post('health/errors/:id/resolve')

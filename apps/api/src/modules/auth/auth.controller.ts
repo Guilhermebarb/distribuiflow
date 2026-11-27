@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { AuthOnly, Ctx, Public, RequestContext } from '../../common/context';
 import { ZBody } from '../../common/zod';
 import { AuthService } from './auth.service';
+import { SiteMetricsService } from '../platform/site-metrics.service';
 import { CSRF_COOKIE, SESSION_COOKIE } from './auth.guard';
 
 const password = z
@@ -31,6 +32,8 @@ const registerSchema = z.object({
   /** Como a empresa vende (adapta o menu). Opcional: sem escolha, tudo fica ligado. */
   modules: z.object({ counter: z.boolean(), delivery: z.boolean(), wholesale: z.boolean(), field: z.boolean() })
     .refine((m) => m.counter || m.delivery || m.wholesale || m.field, 'Escolha pelo menos um jeito de vender').optional(),
+  /** De onde veio o cadastro (utm_source/origem do site), só para a contagem agregada. */
+  source: z.string().max(40).optional(),
 });
 const termsSchema = z.object({ version: z.string().min(1).max(20) });
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1).max(128), tenantId: z.string().optional() });
@@ -45,7 +48,7 @@ const mfaConfirmSchema = z.object({ password: z.string().min(1).max(128), code: 
 @ApiTags('Autenticação')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(private readonly auth: AuthService, private readonly site: SiteMetricsService) {}
 
   private setCookies(res: Response, token: string, expiresAt: Date) {
     const secure = process.env.COOKIE_SECURE === 'true';
@@ -59,6 +62,7 @@ export class AuthController {
   @ZBody(registerSchema)
   async register(@Body() body: z.infer<typeof registerSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.auth.register(body, { ip: req.ip });
+    await this.site.recordSignup(body.source);
     const s = await this.auth.login(body.owner.email, body.owner.password, { ip: req.ip, userAgent: req.headers['user-agent'] });
     if (s.mfaRequired) throw new Error('Conta recém-criada não pode ter 2FA');
     this.setCookies(res, s.token, s.expiresAt);

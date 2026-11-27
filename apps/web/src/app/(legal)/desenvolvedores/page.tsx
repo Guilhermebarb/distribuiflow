@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PERMISSIONS, API_KEY_SCOPES, WEBHOOK_EVENTS } from '@distribuiflow/shared';
 import { Logo } from '@/components/logo';
+import { SiteBeacon } from '@/components/site/beacon';
 import { SUPPORT_WHATSAPP_LABEL, whatsappSupport } from '@/lib/site';
 
 export const metadata: Metadata = {
@@ -71,6 +72,7 @@ const C = ({ children }: { children: React.ReactNode }) => <code className="roun
 export default function Page() {
   return (
     <div className="min-h-screen bg-surface">
+      <SiteBeacon />
       <header className="border-b border-base">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
           <Link href="/"><Logo /></Link>

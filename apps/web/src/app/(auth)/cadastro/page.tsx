@@ -47,6 +47,8 @@ export default function RegisterPage() {
           owner: { name: v.name, email: v.email, password: v.password },
           termsVersion: LEGAL.version,
           modules: mods,
+          // Origem do cadastro (contagem agregada): vem do site em ?origem= ou de campanhas em ?utm_source=
+          source: (() => { try { const q = new URLSearchParams(window.location.search); return (q.get('origem') || q.get('utm_source') || '').slice(0, 40) || undefined; } catch { return undefined; } })(),
         },
       });
       await qc.invalidateQueries();
