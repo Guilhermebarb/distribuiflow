@@ -3,7 +3,7 @@ import {
   Printer, QrCode, Recycle, ScanBarcode, Sheet, ShoppingCart, Smartphone, Target, Wine, Zap,
 } from 'lucide-react';
 import { AnimatedPdv, Reveal, Segment, SegmentCarousel } from './motion';
-import { SUPPORT_WHATSAPP_LABEL, whatsappSupport } from '@/lib/site';
+import { SUPPORT_WHATSAPP_LABEL, whatsappSupport, STATUS_PAGE_URL } from '@/lib/site';
 
 /** Site público do DistribuiFlow (distribuiflow.tech). Componente de servidor: sem JavaScript no navegador. */
 export type PublicPlan = { code: string; name: string; priceMonthly: string; maxUsers: number | null; features: string[] };
@@ -369,6 +369,7 @@ export function Landing({ plans, appUrl, trialDays = 14, yearlyMonths = 10, foun
             <ul className="mt-3 space-y-2">
               <li><a href={whatsappSupport('Olá! Quero conhecer o DistribuiFlow.')} target="_blank" rel="noreferrer" className="hover:text-blue-600">WhatsApp {SUPPORT_WHATSAPP_LABEL}</a></li>
               <li><a href="mailto:suporte@distribuiflow.tech" className="hover:text-blue-600">suporte@distribuiflow.tech</a></li>
+              <li><a href={STATUS_PAGE_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-blue-600"><span className="h-2 w-2 rounded-full bg-green-500" />Status do sistema</a></li>
               <li><a href="/termos" className="hover:text-blue-600">Termos de uso</a></li>
               <li><a href="/privacidade" className="hover:text-blue-600">Política de privacidade</a></li>
               <li><a href="/tratamento-de-dados" className="hover:text-blue-600">Tratamento de dados (LGPD)</a></li>

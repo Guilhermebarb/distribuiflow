@@ -27,3 +27,6 @@ export const SUPPORT_WHATSAPP = '5561993652073';
 export const SUPPORT_WHATSAPP_LABEL = '(61) 99365-2073';
 export const whatsappSupport = (message = 'Olá! Preciso de ajuda com o DistribuiFlow.') =>
   `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(message)}`;
+
+/** Página pública de status (UptimeRobot): mostra se o sistema e o site estão no ar. */
+export const STATUS_PAGE_URL = 'https://stats.uptimerobot.com/oJUq66OU2c';
