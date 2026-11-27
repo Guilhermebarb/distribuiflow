@@ -1,6 +1,6 @@
 'use client';
 import { Activity, ChevronDown, LifeBuoy, Mail, MessageCircle, Search } from 'lucide-react';
-import { STATUS_PAGE_URL, SUPPORT_WHATSAPP_LABEL, whatsappSupport } from '@/lib/site';
+import { STATUS_PAGE_URL, SUPPORT_WHATSAPP_LABEL, UPTIME_PAGE_URL, whatsappSupport } from '@/lib/site';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Card, Input, PageHeader } from '@/components/ui';
@@ -60,6 +60,7 @@ export default function HelpPage() {
           <a href={whatsappSupport()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-green-700 dark:text-green-400"><MessageCircle className="h-4 w-4" /> WhatsApp {SUPPORT_WHATSAPP_LABEL}</a>
           <a href="mailto:suporte@distribuiflow.tech" className="inline-flex items-center gap-1 font-medium text-brand"><Mail className="h-4 w-4" /> suporte@distribuiflow.tech</a>
           <a href={STATUS_PAGE_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand" title="Veja se o sistema está no ar"><Activity className="h-4 w-4" /> Status do sistema</a>
+          <a href={UPTIME_PAGE_URL} target="_blank" rel="noopener noreferrer" className="text-xs text-muted hover:text-brand" title="Verificação automática a cada 5 minutos">medição automática</a>
         </div>
       </Card>
     </div>
