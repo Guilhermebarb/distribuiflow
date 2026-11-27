@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-27 (Brasília) — Indique e ganhe, satisfação, sugestão de compra, vídeos, segurança
+- **Pedido:** "Pode fazer todas, na ordem" (7 melhorias; 2 e 5 unidas num fluxo de satisfação).
+- **Pré-checagem:** produção em aefeeb2; backup automático pelo deploy.
+- **Execução:** commit 5d6b522 — migrações 20261127020000_referrals e 20261127030000_nps (RLS na nps_responses); /referrals, /nps, /platform/nps, /purchase-suggestions; mês grátis aplicado na rotina diária (Asaas: apaga a próxima cobrança em aberto; anual fica manual); senhas comuns/vazadas recusadas; saída por inatividade por aparelho; vídeos na ajuda; roteiro de prospecção por WhatsApp.
+- **Pós-checagem:** 46 suítes / 260 testes locais ok; CI e Imagens verdes; migrações aplicadas; app, site e renova 200.
+- **Pendências/riscos:** trocar GOOGLE_REVIEW_URL pelo link curto de avaliação do Perfil da Empresa; mês grátis em plano anual é manual.
+
 ## 2026-11-27 05:00 (fuso de Brasília) — Página de status, vídeo, páginas por segmento e medição do site
 - **Pedido:** página de status igual à da Condomob e confiável; depois "buscar melhorias" e fazer todas na ordem.
 - **Execução:** Atlassian Statuspage (distribuiflow.statuspage.io, plano grátis, fora do nosso servidor) com 9 componentes e 13 modelos de incidente em português (feitos pelo navegador, com autorização do usuário); UptimeRobot (2 monitores, 5 min) como medição automática. Commits 2b7d8d9…fea2e1f: link "Status do sistema" (selo no rodapé e Ajuda), vídeo de 30 s, páginas /sistema-para-adega, /sistema-para-deposito-de-bebidas e /sistema-para-distribuidora-de-bebidas (FAQPage), medição de visitas/origens/cadastros (site_metrics agregado; sem cookies, IP ou dados pessoais) com painel em Plataforma › Saúde.
