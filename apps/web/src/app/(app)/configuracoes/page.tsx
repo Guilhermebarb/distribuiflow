@@ -1,10 +1,12 @@
 'use client';
+import { IdleLogoutSetting } from '@/components/idle-logout';
 import { OpenApiSettings } from '@/components/open-api';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { applyCnpj, CepInput, CnpjInput } from '@/components/lookup-fields';
 import { SubscriptionCard } from '@/components/billing';
+import { ReferralCard } from '@/components/referrals';
 import { AutomationsCard } from '@/components/automations';
 import { FiscalSettingsCard } from '@/components/fiscal';
 import { AsaasCard } from '@/components/integrations';
@@ -140,10 +142,11 @@ function Security() {
       <Card title="Alterar senha">
         <div className="space-y-3">
           <Field label="Senha atual"><Input type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
-          <Field label="Nova senha" hint="Mínimo 8 caracteres, com letras e números."><Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
+          <Field label="Nova senha" hint="Mínimo 8 caracteres, com letras e números. Senhas muito comuns ou já vazadas são recusadas."><Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
           <Button loading={change.isPending} disabled={!cur || next.length < 8} onClick={() => change.mutate(undefined)}>Alterar senha</Button>
         </div>
       </Card>
+      <IdleLogoutSetting />
       <Card title="Dispositivos e sessões" actions={<Button size="sm" variant="secondary" onClick={() => others.mutate(undefined)}>Encerrar as demais</Button>}>
         {sessions.isLoading ? <Spinner /> : <DataTable rows={sessions.data ?? []} columns={[
           { key: 'userAgent', label: 'Dispositivo', render: (s: any) => <span className="line-clamp-1 text-xs">{s.userAgent ?? '—'}</span> },
@@ -176,7 +179,7 @@ function SettingsInner() {
   const params = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') ?? 'empresa');
   const { data, isLoading } = useQuery({ queryKey: ['settings'], queryFn: () => api('/settings') });
-  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['modulos', 'Módulos'], ['integracoes', 'Integrações'], ['api', 'Conectar sistemas'], ['automacoes', 'Automações'], ['assinatura', 'Assinatura']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
+  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['modulos', 'Módulos'], ['integracoes', 'Integrações'], ['api', 'Conectar sistemas'], ['automacoes', 'Automações'], ['assinatura', 'Assinatura'], ['indique', 'Indique e ganhe']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
   return (
     <div>
       <PageHeader title="Configurações" />
@@ -188,6 +191,7 @@ function SettingsInner() {
         {tab === 'operacao' && <Operation data={data} />}
         {tab === 'fiscal' && <Fiscal />}
         {tab === 'assinatura' && <SubscriptionCard />}
+        {tab === 'indique' && <ReferralCard />}
         {tab === 'automacoes' && <div className="space-y-4"><AutomationsCard />{(mods.wholesale || mods.field) && <CollectionCard />}</div>}
         {tab === 'modulos' && <ModulesCard />}
         {tab === 'integracoes' && <div className="space-y-4"><AsaasCard />{mods.counter && <MercadoPagoCard />}<WhatsappCard />{mods.delivery && <IfoodCard />}</div>}

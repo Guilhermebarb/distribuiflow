@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Card, Input, PageHeader } from '@/components/ui';
 import { HELP } from '@/lib/help';
+import { HelpVideos } from '@/components/help-videos';
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -25,6 +26,7 @@ export default function HelpPage() {
         <Search className="absolute left-3 top-3 h-5 w-5 text-muted" />
         <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busque: Pix, embalagem, fechar caixa, nota fiscal…" className="h-11 pl-10 text-base" aria-label="Buscar na ajuda" />
       </div>
+      {!q.trim() && <HelpVideos />}
       {!list.length && <Card><p className="text-sm text-muted">Nada encontrado para “{q}”. Tente outra palavra ou fale com o suporte.</p></Card>}
       <div className="space-y-5">
         {Object.entries(groups).map(([cat, items]) => (

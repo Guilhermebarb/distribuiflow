@@ -3,7 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { CnpjInput } from '@/components/lookup-fields';
@@ -36,6 +36,14 @@ export default function RegisterPage() {
   const e = formState.errors;
   const [mods, setMods] = useState({ counter: true, delivery: true, wholesale: false, field: false });
   const noMod = !mods.counter && !mods.delivery && !mods.wholesale && !mods.field;
+  // Indique e ganhe: código vindo do link (?indicacao=) ou guardado pelo site nesta sessão
+  const [referral, setReferral] = useState('');
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      setReferral((q.get('indicacao') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12));
+    } catch { /* sem parâmetros */ }
+  }, []);
 
   const onSubmit = handleSubmit(async (v) => {
     setError(undefined);
@@ -48,6 +56,7 @@ export default function RegisterPage() {
           termsVersion: LEGAL.version,
           modules: mods,
           // Origem do cadastro (contagem agregada): vem do site em ?origem= ou de campanhas em ?utm_source=
+          referralCode: referral || undefined,
           source: (() => { try { const q = new URLSearchParams(window.location.search); return (q.get('origem') || q.get('utm_source') || '').slice(0, 40) || undefined; } catch { return undefined; } })(),
         },
       });
@@ -64,6 +73,7 @@ export default function RegisterPage() {
         <h1 className="text-2xl font-semibold">Cadastrar empresa</h1>
         <p className="text-sm text-muted">14 dias de avaliação no plano Essencial. Sem cartão.</p>
       </div>
+      {referral && <p className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">🎁 Você veio por indicação (código <b className="font-mono">{referral}</b>): ao assinar, você ganha <b>1 mês grátis</b>.</p>}
       <ErrorBox error={error} />
       <fieldset className="space-y-3">
         <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Empresa</legend>

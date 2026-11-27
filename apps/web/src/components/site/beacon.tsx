@@ -26,6 +26,8 @@ export function SiteBeacon() {
     try {
       const q = new URLSearchParams(window.location.search);
       utm = q.get('utm_source') || q.get('origem') || '';
+      const ind = (q.get('indicacao') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      if (ind) { sessionStorage.setItem('df-indicacao', ind); if (!utm) utm = 'indicacao'; }
       ref = document.referrer || '';
       const saved = sessionStorage.getItem(KEY_SRC);
       if (!saved) sessionStorage.setItem(KEY_SRC, JSON.stringify({ utm, ref }));
@@ -45,7 +47,13 @@ export function SiteBeacon() {
     const onClick = (e: MouseEvent) => {
       const a = (e.target as HTMLElement | null)?.closest?.('a') as HTMLAnchorElement | null;
       if (!a || !/\/cadastro(\?|$)/.test(a.href)) return;
-      try { const u = new URL(a.href); if (!u.searchParams.get('origem')) { u.searchParams.set('origem', label.slice(0, 40)); a.href = u.toString(); } } catch { /* segue o link normal */ }
+      try {
+        const u = new URL(a.href);
+        if (!u.searchParams.get('origem')) u.searchParams.set('origem', label.slice(0, 40));
+        const ind = (() => { try { return sessionStorage.getItem('df-indicacao') || ''; } catch { return ''; } })();
+        if (ind && !u.searchParams.get('indicacao')) u.searchParams.set('indicacao', ind);
+        a.href = u.toString();
+      } catch { /* segue o link normal */ }
       send('signup_click', { utm, ref });
     };
     document.addEventListener('click', onClick, true);

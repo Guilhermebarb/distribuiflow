@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
+import { weakPasswordReason } from '../../common/passwords';
 import { ApiTags } from '@nestjs/swagger';
 import { ALL_PERMISSIONS, PERMISSIONS } from '@distribuiflow/shared';
 import { z } from 'zod';
@@ -47,7 +48,8 @@ async function applyPersonalRole(
 const createUser = z.object({
   name: z.string().min(2).max(120),
   email: z.string().email(),
-  temporaryPassword: z.string().min(8).max(128).regex(/[A-Za-z]/).regex(/\d/),
+  temporaryPassword: z.string().min(8).max(128).regex(/[A-Za-z]/).regex(/\d/)
+    .superRefine((v, c) => { const why = weakPasswordReason(v); if (why) c.addIssue({ code: z.ZodIssueCode.custom, message: why }); }),
   roleKey: z.string().min(1),
   /** Permissões individuais (opcional). Quando informadas, o usuário recebe um perfil personalizado. */
   permissions: z.array(z.enum(ALL_PERMISSIONS as [string, ...string[]])).optional(),

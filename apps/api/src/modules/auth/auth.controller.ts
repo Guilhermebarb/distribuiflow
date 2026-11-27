@@ -7,7 +7,9 @@ import { z } from 'zod';
 import { AuthOnly, Ctx, Public, RequestContext } from '../../common/context';
 import { ZBody } from '../../common/zod';
 import { AuthService } from './auth.service';
+import { weakPasswordReason } from '../../common/passwords';
 import { SiteMetricsService } from '../platform/site-metrics.service';
+import { ReferralsService } from '../billing/referrals';
 import { CSRF_COOKIE, SESSION_COOKIE } from './auth.guard';
 
 const password = z
@@ -15,7 +17,8 @@ const password = z
   .min(8, 'A senha deve ter ao menos 8 caracteres')
   .max(128)
   .regex(/[A-Za-z]/, 'A senha deve conter letras')
-  .regex(/\d/, 'A senha deve conter números');
+  .regex(/\d/, 'A senha deve conter números')
+  .superRefine((v, c) => { const why = weakPasswordReason(v); if (why) c.addIssue({ code: z.ZodIssueCode.custom, message: why }); });
 
 const registerSchema = z.object({
   company: z.object({
@@ -34,6 +37,8 @@ const registerSchema = z.object({
     .refine((m) => m.counter || m.delivery || m.wholesale || m.field, 'Escolha pelo menos um jeito de vender').optional(),
   /** De onde veio o cadastro (utm_source/origem do site), só para a contagem agregada. */
   source: z.string().max(40).optional(),
+  /** Código do Indique e ganhe (?indicacao=), quando a empresa veio por indicação. */
+  referralCode: z.string().max(20).optional(),
 });
 const termsSchema = z.object({ version: z.string().min(1).max(20) });
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1).max(128), tenantId: z.string().optional() });
@@ -48,7 +53,7 @@ const mfaConfirmSchema = z.object({ password: z.string().min(1).max(128), code: 
 @ApiTags('Autenticação')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService, private readonly site: SiteMetricsService) {}
+  constructor(private readonly auth: AuthService, private readonly site: SiteMetricsService, private readonly referrals: ReferralsService) {}
 
   private setCookies(res: Response, token: string, expiresAt: Date) {
     const secure = process.env.COOKIE_SECURE === 'true';
@@ -65,6 +70,7 @@ export class AuthController {
     await this.site.recordSignup(body.source);
     const s = await this.auth.login(body.owner.email, body.owner.password, { ip: req.ip, userAgent: req.headers['user-agent'] });
     if (s.mfaRequired) throw new Error('Conta recém-criada não pode ter 2FA');
+    if (body.referralCode && s.activeTenantId) await this.referrals.attachOnSignup(s.activeTenantId, body.referralCode, body.company.document);
     this.setCookies(res, s.token, s.expiresAt);
     return { ok: true, tenantId: s.activeTenantId, ...(req.headers['x-client'] === 'api' ? { token: s.token } : {}) };
   }

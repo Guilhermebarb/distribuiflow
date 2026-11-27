@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Button, ErrorBox, Field, Input, useToast } from '@/components/ui';
@@ -67,6 +67,8 @@ function SecondStep({ mfaToken, onDone, onRestart }: { mfaToken: string; onDone:
 function LoginInner() {
   const router = useRouter();
   const params = useSearchParams();
+  const [idleOut, setIdleOut] = useState(false);
+  useEffect(() => { try { if (sessionStorage.getItem('df-idle-out')) { setIdleOut(true); sessionStorage.removeItem('df-idle-out'); } } catch {} }, []);
   const qc = useQueryClient();
   const toast = useToast();
   const [error, setError] = useState<unknown>();
@@ -99,6 +101,7 @@ function LoginInner() {
         <h1 className="text-2xl font-semibold">Entrar</h1>
         <p className="text-sm text-muted">Acesse o ambiente da sua empresa.</p>
       </div>
+      {idleOut && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">Você saiu automaticamente por falta de uso. Entre de novo para continuar.</p>}
       <ErrorBox error={error} />
       <Field label="E-mail" error={formState.errors.email?.message}>
         <Input type="email" autoComplete="username" autoFocus {...register('email')} />

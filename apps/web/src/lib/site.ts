@@ -32,3 +32,5 @@ export const whatsappSupport = (message = 'Olá! Preciso de ajuda com o Distribu
 export const STATUS_PAGE_URL = 'https://distribuiflow.statuspage.io';
 /** Medição automática de disponibilidade (UptimeRobot, verificação a cada 5 min). */
 export const UPTIME_PAGE_URL = 'https://stats.uptimerobot.com/oJUq66OU2c';
+/** Avaliação no Perfil da Empresa no Google. Trocar pelo link curto de "Solicitar avaliações" (g.page/r/.../review) quando disponível. */
+export const GOOGLE_REVIEW_URL = 'https://www.google.com/search?q=DistribuiFlow+Empresa+de+Software+Bras%C3%ADlia';

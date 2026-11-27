@@ -143,6 +143,33 @@ function SiteCard() {
   );
 }
 
+/** Satisfação (NPS) dos proprietários: notas e comentários dos últimos 180 dias. */
+export function NpsPanel() {
+  const { data, error } = useQuery({ queryKey: ['p-nps'], queryFn: () => api('/platform/nps') });
+  if (!data) return <Card title="Satisfação dos clientes"><ErrorBox error={error} /><Spinner /></Card>;
+  const tone = data.nps == null ? undefined : data.nps >= 50 ? 'success' : data.nps >= 0 ? 'warning' : 'danger';
+  return (
+    <Card title="Satisfação dos clientes (NPS) · últimos 180 dias">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <Stat label="NPS" value={data.nps ?? '—'} tone={tone as any} hint="% promotores − % detratores" />
+        <Stat label="Respostas" value={data.total} />
+        <Stat label="Promotores (9–10)" value={data.promoters} tone={data.promoters ? 'success' : undefined} />
+        <Stat label="Neutros (7–8)" value={data.passives} />
+        <Stat label="Detratores (0–6)" value={data.detractors} tone={data.detractors ? 'danger' : undefined} />
+      </div>
+      <div className="mt-4">
+        <DataTable rowKey="createdAt" rows={data.responses} empty={<p className="p-4 text-center text-sm text-muted">Ainda sem respostas. A pesquisa aparece para o proprietário depois de 30 dias de uso.</p>} columns={[
+          { key: 'createdAt', label: 'Data', render: (r: any) => date(r.createdAt) },
+          { key: 'tenant', label: 'Empresa' },
+          { key: 'score', label: 'Nota', align: 'right', render: (r: any) => <span className={r.score >= 9 ? 'font-bold text-success' : r.score <= 6 ? 'font-bold text-danger' : 'font-semibold'}>{r.score}</span> },
+          { key: 'comment', label: 'Comentário', render: (r: any) => <span className="text-xs">{r.comment ?? '—'}</span> },
+        ]} />
+      </div>
+      <p className="mt-2 text-xs text-muted">Notas de 0 a 6 chegam por e-mail para os administradores na hora. Quem dá 9 ou 10 é convidado a avaliar no Google.</p>
+    </Card>
+  );
+}
+
 /** Painel da plataforma › Saúde. */
 export function HealthPanel() {
   const toast = useToast();

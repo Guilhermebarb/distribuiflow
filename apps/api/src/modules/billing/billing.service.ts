@@ -8,6 +8,7 @@ import { MailService } from '../auth/mail.service';
 import { decryptSecret, encryptSecret } from '../auth/totp';
 import { AsaasClient, AsaasEnv, AsaasPayment, keyMatchesEnv } from '../payments/asaas.client';
 import { todayBR } from '../payments/asaas.service';
+import { ReferralsService } from './referrals';
 
 /**
  * Cobrança das mensalidades do DistribuiFlow pelo Asaas da PLATAFORMA (conta própria, separada
@@ -59,7 +60,7 @@ const cycleLabel = (c: string) => (c === 'YEARLY' ? 'anual' : 'mensal');
 export class BillingService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('Assinaturas');
   private timer?: NodeJS.Timeout;
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly mail: MailService, private readonly referrals: ReferralsService) {}
 
   // ───────── rotina automática (de hora em hora; só uma instância executa por vez) ─────────
   onModuleInit() {
@@ -295,6 +296,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     });
     await this.audit.log({ tenantId, userId: null } as any, 'billing.invoice_paid', 'subscription', sub.id, { payment: p.id, value: String(p.value) });
     if (!open && sub.suspendedForBilling) await this.reactivate(tenantId, {});
+    // Indique e ganhe: a 1ª mensalidade paga da empresa indicada dá 1 mês grátis às duas (nunca atrapalha o pagamento).
+    if (p.subscription) await this.referrals.onFirstPayment(tenantId).catch((e) => this.log.warn(`Indicação: ${e?.message}`));
   }
 
   private async reactivate(tenantId: string, actor: Actor) {
@@ -345,6 +348,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const subscribed = await this.prisma.subscription.findMany({ where: { ...billable, providerSubscriptionId: { not: null } }, select: { tenantId: true } });
     for (const s of subscribed) await this.syncInvoices(s.tenantId).catch(() => undefined);
 
+    (result as any).freeMonthsApplied = await this.applyFreeMonths(now).catch((e) => { this.log.error(`Meses grátis: ${e?.message}`); return 0; });
+
     const overdue = await this.prisma.subscriptionInvoice.findMany({
       where: { status: { in: ['OPEN', 'OVERDUE'] }, dueDate: { lt: new Date(now.getTime() - DAY / 2) }, subscription: billable },
       orderBy: { dueDate: 'asc' },
@@ -378,6 +383,55 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     }
     this.log.log(`Rotina de assinaturas: ${JSON.stringify(result)}`);
     return { ...result, configured: true };
+  }
+
+  // ───────── Indique e ganhe: aplicação dos meses grátis ─────────
+  /**
+   * Para cada assinatura com mês grátis a aplicar:
+   *  - ainda em avaliação (sem assinatura no Asaas): a avaliação ganha +1 mês;
+   *  - mensal: a próxima mensalidade em aberto é removida no Asaas (não será cobrada) e o período vai até o vencimento seguinte;
+   *  - anual: fica pendente para a equipe aplicar (aparece no painel e na tela de indicações).
+   */
+  async applyFreeMonths(now = new Date(), onlyTenantId?: string) {
+    const subs = await this.prisma.subscription.findMany({
+      where: { freeMonthsPending: { gt: 0 }, billingExempt: false, ...(onlyTenantId ? { tenantId: onlyTenantId } : {}), tenant: { status: { not: 'CANCELLED' }, isDemo: false } },
+    });
+    let applied = 0;
+    for (const s of subs) {
+      try {
+        if (!s.providerSubscriptionId) {
+          const until = addMonth(s.currentPeriodEnd);
+          const r = await this.prisma.subscription.updateMany({ where: { id: s.id, freeMonthsPending: { gt: 0 } }, data: { currentPeriodEnd: until, freeMonthsPending: { decrement: 1 }, freeMonthsUsed: { increment: 1 } } });
+          if (!r.count) continue;
+          await this.audit.log({ tenantId: s.tenantId, userId: null } as any, 'referral.free_month_applied', 'subscription', s.id, { mode: 'trial', until });
+          await this.notifyOwners(s.tenantId, 'DistribuiFlow — mês grátis aplicado', `Seu mês grátis do Indique e ganhe foi aplicado: a avaliação gratuita agora vai até ${until.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.`);
+          applied++;
+          continue;
+        }
+        if (s.billingCycle === 'YEARLY') continue;
+        const client = await this.client();
+        if (!client) continue;
+        await this.syncInvoices(s.tenantId);
+        const today = dateOnly(todayBR(now));
+        const inv = await this.prisma.subscriptionInvoice.findFirst({
+          where: { tenantId: s.tenantId, reference: MONTHLY_REF, status: 'OPEN', dueDate: { gte: today }, providerPaymentId: { not: null } },
+          orderBy: { dueDate: 'asc' },
+        });
+        if (!inv) continue; // o Asaas ainda não gerou a próxima: tenta na próxima rodada
+        await client.request('DELETE', `/payments/${inv.providerPaymentId}`);
+        const until = addMonth(inv.dueDate);
+        await this.prisma.$transaction([
+          this.prisma.subscriptionInvoice.update({ where: { id: inv.id }, data: { status: 'CANCELLED' } }),
+          this.prisma.subscription.update({ where: { id: s.id }, data: { freeMonthsPending: { decrement: 1 }, freeMonthsUsed: { increment: 1 }, currentPeriodEnd: until } }),
+        ]);
+        await this.audit.log({ tenantId: s.tenantId, userId: null } as any, 'referral.free_month_applied', 'subscription', s.id, { mode: 'invoice_removed', payment: inv.providerPaymentId, dueDate: inv.dueDate });
+        await this.notifyOwners(s.tenantId, 'DistribuiFlow — mês grátis aplicado', `Seu mês grátis do Indique e ganhe foi aplicado: a mensalidade com vencimento em ${inv.dueDate.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })} não será cobrada.`);
+        applied++;
+      } catch (e: any) {
+        this.log.error(`Mês grátis ${s.tenantId}: ${e?.message}`);
+      }
+    }
+    return applied;
   }
 
   // ───────── escolha de plano pela própria empresa ─────────

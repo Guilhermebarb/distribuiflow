@@ -71,13 +71,19 @@ model Tenant {
   apiAccessNote        String?
   /// Mensagens automáticas do teste já enviadas ao proprietário (welcome, nudge, trial_end, idle)
   lifecycleSent        String[]  @default([])
+  /// Indique e ganhe: código próprio, quem indicou esta empresa e quando a recompensa foi dada
+  referralCode         String?   @unique
+  referredByTenantId   String?
+  referralRewardedAt   DateTime?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
   company      Company?
   settings     CompanySettings?
   subscription Subscription?
   memberships  Membership[]
+  npsResponses NpsResponse[]
 
+  @@index([referredByTenantId])
   @@map("tenants")
 }
 
@@ -105,6 +111,9 @@ model Subscription {
   founderGrantedAt       DateTime?
   founderDiscountPct     Int                   @default(0)
   founderChargesLeft     Int                   @default(0)
+  /// Meses grátis ganhos (Indique e ganhe) ainda não aplicados / já aplicados
+  freeMonthsPending      Int                   @default(0)
+  freeMonthsUsed         Int                   @default(0)
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
   tenant                 Tenant                @relation(fields: [tenantId], references: [id])
@@ -1737,6 +1746,20 @@ model SiteMetric {
   @@id([day, kind, source, path])
   @@index([day])
   @@map("site_metrics")
+}
+
+/// Pesquisa de satisfação (0 a 10) do proprietário — Painel da plataforma › Satisfação.
+model NpsResponse {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@map("nps_responses")
 }
 
 

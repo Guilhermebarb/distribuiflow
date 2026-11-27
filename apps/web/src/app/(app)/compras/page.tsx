@@ -7,6 +7,7 @@ import { usePerm } from '@/components/providers';
 import { Badge, Button, Card, ConfirmDialog, DataTable, Empty, ErrorBox, Field, Input, Modal, PageHeader, Pagination, Select, Spinner, StatusBadge, Textarea } from '@/components/ui';
 import { useWarehouses } from '@/components/warehouses';
 import { NfeEntry, SupplierInbox } from '@/components/supplier-invoices';
+import { PurchaseSuggestions } from '@/components/purchase-suggestions';
 import { api, newKey } from '@/lib/api';
 import { brl, date, num, parseDecimal } from '@/lib/format';
 import { useAction, useList } from '@/lib/hooks';
@@ -167,7 +168,7 @@ export default function PurchasesPage() {
   const [creating, setCreating] = useState(false);
   const [nfe, setNfe] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [tab, setTab] = useState<'pedidos' | 'notas'>('pedidos');
+  const [tab, setTab] = useState<'pedidos' | 'sugestao' | 'notas'>('pedidos');
   return (
     <div className="space-y-4">
       <PageHeader title="Compras" description="Pedidos a fornecedores, recebimento total ou parcial e conferência."
@@ -176,11 +177,12 @@ export default function PurchasesPage() {
           <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Novo pedido</Button>
         </>} />
       <div className="flex border-b border-base">
-        {([['pedidos', 'Pedidos de compra'], ['notas', 'Notas de fornecedores (SEFAZ)']] as const).map(([k, l]) => (
+        {([['pedidos', 'Pedidos de compra'], ['sugestao', 'Sugestão de compra'], ['notas', 'Notas de fornecedores (SEFAZ)']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={`border-b-2 px-4 py-2 text-sm ${tab === k ? 'border-brand font-medium text-brand' : 'border-transparent text-muted'}`}>{l}</button>
         ))}
       </div>
-      {tab === 'notas' ? <SupplierInbox /> : <Card>
+      {tab === 'sugestao' && <PurchaseSuggestions onCreated={(id) => { setTab('pedidos'); setOpenId(id); }} />}
+      {tab === 'notas' ? <SupplierInbox /> : tab === 'pedidos' && <Card>
         <div className="mb-3 flex flex-wrap gap-2">
           <Input className="max-w-xs" placeholder="Buscar fornecedor" value={list.q} onChange={(e) => list.setQ(e.target.value)} />
           <Select className="max-w-48" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Todas situações</option>{Object.entries(PO_STATUS).map(([s, l]) => <option key={s} value={s}>{l}</option>)}</Select>

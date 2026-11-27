@@ -21,10 +21,12 @@ import { AsaasIntegrationController, PaymentsController, WebhooksController } fr
 import { AsaasService } from './modules/payments/asaas.service';
 import { FocusCompaniesService } from './modules/fiscal/focus-companies';
 import { BillingController, PlatformBillingController, PlatformBillingWebhookController, PublicPlansController } from './modules/billing/billing.controller';
+import { ReferralsController, ReferralsService } from './modules/billing/referrals';
 import { BillingService } from './modules/billing/billing.service';
 import { MonitorService } from './modules/platform/monitor.service';
 import { RequestMetricsService } from './modules/platform/request-metrics.service';
 import { SiteEventsController, SiteMetricsService } from './modules/platform/site-metrics.service';
+import { NpsController, NpsService } from './modules/platform/nps';
 import { SecurityMonitorService } from './modules/platform/security-monitor';
 import { FilesController, FilesService } from './modules/files/files';
 import { WarehousesController } from './modules/stock/warehouses.controller';
@@ -60,6 +62,7 @@ import { OrdersController, PublicStoreController } from './modules/orders/orders
 import { OrdersService } from './modules/orders/orders.service';
 import { PlatformController } from './modules/platform/platform.controller';
 import { PurchasesController } from './modules/purchases/purchases.controller';
+import { PurchaseSuggestionsController } from './modules/purchases/suggestions';
 import { DashboardController, ReportsController } from './modules/reports/reports.controller';
 import { ReportsService } from './modules/reports/reports.service';
 import { SalesController } from './modules/sales/sales.controller';
@@ -95,14 +98,14 @@ class HealthController {
   controllers: [
     HealthController, AuthController, UsersController, RolesController, SettingsController,
     ApiKeysController, OutboundWebhooksController, PlatformApiAccessController, ProductsController, CategoriesController, PriceListsController, CustomersController, SuppliersController,
-    StockController, PurchasesController, CashController, SalesController, PaymentsController, WebhooksController,
+    StockController, PurchasesController, PurchaseSuggestionsController, CashController, SalesController, PaymentsController, WebhooksController,
     FinanceController, ReportsController, DashboardController, FiscalController, PlatformController,
-    LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, PublicPlansController, SiteEventsController, FilesController, OnboardingController, SampleDataController, AutomationsController, WarehousesController, CollectionController, DeliveriesController, FieldSalesController, AccountingController, DeliveryZonesController, PromotionsController, CommissionsController, LoyaltyController, ContainersController, AssetsController, LabelsController, InventoryCountController, TabsController, ReceivedInvoicesController,
+    LookupController, ReconciliationController, OrdersController, PublicStoreController, AsaasIntegrationController, BillingController, PlatformBillingController, PlatformBillingWebhookController, PublicPlansController, SiteEventsController, ReferralsController, NpsController, FilesController, OnboardingController, SampleDataController, AutomationsController, WarehousesController, CollectionController, DeliveriesController, FieldSalesController, AccountingController, DeliveryZonesController, PromotionsController, CommissionsController, LoyaltyController, ContainersController, AssetsController, LabelsController, InventoryCountController, TabsController, ReceivedInvoicesController,
     WhatsappIntegrationController, WhatsappController, WhatsappWebhookController, MercadoPagoIntegrationController, MercadoPagoOAuthController, MercadoPagoPlatformController, CardTerminalController, MercadoPagoWebhookController, IfoodIntegrationController, IfoodPlatformController, IfoodWebhookController,
   ],
   providers: [
     AuthService, MailService, ProvisioningService, PlanService, StockService, PricingService, FinanceService,
-    CashService, SalesService, PaymentsService, ReportsService, LookupService, BarcodeInfoService, ApiKeysService, WebhooksService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, MonitorService, RequestMetricsService, SiteMetricsService, SecurityMonitorService, FilesService, OnboardingService, AutomationsService, LifecycleService, SampleDataService,
+    CashService, SalesService, PaymentsService, ReportsService, LookupService, BarcodeInfoService, ApiKeysService, WebhooksService, ReconciliationService, OrdersService, AsaasService, FocusCompaniesService, BillingService, ReferralsService, MonitorService, RequestMetricsService, SiteMetricsService, NpsService, SecurityMonitorService, FilesService, OnboardingService, AutomationsService, LifecycleService, SampleDataService,
     WhatsappService, MercadoPagoService, IfoodService, CollectionService, DeliveriesService, FieldSalesService, AccountingService, DeliveryZonesService, PromotionsService, KitsService, CommissionsService, LoyaltyService, ContainersService, AssetsService, LabelsService, InventoryCountService, TabsService, ReceivedInvoicesService,
     { provide: PIX_PROVIDER, useFactory: pixProviderFactory },
     { provide: APP_GUARD, useClass: ThrottlerGuard },

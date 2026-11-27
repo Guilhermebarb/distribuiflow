@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { celebrateOnce, CountUp, DashboardSkeleton, Greeting } from '@/components/alive';
 import { DueBuckets, Donut, MoneyBars, MoneyLine } from '@/components/charts';
 import { OnboardingCard } from '@/components/onboarding';
+import { NpsPrompt } from '@/components/nps';
 import { useMe } from '@/components/providers';
 import { Card, DataTable, Empty, ErrorBox, Field, Input, PageHeader, Select, Stat, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -59,6 +60,7 @@ export default function DashboardPage() {
         {data ? (Number(data.kpis.salesTodayCount) ? <>Hoje já são <b>{num(data.kpis.salesTodayCount)} venda(s)</b>, somando <b>{brl(data.kpis.salesToday)}</b>. Bora vender mais!</> : 'Ainda sem vendas hoje. A primeira está chegando!') : 'Preparando os números do seu negócio…'}
       </Greeting>
       <OnboardingCard />
+      <NpsPrompt />
       <ErrorBox error={error} />
       {isLoading || !data ? <DashboardSkeleton /> : (
         <div className="space-y-4">

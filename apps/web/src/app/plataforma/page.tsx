@@ -1,12 +1,12 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Building2, LogOut, Mail, Plug, Tags } from 'lucide-react';
+import { Activity, Building2, LogOut, Mail, Plug, Smile, Tags } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { EmailSettingsCard } from '@/components/email-settings';
 import { PlatformAsaasCard } from '@/components/billing';
-import { HealthPanel } from '@/components/health';
+import { HealthPanel, NpsPanel } from '@/components/health';
 import { ApiAccessPlatformCard, CosmosPlatformCard, FocusPlatformCard } from '@/components/integrations';
 import { IfoodPlatformCard, MercadoPagoPlatformCard } from '@/components/channels';
 import { Logo } from '@/components/logo';
@@ -23,6 +23,7 @@ const TABS = [
   { key: 'email', label: 'E-mail do sistema', icon: Mail },
   { key: 'integracoes', label: 'Integrações', icon: Plug },
   { key: 'saude', label: 'Saúde', icon: Activity },
+  { key: 'satisfacao', label: 'Satisfação', icon: Smile },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -105,6 +106,7 @@ export default function PlatformPage() {
         </Card>}
         {tab === 'email' && <EmailSettingsCard />}
         {tab === 'saude' && <HealthPanel />}
+        {tab === 'satisfacao' && <NpsPanel />}
         {tab === 'integracoes' && <div className="space-y-4"><PlatformAsaasCard /><ApiAccessPlatformCard /><FocusPlatformCard /><CosmosPlatformCard /><MercadoPagoPlatformCard /><IfoodPlatformCard /></div>}
         {tab === 'planos' && <Card title="Planos comerciais (valores editáveis)">
           <DataTable rows={plans.data ?? []} columns={[

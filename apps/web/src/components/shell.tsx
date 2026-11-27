@@ -12,6 +12,7 @@ import { useMe, useModules, usePerm } from './providers';
 import { InstallAppButton } from './app-install';
 import { BillingBanner } from './billing';
 import { TermsGate } from './terms-gate';
+import { IdleLogout } from './idle-logout';
 import { Modal, Spinner } from './ui';
 
 type Mods = { counter: boolean; delivery: boolean; wholesale: boolean; field: boolean };
@@ -270,6 +271,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <GlobalSearch open={search} onClose={() => setSearch(false)} />
       <TermsGate />
+      <IdleLogout />
     </div>
   );
 }
