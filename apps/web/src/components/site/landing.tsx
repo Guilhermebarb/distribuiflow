@@ -369,14 +369,19 @@ export function Landing({ plans, appUrl, trialDays = 14, yearlyMonths = 10, foun
             <ul className="mt-3 space-y-2">
               <li><a href={whatsappSupport('Olá! Quero conhecer o DistribuiFlow.')} target="_blank" rel="noreferrer" className="hover:text-blue-600">WhatsApp {SUPPORT_WHATSAPP_LABEL}</a></li>
               <li><a href="mailto:suporte@distribuiflow.tech" className="hover:text-blue-600">suporte@distribuiflow.tech</a></li>
-              <li><a href={STATUS_PAGE_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-blue-600"><span className="h-2 w-2 rounded-full bg-green-500" />Status do sistema</a></li>
               <li><a href="/termos" className="hover:text-blue-600">Termos de uso</a></li>
               <li><a href="/privacidade" className="hover:text-blue-600">Política de privacidade</a></li>
               <li><a href="/tratamento-de-dados" className="hover:text-blue-600">Tratamento de dados (LGPD)</a></li>
             </ul>
           </div>
         </div>
-        <p className="border-t border-slate-200 py-5 text-center text-xs text-slate-500">© {new Date().getFullYear()} DistribuiFlow. Todos os direitos reservados.</p>
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-200 py-5 text-xs text-slate-500 sm:flex-row">
+          <p>© {new Date().getFullYear()} DistribuiFlow. Todos os direitos reservados.</p>
+          <a href={STATUS_PAGE_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-600 transition hover:border-green-300 hover:text-green-700">
+            <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-60 motion-reduce:hidden" /><span className="relative inline-flex h-2 w-2 rounded-full bg-green-500" /></span>
+            Status do sistema
+          </a>
+        </div>
       </footer>
     </div>
   );
