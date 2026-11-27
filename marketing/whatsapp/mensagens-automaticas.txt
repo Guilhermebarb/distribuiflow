@@ -1,0 +1,47 @@
+MENSAGENS AUTOMÁTICAS DO WHATSAPP BUSINESS — SUPORTE (61) 99365-2073
+Configurar no CELULAR: WhatsApp Business › ⋮ (ou Configurações) › Ferramentas comerciais.
+
+====================================================================
+1) MENSAGEM DE SAUDAÇÃO  (Ferramentas comerciais › Mensagem de saudação)
+   Enviar para: "Clientes novos" (ou "Todos" + sem conversa há 14 dias)
+====================================================================
+Oi! 👋 Aqui é o DistribuiFlow, o sistema para depósito, adega e distribuidora.
+Já vou te atender. Enquanto isso, me conta: você quer conhecer o sistema, tirar uma dúvida ou precisa de suporte?
+Teste grátis por 14 dias, sem cartão: distribuiflow.tech
+
+====================================================================
+2) MENSAGEM DE AUSÊNCIA  (Ferramentas comerciais › Mensagem de ausência)
+   Horário: "Fora do horário comercial"
+   (antes, em Perfil comercial › Horário: seg a sex 9h–18h, sáb 9h–12h)
+====================================================================
+Oi! Recebemos sua mensagem 🙂 Nosso atendimento é de segunda a sexta, das 9h às 18h, e sábado até o meio-dia. Respondemos assim que voltarmos.
+Se o caixa (PDV) estiver sem internet, pode continuar vendendo: tudo é enviado sozinho quando a conexão voltar.
+
+====================================================================
+3) RESPOSTAS RÁPIDAS  (Ferramentas comerciais › Respostas rápidas › +)
+   Na conversa, digite "/" e escolha o atalho.
+====================================================================
+Atalho: /caderno
+Entendo, a maioria começa assim. O DistribuiFlow resolve isso: o caixa fecha certinho, o estoque baixa sozinho a cada venda (mesmo comprando em caixa e vendendo em unidade), o fiado fica com limite e o caixa vende até sem internet. Dá para testar grátis por 14 dias. Quer que eu te mostre funcionando em 15 minutos, por chamada de vídeo?
+
+Atalho: /sistema
+Show! Qual vocês usam? Pergunto porque muita gente vem para o DistribuiFlow pelo que falta no sistema atual: controle de cascos, caixa que vende sem internet, pedidos do WhatsApp e do iFood num lugar só e nota de compra que entra sozinha. Tem algo que te incomoda no de hoje?
+
+Atalho: /preco
+Temos 3 planos: Essencial R$ 149/mês, Pro R$ 249/mês (com entregas, iFood e WhatsApp) e Business R$ 399/mês (com vendedor externo). Todos com 14 dias grátis, sem cartão. E estamos com a oferta de cliente fundador: 50% de desconto nas 3 primeiras mensalidades, só 5 vagas. Quer que eu reserve uma?
+
+Atalho: /link
+Claro! É só cadastrar aqui, leva 2 minutos e não pede cartão: distribuiflow.tech/?origem=whatsapp
+Se quiser, te ajudo a cadastrar os primeiros produtos por chamada de vídeo.
+
+Atalho: /depois
+Tranquilo! Qual o melhor dia e horário para eu te chamar rapidinho? Se preferir, te mando um vídeo de 30 segundos mostrando o sistema.
+
+Atalho: /obrigado
+Sem problema, obrigado pela atenção! Se um dia precisar organizar caixa e estoque, é só chamar aqui. Boas vendas! 🍻
+
+Atalho: /suporte
+Oi! Vou te ajudar. Me manda, por favor: 1) o nome da empresa no sistema, 2) o que aconteceu e 3) um print da tela, se der. Já vou olhando aqui.
+
+Atalho: /video
+Olha o sistema funcionando em 30 segundos: distribuiflow.tech/?origem=whatsapp (é só tocar em "Ver o sistema em 30 segundos", logo no começo da página).

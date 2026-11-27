@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   title: { default: 'DistribuiFlow', template: '%s · DistribuiFlow' },
   description: 'Gestão de depósitos e distribuidoras — PDV, pedidos, entregas, estoque e financeiro.',
   applicationName: 'DistribuiFlow',
+  // Verificação do domínio no portfólio da Meta (DistribuiFlow) — código público
+  verification: { other: { 'facebook-domain-verification': 'mi9pio5jvuix06vc5ijngp6zi7ihon' } },
   appleWebApp: { capable: true, title: 'DistribuiFlow', statusBarStyle: 'black-translucent' },
   icons: { apple: '/icons/apple-touch-icon.png' },
 };
