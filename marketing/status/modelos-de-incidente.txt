@@ -1,0 +1,88 @@
+MODELOS DE INCIDENTE — STATUSPAGE DO DISTRIBUIFLOW
+Onde cadastrar: Statuspage › Incidents › aba "Templates" › "Create template"
+(ou, na tela "Create incident", em "Apply template" › "Create a new template").
+Cada modelo: Template name (nome interno) · Incident title (título público) · Message (mensagem).
+Na hora de usar: Create incident › Apply template › escolher › marcar a etapa e os componentes › Create.
+
+====================================================================
+1) SISTEMA FORA DO AR
+====================================================================
+Template name:  Sistema fora do ar - Investigando
+Incident title: Sistema DistribuiFlow indisponível
+Message:
+Estamos verificando uma instabilidade que impede o acesso ao sistema. Nossa equipe já está atuando e traremos novidades em breve. Se você usa a frente de caixa, ela continua vendendo sem internet e envia as vendas quando o sistema voltar.
+
+Template name:  Sistema fora do ar - Identificado
+Incident title: Sistema DistribuiFlow indisponível
+Message:
+Identificamos a causa da indisponibilidade e estamos aplicando a correção. A frente de caixa continua vendendo sem internet e envia tudo quando o sistema voltar.
+
+Template name:  Sistema fora do ar - Monitorando
+Incident title: Sistema DistribuiFlow indisponível
+Message:
+O acesso ao sistema foi restabelecido. Seguimos monitorando para garantir que tudo continue funcionando normalmente.
+
+Template name:  Sistema fora do ar - Resolvido
+Incident title: Sistema DistribuiFlow indisponível
+Message:
+O problema foi resolvido e todos os serviços estão operando normalmente. As vendas feitas sem internet já foram enviadas. Pedimos desculpas pelo transtorno.
+
+====================================================================
+2) LENTIDÃO
+====================================================================
+Template name:  Lentidão - Investigando
+Incident title: Lentidão no sistema
+Message:
+Algumas telas podem estar mais lentas que o normal. Já estamos verificando a causa. O sistema segue funcionando.
+
+Template name:  Lentidão - Resolvido
+Incident title: Lentidão no sistema
+Message:
+A lentidão foi corrigida e o sistema voltou a responder normalmente.
+
+====================================================================
+3) IFOOD
+====================================================================
+Template name:  iFood - Investigando
+Incident title: Pedidos do iFood com atraso
+Message:
+Os pedidos do iFood podem estar chegando com atraso na Central de pedidos. Enquanto isso, confira os pedidos também no Gestor de Pedidos do iFood. Já estamos verificando.
+
+Template name:  iFood - Resolvido
+Incident title: Pedidos do iFood com atraso
+Message:
+Os pedidos do iFood voltaram a chegar normalmente na Central de pedidos.
+
+====================================================================
+4) NOTAS FISCAIS
+====================================================================
+Template name:  Notas fiscais - Investigando
+Incident title: Instabilidade na emissão de notas fiscais
+Message:
+A emissão de notas fiscais está instável. As vendas continuam sendo registradas normalmente, e as notas que não saírem poderão ser emitidas assim que o serviço voltar. Já estamos verificando.
+
+Template name:  Notas fiscais - Resolvido
+Incident title: Instabilidade na emissão de notas fiscais
+Message:
+A emissão de notas fiscais voltou ao normal. Se alguma nota ficou pendente, ela pode ser emitida agora pela tela de vendas.
+
+====================================================================
+5) PIX E BOLETO
+====================================================================
+Template name:  Pagamentos - Investigando
+Incident title: Instabilidade em Pix e boleto
+Message:
+A geração ou a confirmação de pagamentos por Pix e boleto pode estar com atraso. Pagamentos em dinheiro e cartão no caixa seguem normais. Já estamos verificando.
+
+Template name:  Pagamentos - Resolvido
+Incident title: Instabilidade em Pix e boleto
+Message:
+Pix e boleto voltaram a funcionar normalmente. Pagamentos feitos durante o período estão sendo confirmados.
+
+====================================================================
+6) MANUTENÇÃO PROGRAMADA  (usar em "Maintenances" › "Schedule maintenance")
+====================================================================
+Template name:  Manutenção programada
+Incident title: Manutenção programada
+Message:
+Faremos uma manutenção programada para melhorar o sistema. Durante esse período, o acesso pode ficar indisponível por alguns minutos. A frente de caixa continua vendendo sem internet.

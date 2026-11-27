@@ -2,6 +2,12 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-27 05:00 (fuso de Brasília) — Página de status, vídeo, páginas por segmento e medição do site
+- **Pedido:** página de status igual à da Condomob e confiável; depois "buscar melhorias" e fazer todas na ordem.
+- **Execução:** Atlassian Statuspage (distribuiflow.statuspage.io, plano grátis, fora do nosso servidor) com 9 componentes e 13 modelos de incidente em português (feitos pelo navegador, com autorização do usuário); UptimeRobot (2 monitores, 5 min) como medição automática. Commits 2b7d8d9…fea2e1f: link "Status do sistema" (selo no rodapé e Ajuda), vídeo de 30 s, páginas /sistema-para-adega, /sistema-para-deposito-de-bebidas e /sistema-para-distribuidora-de-bebidas (FAQPage), medição de visitas/origens/cadastros (site_metrics agregado; sem cookies, IP ou dados pessoais) com painel em Plataforma › Saúde.
+- **Pós-checagem:** CI e Imagens verdes; páginas, vídeo e sitemap 200; evento do site 204 (registro de teste apagado); app, site e renova 200.
+- **Pendências/riscos:** usuário: Search Console (TXT no Cloudflare) e Perfil da Empresa no Google. Depoimentos quando houver cliente real. Automação UptimeRobot→Statuspage exige plano pago (status manual por modelos).
+
 ## 2026-11-27 03:00 (fuso de Brasília) — Acessos e velocidade, imagens no GitHub e ajuste do PostgreSQL
 - **Pedido:** ver o volume de acesso do sistema e aplicar as melhorias 1 a 4.
 - **Pré-checagem:** servidor ocioso (1 vCPU, 1,3/3,8 GB RAM, disco 35%); 2 empresas; nenhum erro em 7 dias. Vigia interno (5 min) e externo do GitHub já existiam; o externo roda irregularmente (horas entre execuções).
