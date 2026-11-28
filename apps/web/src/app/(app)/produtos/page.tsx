@@ -14,6 +14,28 @@ import { api, download } from '@/lib/api';
 import { brl, date, num, parseDecimal, pct } from '@/lib/format';
 import { useAction, useList } from '@/lib/hooks';
 
+/** Dados fiscais próprios do produto (gás GLP: grupo da ANP). Tudo opcional, definido com o contador. */
+type Fx = { cfopNfce: string; cfopNfe: string; icms: string; isFuel: boolean; codigo: string; descricao: string; glp: string; gnn: string; gni: string; partida: string; kg: string };
+function fxFrom(fd: any, ncm?: string): Fx {
+  const a = fd?.anp;
+  const gas = !a && String(ncm ?? '').startsWith('2711');
+  return {
+    cfopNfce: fd?.cfopNfce ?? '', cfopNfe: fd?.cfopNfe ?? '', icms: fd?.icmsSituacaoTributaria ?? '', isFuel: !!a || gas,
+    codigo: a?.codigo ?? (gas ? '210203001' : ''), descricao: a?.descricao ?? (gas ? 'GLP' : ''),
+    glp: a?.percentualGlp ?? (gas ? '100' : ''), gnn: a?.percentualGasNaturalNacional ?? (gas ? '0' : ''), gni: a?.percentualGasNaturalImportado ?? (gas ? '0' : ''),
+    partida: a?.valorPartida ?? '', kg: a?.kgPorUnidade ?? '',
+  };
+}
+function fxBody(x: Fx) {
+  const dec = (v: string) => (v.trim() === '' ? null : v.replace(',', '.'));
+  const anp = x.isFuel && x.codigo ? {
+    codigo: x.codigo.replace(/\D/g, ''), descricao: x.descricao || 'GLP', percentualGlp: dec(x.glp), percentualGasNaturalNacional: dec(x.gnn),
+    percentualGasNaturalImportado: dec(x.gni), valorPartida: dec(x.partida), kgPorUnidade: dec(x.kg),
+  } : null;
+  const out = { cfopNfce: x.cfopNfce || null, cfopNfe: x.cfopNfe || null, icmsSituacaoTributaria: x.icms || null, anp };
+  return Object.values(out).some((v) => v) ? out : null;
+}
+
 type Unit = { code: string; name: string; factor: string; salePrice?: string; barcode?: string; forSale: boolean; forPurchase: boolean };
 const emptyForm = {
   sku: '', description: '', categoryId: '', brand: '', mainSupplierId: '', baseUnit: 'UN', costPrice: '0', salePrice: '0', wholesalePrice: '', wholesaleMinQty: '',
@@ -29,6 +51,9 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
       : emptyForm,
   );
   const [units, setUnits] = useState<Unit[]>([]);
+  const [fx, setFx] = useState<Fx>(() => fxFrom(product?.fiscalData, product?.ncm));
+  const [fxOpen, setFxOpen] = useState(() => !!product?.fiscalData || String(product?.ncm ?? '').startsWith('2711'));
+  const setX = (k: keyof Fx) => (e: any) => setFx({ ...fx, [k]: e.target.value });
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
   const [found, setFound] = useState<{ info: BarcodeInfo; photo: string | null } | null>(null);
   const [usePhoto, setUsePhoto] = useState(true);
@@ -58,6 +83,7 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
         baseUnit: f.baseUnit, costPrice: parseDecimal(String(f.costPrice)), salePrice: parseDecimal(String(f.salePrice)), wholesalePrice: dec(String(f.wholesalePrice)) ?? null,
         wholesaleMinQty: dec(String(f.wholesaleMinQty)) ?? null, minStock: parseDecimal(String(f.minStock)) || '0', maxStock: dec(String(f.maxStock)) ?? null,
         location: f.location || null, ncm: f.ncm || null, cest: f.cest || null, tracksLots: !!f.tracksLots,
+        fiscalData: fxBody(fx),
       };
       if (editing) return api(`/products/${product.id}`, { method: 'PATCH', body: { ...body, priceChangeReason: f.priceChangeReason || undefined } });
       const created = await api('/products', {
@@ -125,6 +151,29 @@ function ProductForm({ product, onClose }: { product?: any; onClose: () => void 
         </div>
         <label className="flex items-start gap-2 self-end pb-2 text-sm md:col-span-2"><input type="checkbox" className="mt-1" checked={!!f.tracksLots} onChange={(e) => setF({ ...f, tracksLots: e.target.checked })} /><span>Controla lote e validade<span className="block text-xs text-muted">Entradas pedem lote e validade; as vendas saem do lote que vence primeiro.</span></span></label>
         <Field label="CEST"><Input value={f.cest} onChange={set('cest')} /></Field>
+        <div className="rounded-lg border border-base p-3 md:col-span-2">
+          <button type="button" className="text-sm font-medium text-brand hover:underline" onClick={() => { if (!fxOpen && String(f.ncm).startsWith('2711') && !fx.isFuel) setFx(fxFrom(null, f.ncm)); setFxOpen(!fxOpen); }}>
+            {fxOpen ? '▾' : '▸'} Fiscal só deste produto (gás de cozinha, CFOP ou CST diferente)
+          </button>
+          {fxOpen && (
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
+              <p className="text-xs text-muted md:col-span-3">Preencha com o contador. Em branco, vale a configuração geral (Configurações › Fiscal).</p>
+              <Field label="CFOP na NFC-e"><Input inputMode="numeric" placeholder="ex.: 5656" value={fx.cfopNfce} onChange={setX('cfopNfce')} /></Field>
+              <Field label="CFOP na NF-e"><Input inputMode="numeric" value={fx.cfopNfe} onChange={setX('cfopNfe')} /></Field>
+              <Field label="CST/CSOSN do ICMS"><Input inputMode="numeric" value={fx.icms} onChange={setX('icms')} /></Field>
+              <label className="flex items-center gap-2 text-sm md:col-span-3"><input type="checkbox" checked={fx.isFuel} onChange={(e) => setFx(e.target.checked ? { ...fxFrom(null, '2711'), cfopNfce: fx.cfopNfce, cfopNfe: fx.cfopNfe, icms: fx.icms, isFuel: true } : { ...fx, isFuel: false })} /> É combustível (gás de cozinha GLP): a nota leva o grupo da ANP</label>
+              {fx.isFuel && <>
+                <Field label="Código ANP" hint="GLP = 210203001"><Input inputMode="numeric" value={fx.codigo} onChange={setX('codigo')} /></Field>
+                <Field label="Descrição ANP"><Input value={fx.descricao} onChange={setX('descricao')} /></Field>
+                <Field label="Quilos por unidade" hint="P13 = 13, P45 = 45"><Input inputMode="decimal" value={fx.kg} onChange={setX('kg')} /></Field>
+                <Field label="% GLP"><Input inputMode="decimal" value={fx.glp} onChange={setX('glp')} /></Field>
+                <Field label="% gás natural nacional"><Input inputMode="decimal" value={fx.gnn} onChange={setX('gnn')} /></Field>
+                <Field label="% gás natural importado"><Input inputMode="decimal" value={fx.gni} onChange={setX('gni')} /></Field>
+                <Field label="Valor de partida (R$)" hint="Obrigatório para GLP: peça ao contador"><Input inputMode="decimal" value={fx.partida} onChange={setX('partida')} /></Field>
+              </>}
+            </div>
+          )}
+        </div>
         {editing && <Field label="Motivo da alteração de preço" className="md:col-span-2"><Input value={f.priceChangeReason} onChange={set('priceChangeReason')} /></Field>}
       </div>
 

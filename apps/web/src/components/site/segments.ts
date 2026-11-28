@@ -149,7 +149,7 @@ export const GAS: SegmentContent = {
   faq: [
     { q: 'O sistema separa troca e venda completa?', a: 'Sim. Na troca, o cliente entrega o vazio e ele entra no seu estoque de vazios. Na venda completa, o vasilhame é vendido junto e o cliente fica com ele, sem dívida de casco.' },
     { q: 'Consigo saber quantos vazios tenho para devolver ao distribuidor?', a: 'Sim. O sistema mostra cheios e vazios por tipo de botijão e você registra quando o caminhão leva os vazios.' },
-    { q: 'Emite nota fiscal do gás?', a: 'A nota do gás (GLP) tem campos próprios da ANP e está em desenvolvimento. Por enquanto, o sistema bloqueia a emissão para não gerar nota errada; as demais vendas emitem NFC-e e NF-e normalmente.' },
+    { q: 'Emite nota fiscal do gás?', a: 'Sim. A nota do gás (GLP) sai com os campos exigidos pela ANP (código do produto, percentuais e valor de partida), configurados no cadastro do produto junto com o seu contador. Sem esses dados, o sistema não deixa emitir, para não sair nota errada.' },
     { q: 'Funciona no celular?', a: 'Sim. Funciona no navegador do computador, do tablet ou do celular, e dá para instalar como aplicativo.' },
     { q: 'Quanto custa?', a: 'Os planos começam em R$ 149 por mês, e dá para testar grátis por 14 dias, sem cartão de crédito.' },
   ],

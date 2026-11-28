@@ -27,6 +27,20 @@ export interface FiscalRules {
   cofinsSituacaoTributaria?: string;
 }
 
+/** Dados fiscais do produto (ver productFiscalSchema no cadastro de produtos). */
+export interface ProductFiscal {
+  cfopNfce?: string | null;
+  cfopNfe?: string | null;
+  icmsSituacaoTributaria?: string | null;
+  anp?: {
+    codigo: string; descricao: string;
+    percentualGlp?: string | null; percentualGasNaturalNacional?: string | null; percentualGasNaturalImportado?: string | null;
+    valorPartida?: string | null; kgPorUnidade?: string | null;
+  } | null;
+}
+export const GLP_ANP = '210203001';
+const fiscalOf = (v: unknown): ProductFiscal => (v && typeof v === 'object' ? (v as ProductFiscal) : {});
+
 export function missingRules(r: FiscalRules | null | undefined, type: 'NFE' | 'NFCE') {
   const need: [keyof FiscalRules, string][] = [
     ['naturezaOperacao', 'Natureza da operação'],
@@ -140,9 +154,9 @@ const n2 = (v: any) => D(v).toFixed(2);
 interface BuildInput {
   type: 'NFE' | 'NFCE';
   rules: FiscalRules;
-  company: { document: string | null; stateRegistration?: string | null };
+  company: { document: string | null; stateRegistration?: string | null; state?: string | null };
   sale: { total: any; deliveryFee: any; serviceFee?: any; creditTotal?: any; items: { productId: string; description: string; unitCode: string; quantity: any; unitPrice: any; discount: any; total: any }[]; payments: { methodCode: string; amount: any; status: string }[] };
-  products: Map<string, { ncm: string | null; cest: string | null; sku?: string | null }>;
+  products: Map<string, { ncm: string | null; cest: string | null; sku?: string | null; description?: string | null; fiscalData?: unknown }>;
   customer?: { type?: string; name: string; document: string | null; stateRegistration: string | null; email: string | null; phone?: string | null; street: string | null; number: string | null; district: string | null; city: string | null; state: string | null; zipCode: string | null } | null;
 }
 
@@ -158,10 +172,20 @@ export function buildFocusPayload(i: BuildInput) {
   if (missing.length) problems.push(`Parametrização fiscal: ${missing.join(', ')} (Configurações › Fiscal, com o contador)`);
   const noNcm = i.sale.items.filter((it) => !digits(i.products.get(it.productId)?.ncm));
   if (noNcm.length) problems.push(`NCM nos produtos: ${noNcm.map((x) => x.description).slice(0, 5).join(', ')}`);
-  // Gás de cozinha (GLP, NCM 2711): a nota exige o grupo de combustível (código ANP, % de GLP, valor de partida),
-  // que ainda não é montado aqui. Melhor não emitir do que emitir nota que a SEFAZ rejeita.
-  const glp = i.sale.items.filter((it) => digits(i.products.get(it.productId)?.ncm).startsWith('2711'));
-  if (glp.length) problems.push(`Nota de gás (GLP) ainda não disponível no sistema: ${glp.map((x) => x.description).slice(0, 3).join(', ')}. Emita esta nota pelo emissor do contador por enquanto.`);
+  // Gás de cozinha (GLP, NCM 2711): a SEFAZ exige o grupo de combustível (código ANP 210203001, percentuais e
+  // valor de partida). Sem esses dados no produto, não emite (melhor do que nota rejeitada).
+  for (const it of i.sale.items) {
+    const p = i.products.get(it.productId);
+    const anp = fiscalOf(p?.fiscalData).anp;
+    if (!digits(p?.ncm).startsWith('2711') && !anp) continue;
+    if (!anp?.codigo) { problems.push(`Dados da ANP no produto "${it.description}" (Produtos › Fiscal, com o contador)`); continue; }
+    if (anp.codigo === GLP_ANP) {
+      if (anp.valorPartida == null || anp.valorPartida === '') problems.push(`Valor de partida do GLP no produto "${it.description}" (Produtos › Fiscal, com o contador)`);
+      const pct = D(anp.percentualGlp ?? 0).plus(anp.percentualGasNaturalNacional ?? 0).plus(anp.percentualGasNaturalImportado ?? 0);
+      if (!pct.equals(100)) problems.push(`Percentuais do gás no produto "${it.description}" devem somar 100% (hoje: ${pct.toString()}%)`);
+    }
+    if (!/^[A-Z]{2}$/.test(String(i.company.state ?? ''))) problems.push('UF da empresa (Configurações › Empresa), usada na nota de combustível');
+  }
 
   // Desconto total (itens + venda) rateado proporcionalmente; o último item absorve o arredondamento.
   const gross = i.sale.items.map((it) => D(it.quantity).times(it.unitPrice).toDecimalPlaces(2));
@@ -190,27 +214,44 @@ export function buildFocusPayload(i: BuildInput) {
     svcAllocated = svcAllocated.plus(itemSvc);
     const outras = (i.type === 'NFE' ? D(0) : itemFee).plus(itemSvc);
     const qty = D(it.quantity).toFixed(4);
+    const fx = fiscalOf(p?.fiscalData);
+    const anp = fx.anp;
+    // Combustível: unidade tributável em kg quando o produto informa os quilos por unidade (botijão P13 = 13 kg).
+    const kg = anp?.kgPorUnidade && D(anp.kgPorUnidade).gt(0) ? D(anp.kgPorUnidade) : null;
+    const trib = kg
+      ? { unidade_tributavel: 'KG', quantidade_tributavel: D(it.quantity).times(kg).toFixed(4), valor_unitario_tributavel: D(it.unitPrice).dividedBy(kg).toFixed(10) }
+      : { unidade_tributavel: it.unitCode.slice(0, 6), quantidade_tributavel: qty, valor_unitario_tributavel: D(it.unitPrice).toFixed(4) };
+    const comb = anp?.codigo ? {
+      combustivel_codigo_anp: anp.codigo,
+      combustivel_descricao_anp: anp.descricao.slice(0, 95),
+      combustivel_sigla_uf: String(i.company.state ?? '').toUpperCase(),
+      ...(anp.codigo === GLP_ANP ? {
+        combustivel_percentual_glp: D(anp.percentualGlp ?? 0).toFixed(4),
+        combustivel_percentual_gas_natural_nacional: D(anp.percentualGasNaturalNacional ?? 0).toFixed(4),
+        combustivel_percentual_gas_natural_importado: D(anp.percentualGasNaturalImportado ?? 0).toFixed(4),
+        combustivel_valor_partida: D(anp.valorPartida ?? 0).toFixed(2),
+      } : {}),
+    } : {};
     return {
       numero_item: idx + 1,
       codigo_produto: (p?.sku || it.productId).slice(0, 60),
       descricao: it.description.slice(0, 120),
       codigo_ncm: digits(p?.ncm),
       ...(digits(p?.cest) ? { cest: digits(p?.cest) } : {}),
-      cfop: i.type === 'NFCE' ? i.rules.cfopNfce : i.rules.cfopNfe,
+      cfop: (i.type === 'NFCE' ? fx.cfopNfce : fx.cfopNfe) || (i.type === 'NFCE' ? i.rules.cfopNfce : i.rules.cfopNfe),
       unidade_comercial: it.unitCode.slice(0, 6),
-      unidade_tributavel: it.unitCode.slice(0, 6),
       quantidade_comercial: qty,
-      quantidade_tributavel: qty,
       valor_unitario_comercial: D(it.unitPrice).toFixed(4),
-      valor_unitario_tributavel: D(it.unitPrice).toFixed(4),
+      ...trib,
       valor_bruto: gross[idx].toFixed(2),
       ...(disc.gt(0) ? { valor_desconto: disc.toFixed(2) } : {}),
       ...(i.type === 'NFE' && itemFee.gt(0) ? { valor_frete: itemFee.toFixed(2) } : {}),
       ...(outras.gt(0) ? { valor_outras_despesas: outras.toFixed(2) } : {}),
       icms_origem: i.rules.icmsOrigem,
-      icms_situacao_tributaria: i.rules.icmsSituacaoTributaria,
+      icms_situacao_tributaria: fx.icmsSituacaoTributaria || i.rules.icmsSituacaoTributaria,
       ...(i.rules.pisSituacaoTributaria ? { pis_situacao_tributaria: i.rules.pisSituacaoTributaria } : {}),
       ...(i.rules.cofinsSituacaoTributaria ? { cofins_situacao_tributaria: i.rules.cofinsSituacaoTributaria } : {}),
+      ...comb,
     };
   });
 

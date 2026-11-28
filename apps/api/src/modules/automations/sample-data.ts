@@ -127,6 +127,8 @@ export class SampleDataService {
             baseUnit: 'UN', costPrice: p.cost, salePrice: p.price, minStock: Math.ceil(p.stock / 4), ncm: p.ncm,
             containerTypeId: p.carries ? types.get(p.carries) : null, containerQty: p.carries ? 1 : 0,
             containerSaleTypeId: p.sells ? types.get(p.sells) : null,
+            // Gás: grupo da ANP já preenchido; o valor de partida fica para o contador (sem ele, a nota não sai).
+            ...(p.ncm.startsWith('2711') ? { fiscalData: { anp: { codigo: '210203001', descricao: 'GLP', percentualGlp: '100', percentualGasNaturalNacional: '0', percentualGasNaturalImportado: '0', kgPorUnidade: p.sku === 'GAS-P45' ? '45' : '13' } } } : {}),
             units: { create: [{ tenantId, code: 'UN', name: 'Unidade', factor: 1 }] },
           },
         });

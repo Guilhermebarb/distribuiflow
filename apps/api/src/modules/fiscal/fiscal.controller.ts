@@ -206,7 +206,7 @@ export class FiscalController {
     const sale = await this.prisma.sale.findFirst({ where: { id: body.saleId, tenantId: ctx.tenantId }, include: { items: true, payments: true, customer: true } });
     if (!sale) throw new NotFound('Venda');
     if (sale.status !== 'COMPLETED') throw new BusinessError('SALE_NOT_COMPLETED', 'Venda não concluída');
-    const products = await this.prisma.product.findMany({ where: { tenantId: ctx.tenantId, id: { in: sale.items.map((i) => i.productId) } }, select: { id: true, ncm: true, cest: true, sku: true } });
+    const products = await this.prisma.product.findMany({ where: { tenantId: ctx.tenantId, id: { in: sale.items.map((i) => i.productId) } }, select: { id: true, ncm: true, cest: true, sku: true, fiscalData: true } });
     const focus = await this.focusFor(ctx.tenantId);
     if (!focus) return this.issueTest(ctx, settings.environment, sale.id, body.type, products);
     await this.plans.assertFeature(ctx.tenantId, 'integrations');

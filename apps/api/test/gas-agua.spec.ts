@@ -79,11 +79,44 @@ describe('Gás e água', () => {
     expect((await other.api.post(`/containers/types/${types.P13}/stock`, { kind: 'PURCHASE', quantity: '1' })).status).toBe(404);
   });
 
-  it('nota fiscal de gás (GLP) fica bloqueada até o grupo de combustível existir', () => {
-    expect(() => buildFocusPayload({
-      type: 'NFCE', rules: {} as any, company: { document: '11222333000181' },
-      sale: { total: '120', deliveryFee: '0', items: [{ productId: 'p', description: 'Gás P13', unitCode: 'UN', quantity: '1', unitPrice: '120', discount: '0', total: '120' }], payments: [{ methodCode: '01', amount: '120', status: 'CONFIRMED' }] },
-      products: new Map([['p', { ncm: '27111910', cest: null }]]),
-    })).toThrow(/GLP/);
+  const glpInput = (fiscalData: any, extra: any = {}) => ({
+    type: 'NFCE' as const, rules: { naturezaOperacao: 'Venda', cfopNfce: '5102', icmsOrigem: '0', icmsSituacaoTributaria: '102' }, company: { document: '11222333000181', state: 'DF' },
+    sale: { total: '120', deliveryFee: '0', items: [{ productId: 'p', description: 'Gás P13', unitCode: 'UN', quantity: '2', unitPrice: '60', discount: '0', total: '120' }], payments: [{ methodCode: '01', amount: '120', status: 'CONFIRMED' }] },
+    products: new Map([['p', { ncm: '27111910', cest: null, fiscalData }]]), ...extra,
+  });
+
+  it('nota de gás: sem dados da ANP ou sem valor de partida não emite', () => {
+    expect(() => buildFocusPayload(glpInput(null))).toThrow(/Dados da ANP/);
+    expect(() => buildFocusPayload(glpInput({ anp: { codigo: '210203001', descricao: 'GLP', percentualGlp: '100' } }))).toThrow(/Valor de partida/);
+    expect(() => buildFocusPayload(glpInput({ anp: { codigo: '210203001', descricao: 'GLP', percentualGlp: '90', valorPartida: '5' } }))).toThrow(/somar 100%/);
+  });
+
+  it('nota de gás: grupo de combustível, kg como unidade tributável e CFOP/CST do produto', () => {
+    const pl: any = buildFocusPayload(glpInput({
+      cfopNfce: '5656', icmsSituacaoTributaria: '500',
+      anp: { codigo: '210203001', descricao: 'GLP', percentualGlp: '100', percentualGasNaturalNacional: '0', percentualGasNaturalImportado: '0', valorPartida: '4.50', kgPorUnidade: '13' },
+    }));
+    expect(pl.items[0]).toMatchObject({
+      cfop: '5656', icms_situacao_tributaria: '500',
+      unidade_comercial: 'UN', quantidade_comercial: '2.0000', valor_unitario_comercial: '60.0000',
+      unidade_tributavel: 'KG', quantidade_tributavel: '26.0000', valor_unitario_tributavel: '4.6153846154',
+      combustivel_codigo_anp: '210203001', combustivel_descricao_anp: 'GLP', combustivel_sigla_uf: 'DF',
+      combustivel_percentual_glp: '100.0000', combustivel_percentual_gas_natural_nacional: '0.0000', combustivel_valor_partida: '4.50',
+    });
+    // Produto comum continua com a parametrização geral
+    const water: any = buildFocusPayload(glpInput(null, { products: new Map([['p', { ncm: '22011000', cest: null }]]) }));
+    expect(water.items[0]).toMatchObject({ cfop: '5102', icms_situacao_tributaria: '102', unidade_tributavel: 'UN' });
+    expect(water.items[0].combustivel_codigo_anp).toBeUndefined();
+  });
+
+  it('produto guarda os dados fiscais do gás', async () => {
+    const fd = { cfopNfce: '5656', anp: { codigo: '210203001', descricao: 'GLP', percentualGlp: '100', valorPartida: '4.5', kgPorUnidade: '13' } };
+    let r = await api.patch(`/products/${ids['GAS-P13']}`, { fiscalData: fd });
+    expect(r.status).toBe(200);
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: ids['GAS-P13'] } })).fiscalData).toMatchObject(fd);
+    r = await api.patch(`/products/${ids['GAS-P13']}`, { fiscalData: { anp: { codigo: '123', descricao: 'GLP' } } });
+    expect(r.status).toBe(400);
+    r = await api.patch(`/products/${ids['GAS-P13']}`, { fiscalData: null });
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: ids['GAS-P13'] } })).fiscalData).toBeNull();
   });
 });

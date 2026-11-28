@@ -27,6 +27,27 @@ const unitSchema = z.object({
   salePrice: zNonNegDecimal.nullish(),
   barcode: z.string().max(30).optional(),
 });
+/**
+ * Dados fiscais do produto (sobrepõem a parametrização geral só neste item, definidos com o contador):
+ *  - CFOP e CST/CSOSN próprios (ex.: gás de cozinha com ICMS monofásico);
+ *  - grupo de combustível da ANP (gás GLP: código 210203001, percentuais e valor de partida; unidade tributável em kg).
+ */
+export const productFiscalSchema = z.object({
+  cfopNfce: z.string().regex(/^\d{4}$/, 'CFOP com 4 dígitos').nullish(),
+  cfopNfe: z.string().regex(/^\d{4}$/, 'CFOP com 4 dígitos').nullish(),
+  icmsSituacaoTributaria: z.string().regex(/^\d{2,3}$/, 'CST/CSOSN com 2 ou 3 dígitos').nullish(),
+  anp: z.object({
+    codigo: z.string().regex(/^\d{9}$/, 'Código ANP com 9 dígitos'),
+    descricao: z.string().trim().min(2).max(95),
+    percentualGlp: zNonNegDecimal.nullish(),
+    percentualGasNaturalNacional: zNonNegDecimal.nullish(),
+    percentualGasNaturalImportado: zNonNegDecimal.nullish(),
+    valorPartida: zNonNegDecimal.nullish(),
+    /** Quilos por unidade vendida (botijão P13 = 13): a nota usa kg como unidade tributável. */
+    kgPorUnidade: zNonNegDecimal.nullish(),
+  }).nullish(),
+}).nullish().transform((v) => (v === null ? Prisma.DbNull : v));
+
 const productBase = {
   sku: z.string().min(1).max(40),
   description: z.string().min(2).max(200),
@@ -44,6 +65,7 @@ const productBase = {
   ncm: z.string().regex(/^\d{8}$/, 'NCM deve ter 8 dígitos').nullish(),
   cest: z.string().max(10).nullish(),
   fiscalOrigin: z.string().max(2).nullish(),
+  fiscalData: productFiscalSchema,
   tracksLots: z.boolean().optional(),
   // Link externo (https) ou foto enviada pelo sistema (/api/files/...)
   imageUrl: z.string().max(500).refine((v) => /^https?:\/\//.test(v) || v.startsWith('/api/files/'), 'Endereço de imagem inválido').nullish(),
