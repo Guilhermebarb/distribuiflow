@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-28 (Brasília) — Módulo Gás e Água, fase 3 (nota do GLP)
+- **Pedido:** "Fase 3".
+- **Pré-checagem:** campos de combustível conferidos na documentação da Focus NFe (combustivel_codigo_anp, _descricao_anp, _percentual_glp, _percentual_gas_natural_nacional/_importado, _valor_partida, _sigla_uf); a doc não confirma explicitamente o grupo na NFC-e.
+- **Execução:** commit 6a33660 — products.fiscalData (CFOP/CST do item + grupo ANP, sem migração: coluna já existia); payload com grupo de combustível e unidade tributável em kg; bloqueios com motivo; seção fiscal na tela de produto; pacote de exemplo com ANP.
+- **Pós-checagem:** 48 suítes / 270 testes locais ok; CI verde; app, site e renova 200.
+- **Pendências/riscos:** NÃO testado na SEFAZ: validar uma NFC-e de P13 em homologação da Focus com um contador (valor de partida, CST/CSOSN do monofásico, eventuais campos de ICMS monofásico retido) antes de usar em produção.
+
 ## 2026-11-28 (Brasília) — Módulo Gás e Água, fase 2 ("Chamar hoje")
 - **Pedido:** "Sim, fase 2".
 - **Pré-checagem:** produção em 358e61c.
