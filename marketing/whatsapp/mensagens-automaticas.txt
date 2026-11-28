@@ -25,7 +25,7 @@ Atalho: /caderno
 Entendo, a maioria começa assim. O DistribuiFlow resolve isso: o caixa fecha certinho, o estoque baixa sozinho a cada venda (mesmo comprando em caixa e vendendo em unidade), o fiado fica com limite e o caixa vende até sem internet. Dá para testar grátis por 14 dias. Quer que eu te mostre funcionando em 15 minutos, por chamada de vídeo?
 
 Atalho: /sistema
-Show! Qual vocês usam? Pergunto porque muita gente vem para o DistribuiFlow pelo que falta no sistema atual: controle de cascos, caixa que vende sem internet, pedidos do WhatsApp e do iFood num lugar só e nota de compra que entra sozinha. Tem algo que te incomoda no de hoje?
+Show! Qual vocês usam? Pergunto porque muita gente vem para o DistribuiFlow pelo que falta no sistema atual: controle de cascos, caixa que vende sem internet, pedidos do WhatsApp e do iFood num lugar só e nota de compra que entra sozinha. E se um dia quiser trocar, a gente traz seus produtos, clientes, estoque e fiado para cá, sem custo e sem perder nada. Tem algo que te incomoda no de hoje?
 
 Atalho: /preco
 Temos 3 planos: Essencial R$ 149/mês, Pro R$ 249/mês (com entregas, iFood e WhatsApp) e Business R$ 399/mês (com vendedor externo). Todos com 14 dias grátis, sem cartão. E estamos com a oferta de cliente fundador: 50% de desconto nas 3 primeiras mensalidades, só 5 vagas. Quer que eu reserve uma?
@@ -45,3 +45,6 @@ Oi! Vou te ajudar. Me manda, por favor: 1) o nome da empresa no sistema, 2) o qu
 
 Atalho: /video
 Olha o sistema funcionando em 30 segundos: distribuiflow.tech/?origem=whatsapp (é só tocar em "Ver o sistema em 30 segundos", logo no começo da página).
+
+Atalho: /migracao
+Você não perde nada trocando de sistema: exporte as planilhas do sistema atual (produtos, clientes, estoque, fiado) e a gente traz tudo para o DistribuiFlow junto com você, sem custo. Quer marcar 20 minutos por chamada de vídeo para fazermos juntos?

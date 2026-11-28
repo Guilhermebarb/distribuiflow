@@ -30,6 +30,7 @@ export const ADEGA: SegmentContent = {
     'Etiquetas de gôndola e de preço',
   ],
   faq: [
+    { q: 'Já uso outro sistema. Consigo trazer meus dados?', a: 'Sim. Produtos, clientes, fornecedores, estoque, fiado e cascos vêm das planilhas do sistema atual, e a gente ajuda na migração sem custo. Só o histórico de vendas antigas fica no sistema anterior.' },
     { q: 'O DistribuiFlow serve para adega pequena?', a: 'Sim. O plano Essencial atende adegas com até 2 usuários, com caixa, estoque, financeiro e controle de cascos. Dá para crescer de plano quando precisar.' },
     { q: 'Preciso de computador?', a: 'Não necessariamente. O sistema funciona no navegador do computador, do tablet ou do celular, e dá para instalar como aplicativo.' },
     { q: 'O caixa funciona se a internet cair?', a: 'Sim. O caixa continua vendendo sem internet e envia as vendas automaticamente quando a conexão volta.' },
@@ -69,6 +70,7 @@ export const DEPOSITO: SegmentContent = {
     'Financeiro: contas a pagar e receber',
   ],
   faq: [
+    { q: 'Já uso outro sistema. Consigo trazer meus dados?', a: 'Sim. Produtos, clientes, fornecedores, estoque, fiado e cascos vêm das planilhas do sistema atual, e a gente ajuda na migração sem custo. Só o histórico de vendas antigas fica no sistema anterior.' },
     { q: 'Como funciona o controle de cascos?', a: 'Cada venda com retornável registra os cascos que o cliente levou. Na devolução, o saldo é atualizado, e você vê quem está devendo vasilhame.' },
     { q: 'A nota de compra entra sozinha?', a: 'Sim. As notas emitidas contra o seu CNPJ chegam da SEFAZ e você dá entrada no estoque com poucos cliques, sem digitar item por item.' },
     { q: 'Dá para vender no atacado e no varejo?', a: 'Sim. Você cria tabelas de preço por cliente ou por quantidade, e o sistema aplica o preço certo na venda.' },
@@ -108,6 +110,7 @@ export const DISTRIBUIDORA: SegmentContent = {
     'API e webhooks para integrar com outros sistemas',
   ],
   faq: [
+    { q: 'Já uso outro sistema. Consigo trazer meus dados?', a: 'Sim. Produtos, clientes, fornecedores, estoque, fiado e cascos vêm das planilhas do sistema atual, e a gente ajuda na migração sem custo. Só o histórico de vendas antigas fica no sistema anterior.' },
     { q: 'Tem app para vendedor externo?', a: 'Sim, no plano Business: o vendedor tira pedido no celular, vê a carteira de clientes e acompanha as metas. O pedido cai direto no escritório.' },
     { q: 'Quantos usuários posso ter?', a: 'O plano Business permite até 15 usuários, entre escritório, caixa, vendedores e entregadores.' },
     { q: 'Integra com meu site ou outro sistema?', a: 'Sim. Temos API e avisos automáticos (webhooks) para ligar loja virtual, ERP ou BI ao DistribuiFlow.' },
@@ -147,6 +150,7 @@ export const GAS: SegmentContent = {
     'Pix e boleto integrados',
   ],
   faq: [
+    { q: 'Já uso outro sistema. Consigo trazer meus dados?', a: 'Sim. Produtos, clientes, fornecedores, estoque, fiado e cascos vêm das planilhas do sistema atual, e a gente ajuda na migração sem custo. Só o histórico de vendas antigas fica no sistema anterior.' },
     { q: 'O sistema separa troca e venda completa?', a: 'Sim. Na troca, o cliente entrega o vazio e ele entra no seu estoque de vazios. Na venda completa, o vasilhame é vendido junto e o cliente fica com ele, sem dívida de casco.' },
     { q: 'Consigo saber quantos vazios tenho para devolver ao distribuidor?', a: 'Sim. O sistema mostra cheios e vazios por tipo de botijão e você registra quando o caminhão leva os vazios.' },
     { q: 'Emite nota fiscal do gás?', a: 'Sim. A nota do gás (GLP) sai com os campos exigidos pela ANP (código do produto, percentuais e valor de partida), configurados no cadastro do produto junto com o seu contador. Sem esses dados, o sistema não deixa emitir, para não sair nota errada.' },
@@ -186,6 +190,7 @@ export const AGUA: SegmentContent = {
     'Nota fiscal (NFC-e e NF-e)',
   ],
   faq: [
+    { q: 'Já uso outro sistema. Consigo trazer meus dados?', a: 'Sim. Produtos, clientes, fornecedores, estoque, fiado e cascos vêm das planilhas do sistema atual, e a gente ajuda na migração sem custo. Só o histórico de vendas antigas fica no sistema anterior.' },
     { q: 'Consigo controlar os galões de cada cliente?', a: 'Sim. No caixa, cada venda registra quantos galões o cliente levou e quantos vazios devolveu; o que faltar fica no saldo dele.' },
     { q: 'E o bebedouro emprestado?', a: 'O comodato controla equipamentos emprestados (bebedouro, suporte) com termo para assinar e consumo mínimo opcional.' },
     { q: 'Funciona no celular?', a: 'Sim. Funciona no navegador do computador, do tablet ou do celular, e dá para instalar como aplicativo.' },

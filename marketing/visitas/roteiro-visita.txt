@@ -49,6 +49,7 @@ FECHAMENTO
 OBJEÇÕES COMUNS
 ====================================================================
   "Já tenho sistema"  → "Qual? O que te incomoda nele?" (mostre só o que falta no dele)
+                        → "Se trocar, a gente traz seus produtos, clientes, estoque e fiado, sem custo."
   "É caro"            → "R$ 149/mês, menos de R$ 5 por dia. Quanto some no estoque por mês sem controle?"
   "Não sei mexer"     → "Eu cadastro os primeiros produtos com você. É no celular, igual WhatsApp."
   "Vou pensar"        → "Claro. Posso te chamar quinta pra saber o que achou?" (marque o dia)

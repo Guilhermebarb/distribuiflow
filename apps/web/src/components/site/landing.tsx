@@ -87,7 +87,7 @@ const DIFFS = [
 
 const STEPS = [
   { n: '1', title: 'Cadastre sua empresa', text: 'Leva 2 minutos. Não pedimos cartão de crédito.' },
-  { n: '2', title: 'Coloque seus produtos', text: 'Um a um ou de uma vez, importando a sua planilha.' },
+  { n: '2', title: 'Coloque seus produtos', text: 'Importe sua planilha ou traga tudo do sistema antigo: produtos, clientes, estoque e fiado. Ajudamos sem custo.' },
   { n: '3', title: 'Comece a vender', text: 'Abra o caixa e venda. Ative pedidos, entregas e nota fiscal quando quiser.' },
 ];
 
@@ -96,7 +96,7 @@ const FAQ = [
   ['E se a internet cair?', 'O PDV continua vendendo: os produtos e preços ficam guardados no computador do caixa, e as vendas são registradas no sistema automaticamente quando a conexão volta.'],
   ['Emite nota fiscal?', 'Sim, NFC-e e NF-e, nos planos Pro e Business. Para emitir, a empresa precisa do certificado digital (A1) e do cadastro na SEFAZ do seu estado.'],
   ['Funciona com iFood e WhatsApp?', 'Sim. Os pedidos do iFood e as mensagens do WhatsApp oficial da empresa chegam na Central de pedidos, junto com o link de pedidos próprio.'],
-  ['Consigo trazer meus produtos de outro sistema?', 'Sim. Basta exportar uma planilha do sistema atual e importar no DistribuiFlow.'],
+  ['Já uso outro sistema. Perco meus dados se trocar?', 'Não. Você exporta as planilhas do sistema atual e traz para o DistribuiFlow os produtos, clientes, fornecedores, estoque, fiado, contas a pagar e cascos com clientes. O sistema reconhece as colunas da sua planilha e confere tudo antes de gravar. E, se preferir, a gente faz a migração com você, sem custo.'],
   ['Como funciona o teste grátis?', 'São 14 dias grátis no plano Essencial, sem cartão. Durante o teste você troca de plano quando quiser, direto no sistema.'],
   ['Meus dados ficam seguros?', 'Sim. As informações de cada empresa ficam isoladas, cada pessoa só acessa o que o perfil permite e há cópias de segurança. Seguimos a LGPD.'],
 ];
