@@ -62,6 +62,9 @@ function NewOrder({ onClose, onCreated, initial }: { onClose: () => void; onCrea
   useEffect(() => { if (feeQuote.data?.allowed && !feeTouched) setFee(String(feeQuote.data.fee).replace('.', ',')); }, [feeQuote.data]); // eslint-disable-line
   useEffect(() => { if (isApp) setPayment('PAID_IN_APP'); else if (payment === 'PAID_IN_APP') setPayment('CASH'); }, [channel]); // eslint-disable-line
 
+  // Veio com telefone (WhatsApp ou "Chamar hoje"): já busca o cadastro e o último pedido.
+  useEffect(() => { if (initial?.phone) lookupPhone(); }, []); // eslint-disable-line
+
   async function lookupPhone() {
     if (phone.replace(/\D/g, '').length < 10) return;
     try {
@@ -421,6 +424,16 @@ export default function OrdersPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [inbox, setInbox] = useState(false);
   const [fromChat, setFromChat] = useState<{ phone: string; name: string } | undefined>();
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      if (q.get('novo') === '1') {
+        setFromChat({ phone: q.get('telefone') ?? '', name: q.get('nome') ?? '' });
+        setCreating(true);
+        window.history.replaceState(null, '', '/pedidos');
+      }
+    } catch { /* sem histórico */ }
+  }, []); // eslint-disable-line
   const [sound, setSound] = useState(true);
   const wa = useQuery({ queryKey: ['wa-unread'], queryFn: () => api('/whatsapp/unread'), refetchInterval: 10_000, refetchIntervalInBackground: true, refetchOnWindowFocus: 'always' });
   const known = useRef<Set<string> | null>(null);

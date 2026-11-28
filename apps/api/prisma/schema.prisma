@@ -2133,6 +2133,20 @@ model ContainerStockMovement {
   @@map("container_stock_movements")
 }
 
+/// "Chamar hoje": a loja já falou com o cliente sobre a recompra (outcome: CALLED | WHATSAPP | NOT_NOW).
+model RepurchaseContact {
+  id              String   @id @default(cuid())
+  tenantId        String
+  customerId      String
+  containerTypeId String
+  outcome         String
+  userId          String?
+  createdAt       DateTime @default(now())
+
+  @@index([tenantId, customerId])
+  @@map("repurchase_contacts")
+}
+
 enum AssetStatus {
   AVAILABLE
   LOANED

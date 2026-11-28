@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Bell, HelpCircle, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt, Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X, Bike, Target, BadgePercent, HandCoins, Recycle, Tag, ScanBarcode } from 'lucide-react';
+import { BarChart3, Bell, HelpCircle, Inbox, ShieldCheck, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, KeyRound, LayoutDashboard, Landmark, LogOut, Menu, Moon, Package, Receipt, Search, Settings, ShoppingCart, Sun, Truck, UserCog, Users, Wallet, X, Bike, Target, BadgePercent, HandCoins, Recycle, Tag, ScanBarcode, PhoneCall } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -23,6 +23,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: 'Operação',
     items: [
       { href: '/pedidos', label: 'Central de pedidos', icon: Inbox, perm: 'orders.view', mod: (m) => m.delivery || m.wholesale || m.field },
+      { href: '/chamar-hoje', label: 'Chamar hoje', icon: PhoneCall, perm: 'customers.view', mod: (m) => m.delivery },
       { href: '/entregas', label: 'Entregas e rotas', icon: Bike, perm: 'deliveries.manage', mod: (m) => m.delivery || m.wholesale },
       { href: '/equipe-vendas', label: 'Equipe de vendas', icon: Target, perm: 'field.manage', mod: (m) => m.field },
       { href: '/pdv', label: 'PDV — Tela de vendas', icon: ShoppingCart, perm: 'sales.create', mod: (m) => m.counter },
