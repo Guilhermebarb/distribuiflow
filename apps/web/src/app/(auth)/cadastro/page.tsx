@@ -12,7 +12,7 @@ import { api } from '@/lib/api';
 import { LEGAL } from '@/lib/legal';
 import { BUSINESS_MODULES } from '@distribuiflow/shared';
 
-const SEGMENTS = ['Bebidas', 'Alimentos', 'Produtos de limpeza', 'Embalagens e descartáveis', 'Materiais elétricos', 'Materiais hidráulicos', 'Cosméticos', 'Higiene', 'Atacado diversos', 'Outros'];
+const SEGMENTS = ['Bebidas', 'Gás e água', 'Alimentos', 'Produtos de limpeza', 'Embalagens e descartáveis', 'Materiais elétricos', 'Materiais hidráulicos', 'Cosméticos', 'Higiene', 'Atacado diversos', 'Outros'];
 
 const schema = z
   .object({

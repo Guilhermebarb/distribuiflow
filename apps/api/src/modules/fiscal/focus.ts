@@ -158,6 +158,10 @@ export function buildFocusPayload(i: BuildInput) {
   if (missing.length) problems.push(`Parametrização fiscal: ${missing.join(', ')} (Configurações › Fiscal, com o contador)`);
   const noNcm = i.sale.items.filter((it) => !digits(i.products.get(it.productId)?.ncm));
   if (noNcm.length) problems.push(`NCM nos produtos: ${noNcm.map((x) => x.description).slice(0, 5).join(', ')}`);
+  // Gás de cozinha (GLP, NCM 2711): a nota exige o grupo de combustível (código ANP, % de GLP, valor de partida),
+  // que ainda não é montado aqui. Melhor não emitir do que emitir nota que a SEFAZ rejeita.
+  const glp = i.sale.items.filter((it) => digits(i.products.get(it.productId)?.ncm).startsWith('2711'));
+  if (glp.length) problems.push(`Nota de gás (GLP) ainda não disponível no sistema: ${glp.map((x) => x.description).slice(0, 3).join(', ')}. Emita esta nota pelo emissor do contador por enquanto.`);
 
   // Desconto total (itens + venda) rateado proporcionalmente; o último item absorve o arredondamento.
   const gross = i.sale.items.map((it) => D(it.quantity).times(it.unitPrice).toDecimalPlaces(2));

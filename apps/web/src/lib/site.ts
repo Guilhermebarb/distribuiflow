@@ -17,7 +17,7 @@ export const appUrlFor = (host: string) => (isSiteHost(host) ? APP_ORIGIN : '');
 export function isSitePath(path: string) {
   return (
     path === '/' ||
-    ['/termos', '/privacidade', '/tratamento-de-dados', '/desenvolvedores', '/whatsapp', '/sistema-para-adega', '/sistema-para-deposito-de-bebidas', '/sistema-para-distribuidora-de-bebidas', '/api/public/site-event', '/robots.txt', '/sitemap.xml', '/icon.svg', '/favicon.ico', '/manifest.webmanifest'].includes(path) ||
+    ['/termos', '/privacidade', '/tratamento-de-dados', '/desenvolvedores', '/whatsapp', '/sistema-para-adega', '/sistema-para-deposito-de-bebidas', '/sistema-para-distribuidora-de-bebidas', '/sistema-para-disk-gas', '/sistema-para-distribuidora-de-agua', '/api/public/site-event', '/robots.txt', '/sitemap.xml', '/icon.svg', '/favicon.ico', '/manifest.webmanifest'].includes(path) ||
     path.startsWith('/_next/') || path.startsWith('/marca/') || path.startsWith('/icons/') || path.startsWith('/site/')
   );
 }

@@ -368,6 +368,8 @@ export function Landing({ plans, appUrl, trialDays = 14, yearlyMonths = 10, foun
               <li><a href="/sistema-para-adega" className="hover:text-blue-600">Sistema para adega</a></li>
               <li><a href="/sistema-para-deposito-de-bebidas" className="hover:text-blue-600">Sistema para depósito</a></li>
               <li><a href="/sistema-para-distribuidora-de-bebidas" className="hover:text-blue-600">Sistema para distribuidora</a></li>
+              <li><a href="/sistema-para-disk-gas" className="hover:text-blue-600">Sistema para disk gás</a></li>
+              <li><a href="/sistema-para-distribuidora-de-agua" className="hover:text-blue-600">Sistema para distribuidora de água</a></li>
             </ul>
           </div>
           <div className="text-sm">

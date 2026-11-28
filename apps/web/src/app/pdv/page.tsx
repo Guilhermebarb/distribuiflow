@@ -374,6 +374,14 @@ function PdvTerminal() {
       const factor = Number(l.product.units.find((u: any) => u.code === l.unitCode)?.factor ?? 1);
       m.set(l.product.containerTypeId, (m.get(l.product.containerTypeId) ?? 0) + Number(parseDecimal(l.quantity) || 0) * factor * Number(l.product.containerQty));
     }
+    // "Completo": o vasilhame vendido junto dispensa a devolução do vazio (mesma regra do servidor).
+    for (const l of cart) {
+      const t = l.product.containerSaleTypeId;
+      if (!t || !m.has(t)) continue;
+      const factor = Number(l.product.units.find((u: any) => u.code === l.unitCode)?.factor ?? 1);
+      const left = m.get(t)! - Number(parseDecimal(l.quantity) || 0) * factor;
+      if (left > 0.0005) m.set(t, left); else m.delete(t);
+    }
     return [...m.entries()].map(([id, qty]) => ({ id, qty: Math.round(qty * 1000) / 1000, name: containerTypes.data?.find((t: any) => t.id === id)?.name ?? 'Vasilhame', given: returned[id] ?? String(Math.round(qty * 1000) / 1000) }));
   }, [cart, containerTypes.data, returned]);
   const containerShort = containers.some((c) => Number(parseDecimal(c.given) || 0) !== c.qty);
@@ -636,6 +644,15 @@ function PdvTerminal() {
             {containers.map((c) => (
               <div key={c.id} className="flex items-center justify-between gap-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">{c.name}: leva <b>{num(c.qty)}</b></span>
+                {(() => {
+                  const sp = containerTypes.data?.find((t: any) => t.id === c.id)?.saleProducts?.[0];
+                  return sp && (
+                    <Button size="sm" variant="ghost" title={`Cliente fica com o vasilhame: adiciona "${sp.description}"`}
+                      onClick={async () => { try { addProduct(await api(`/products/${sp.id}`)); } catch (e) { toast.error(e); } }}>
+                      Completo +{brl(sp.salePrice)}
+                    </Button>
+                  );
+                })()}
                 <span className="text-xs text-muted">vazios recebidos</span>
                 <Input className="h-8 w-20 text-right" inputMode="decimal" value={c.given} onChange={(e) => setReturned({ ...returned, [c.id]: e.target.value })} aria-label={`Vazios de ${c.name} recebidos`} />
               </div>

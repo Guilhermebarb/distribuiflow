@@ -47,6 +47,8 @@ const OTHER = [
   { slug: 'sistema-para-adega', label: 'Sistema para adega' },
   { slug: 'sistema-para-deposito-de-bebidas', label: 'Sistema para depósito de bebidas' },
   { slug: 'sistema-para-distribuidora-de-bebidas', label: 'Sistema para distribuidora de bebidas' },
+  { slug: 'sistema-para-disk-gas', label: 'Sistema para disk gás' },
+  { slug: 'sistema-para-distribuidora-de-agua', label: 'Sistema para distribuidora de água' },
 ];
 
 export function SegmentPage({ c, appUrl, trialDays = 14 }: { c: SegmentContent; appUrl: string; trialDays?: number }) {

@@ -1,6 +1,6 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { FileText, HandCoins, Plus, Recycle, Refrigerator, Trash2, Undo2 } from 'lucide-react';
+import { ClipboardCheck, FileText, HandCoins, PackageOpen, Plus, Recycle, Refrigerator, ShoppingCart, Trash2, Truck, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { ProductPicker } from '@/components/product-picker';
 import { usePerm } from '@/components/providers';
@@ -67,6 +67,9 @@ function Types() {
   const link = useAction((v: { productId: string; containerTypeId: string | null; containerQty?: string }) => api(`/containers/products/${v.productId}`, { method: 'PUT', body: { containerTypeId: v.containerTypeId, containerQty: v.containerQty ?? '1' } }), {
     success: 'Produto atualizado', invalidate: ['/products'], onSuccess: () => refetch(),
   });
+  const linkSale = useAction((v: { productId: string; containerTypeId: string | null }) => api(`/containers/products/${v.productId}/sale`, { method: 'PUT', body: { containerTypeId: v.containerTypeId } }), {
+    success: 'Produto atualizado', invalidate: ['/products'], onSuccess: () => refetch(),
+  });
   const [qtyFor, setQtyFor] = useState<Record<string, string>>({});
   if (isLoading) return <Spinner />;
   return (
@@ -96,9 +99,20 @@ function Types() {
               <span className="text-xs text-muted">casco(s) por unidade</span>
             </div>
           )}
+          <div className="mt-3 border-t border-base pt-2">
+            <p className="text-xs font-medium text-muted">Venda completa (o cliente fica com o vasilhame, sem devolver o vazio)</p>
+            {t.saleProducts?.map((p: any) => (
+              <div key={p.id} className="flex items-center gap-2 py-1.5 text-sm">
+                <span className="min-w-0 flex-1 truncate">{p.description} <span className="text-xs text-muted">{brl(p.salePrice)}</span></span>
+                {!ro && <Button size="sm" variant="ghost" aria-label="Desligar venda completa" onClick={() => linkSale.mutate({ productId: p.id, containerTypeId: null })}><Trash2 className="h-4 w-4" /></Button>}
+              </div>
+            ))}
+            {!t.saleProducts?.length && <p className="py-1 text-xs text-muted">Nenhum. Ex.: produto "Vasilhame P13 vazio" com o preço do botijão; no caixa aparece o botão "Completo".</p>}
+            {!ro && <div className="mt-1 max-w-md"><ProductPicker placeholder="Produto que é a venda deste vasilhame…" onPick={(p) => linkSale.mutate({ productId: p.id, containerTypeId: t.id })} /></div>}
+          </div>
         </Card>
       ))}
-      <ErrorBox error={link.error} />
+      <ErrorBox error={link.error ?? linkSale.error} />
       <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? 'Editar vasilhame' : 'Novo vasilhame'} footer={<Button loading={save.isPending} onClick={() => save.mutate(undefined)}>Salvar</Button>}>
         {form && <div className="space-y-3">
           <Field label="Nome"><Input autoFocus placeholder="Ex.: Garrafa 600ml" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
@@ -107,6 +121,64 @@ function Types() {
         </div>}
       </Modal>
     </div>
+  );
+}
+
+const KIND_LABEL: Record<string, string> = {
+  SALE: 'Recebidos na venda', SALE_REVERSAL: 'Venda cancelada', CUSTOMER_RETURN: 'Devolvidos por cliente',
+  SUPPLIER_RETURN: 'Devolvidos ao distribuidor', PURCHASE: 'Compra', ADJUST: 'Contagem/ajuste',
+};
+
+function EmptyStock() {
+  const can = usePerm();
+  const { data, isLoading, refetch } = useQuery({ queryKey: ['container-stock'], queryFn: () => api('/containers/stock') });
+  const [act, setAct] = useState<null | { kind: 'SUPPLIER_RETURN' | 'PURCHASE' | 'COUNT'; row: any }>(null);
+  const [q, setQ] = useState('');
+  const [note, setNote] = useState('');
+  const [hist, setHist] = useState<any>(null);
+  const history = useQuery({ queryKey: ['container-stock-history', hist?.containerTypeId], queryFn: () => api(`/containers/types/${hist.containerTypeId}/stock`), enabled: !!hist });
+  const run = useAction(() => api(`/containers/types/${act!.row.containerTypeId}/stock`, { body: { kind: act!.kind, quantity: qty(q), note: note || undefined } }), {
+    success: 'Vazios atualizados', invalidate: ['container-stock'], onSuccess: () => { setAct(null); setNote(''); refetch(); },
+  });
+  if (isLoading) return <Spinner />;
+  const title = { SUPPLIER_RETURN: 'Devolver vazios ao distribuidor', PURCHASE: 'Entrada de vazios (compra)', COUNT: 'Contagem de vazios' };
+  return (
+    <Card title="Cheios e vazios na empresa">
+      <p className="mb-3 text-sm text-muted">Os vazios entram sozinhos quando o cliente troca (no caixa e na entrega) ou devolve cascos. Quando o caminhão do distribuidor levar os vazios, registre a devolução. Se tiver várias marcas, cadastre um vasilhame por marca (ex.: "Botijão P13 marca A").</p>
+      {!data?.length ? <Empty title="Nenhum vasilhame cadastrado" description="Cadastre na aba Vasilhames e produtos." /> : (
+        <DataTable rows={data} rowKey="containerTypeId" columns={[
+          { key: 'name', label: 'Vasilhame', render: (r: any) => <button className="text-left hover:underline" onClick={() => setHist(r)}>{r.name}</button> },
+          { key: 'full', label: 'Cheios', align: 'right', render: (r: any) => <b>{num(r.full)}</b> },
+          { key: 'empty', label: 'Vazios', align: 'right', render: (r: any) => <b className={Number(r.empty) < 0 ? 'text-danger' : ''}>{num(r.empty)}</b> },
+          { key: 'withCustomers', label: 'Com clientes', align: 'right', render: (r: any) => num(r.withCustomers) },
+          { key: 'actions', label: '', align: 'right', render: (r: any) => can('stock.adjust') && (
+            <div className="flex flex-wrap justify-end gap-1">
+              <Button size="sm" variant="secondary" onClick={() => { setAct({ kind: 'SUPPLIER_RETURN', row: r }); setQ(String(Math.max(0, Number(r.empty)))); }}><Truck className="h-4 w-4" /> Devolver</Button>
+              <Button size="sm" variant="ghost" onClick={() => { setAct({ kind: 'PURCHASE', row: r }); setQ(''); }}><ShoppingCart className="h-4 w-4" /> Entrada</Button>
+              <Button size="sm" variant="ghost" onClick={() => { setAct({ kind: 'COUNT', row: r }); setQ(String(Math.max(0, Number(r.empty)))); }}><ClipboardCheck className="h-4 w-4" /> Contagem</Button>
+            </div>
+          ) },
+        ]} />
+      )}
+      <Modal open={!!act} onClose={() => setAct(null)} title={act ? `${title[act.kind]}: ${act.row.name}` : ''} footer={<Button loading={run.isPending} onClick={() => run.mutate(undefined)}>Confirmar</Button>}>
+        {act && <div className="space-y-3">
+          <p className="text-sm text-muted">Vazios agora: <b>{num(act.row.empty)}</b></p>
+          <Field label={act.kind === 'COUNT' ? 'Quantidade contada' : 'Quantidade'}><Input autoFocus inputMode="decimal" value={q} onChange={(e) => setQ(e.target.value)} /></Field>
+          <Field label="Observação (opcional)"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={act.kind === 'SUPPLIER_RETURN' ? 'Ex.: caminhão de quinta-feira' : ''} /></Field>
+          <ErrorBox error={run.error} />
+        </div>}
+      </Modal>
+      <Modal open={!!hist} onClose={() => setHist(null)} title={hist ? `Movimentos de vazios: ${hist.name}` : ''}>
+        {history.isLoading ? <Spinner /> : !history.data?.length ? <Empty title="Sem movimentos" /> : (
+          <DataTable rows={history.data} rowKey="id" columns={[
+            { key: 'createdAt', label: 'Quando', render: (m: any) => date(m.createdAt, true) },
+            { key: 'kind', label: 'Tipo', render: (m: any) => KIND_LABEL[m.kind] ?? m.kind },
+            { key: 'quantity', label: 'Qtd.', align: 'right', render: (m: any) => <span className={Number(m.quantity) < 0 ? 'text-danger' : 'text-success'}>{Number(m.quantity) > 0 ? '+' : ''}{num(m.quantity)}</span> },
+            { key: 'note', label: 'Observação', render: (m: any) => <span className="text-xs text-muted">{m.note}</span> },
+          ]} />
+        )}
+      </Modal>
+    </Card>
   );
 }
 
@@ -211,8 +283,8 @@ function Assets() {
 }
 
 export default function ReturnablesPage() {
-  const [tab, setTab] = useState<'saldos' | 'tipos' | 'comodato'>('saldos');
-  const tabs: [typeof tab, string, any][] = [['saldos', 'Cascos com clientes', Recycle], ['tipos', 'Vasilhames e produtos', Recycle], ['comodato', 'Comodato (equipamentos)', Refrigerator]];
+  const [tab, setTab] = useState<'saldos' | 'vazios' | 'tipos' | 'comodato'>('saldos');
+  const tabs: [typeof tab, string, any][] = [['saldos', 'Cascos com clientes', Recycle], ['vazios', 'Cheios e vazios', PackageOpen], ['tipos', 'Vasilhames e produtos', Recycle], ['comodato', 'Comodato (equipamentos)', Refrigerator]];
   return (
     <div className="space-y-4">
       <PageHeader title="Vasilhames e comodato" description="Controle de cascos retornáveis com os clientes e dos equipamentos emprestados." />
@@ -220,6 +292,7 @@ export default function ReturnablesPage() {
         {tabs.map(([k, l, Icon]) => <button key={k} onClick={() => setTab(k)} className={cn('flex items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-2 text-sm', tab === k ? 'border-brand font-medium text-brand' : 'border-transparent text-muted')}><Icon className="h-4 w-4" />{l}</button>)}
       </div>
       {tab === 'saldos' && <Balances />}
+      {tab === 'vazios' && <EmptyStock />}
       {tab === 'tipos' && <Types />}
       {tab === 'comodato' && <Assets />}
     </div>

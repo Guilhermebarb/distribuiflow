@@ -22,6 +22,23 @@ const PRODUCTS = [
   { sku: 'GELO-5KG', description: 'Gelo em cubos 5kg', cat: 'Gelo e carvão', cost: '6.00', price: '12.00', box: 1, boxPrice: null, boxes: 25, ncm: '22019000' },
   { sku: 'CARVAO-3KG', description: 'Carvão vegetal 3kg', cat: 'Gelo e carvão', cost: '9.00', price: '18.90', box: 1, boxPrice: null, boxes: 12, ncm: '44029000' },
 ];
+/** Pacote "Gás e água": botijões, galões e vasilhames para a venda "completo". */
+const GAS_CONTAINERS = [
+  { key: 'P13', name: `Botijão P13 ${TAG}`, deposit: '150.00', empties: 10 },
+  { key: 'P45', name: `Botijão P45 ${TAG}`, deposit: '450.00', empties: 2 },
+  { key: 'G20', name: `Galão 20 L ${TAG}`, deposit: '40.00', empties: 20 },
+];
+type GasProduct = { sku: string; description: string; cat: string; cost: string; price: string; stock: number; ncm: string; carries?: string; sells?: string };
+const GAS_PRODUCTS: GasProduct[] = [
+  { sku: 'GAS-P13', description: 'Gás de cozinha P13 (botijão 13 kg)', cat: 'Gás', cost: '95.00', price: '120.00', stock: 30, ncm: '27111910', carries: 'P13' },
+  { sku: 'GAS-P45', description: 'Gás P45 (botijão 45 kg)', cat: 'Gás', cost: '330.00', price: '420.00', stock: 5, ncm: '27111910', carries: 'P45' },
+  { sku: 'AGUA-20L', description: 'Água mineral galão 20 L', cat: 'Água', cost: '8.00', price: '15.00', stock: 40, ncm: '22011000', carries: 'G20' },
+  { sku: 'VAS-P13', description: 'Vasilhame P13 vazio (venda completa)', cat: 'Vasilhames', cost: '140.00', price: '160.00', stock: 6, ncm: '73110000', sells: 'P13' },
+  { sku: 'VAS-G20', description: 'Galão 20 L vazio (venda completa)', cat: 'Vasilhames', cost: '22.00', price: '30.00', stock: 10, ncm: '39233000', sells: 'G20' },
+];
+/** Segmento escolhido no cadastro que ativa o pacote de gás e água. */
+export const isGasSegment = (segment?: string | null) => !!segment && /g[aá]s|[aá]gua/i.test(segment);
+
 const CUSTOMERS = [
   { type: 'PJ' as const, name: `${TAG} Mercearia São José`, phone: '11900000001', creditLimit: 2000, paymentTermsDays: 28 },
   { type: 'PJ' as const, name: `${TAG} Bar do Zé`, phone: '11900000002', creditLimit: 800, paymentTermsDays: 14 },
@@ -46,6 +63,8 @@ export class SampleDataService {
   async load(ctx: RequestContext) {
     const tenantId = ctx.tenantId;
     if ((await this.status(tenantId)).loaded) throw new BusinessError('SAMPLE_LOADED', 'Os dados de exemplo já estão carregados.');
+    const company = await this.prisma.company.findFirst({ where: { tenantId }, select: { segment: true } });
+    if (isGasSegment(company?.segment)) return this.loadGas(ctx);
     const { productIds, customers } = await this.prisma.tx(async (tx) => {
       const supplier = await tx.supplier.create({ data: { tenantId, name: `${TAG} Fornecedor de Bebidas` } });
       const customers = [];
@@ -76,6 +95,62 @@ export class SampleDataService {
       await this.createSampleOrders(ctx, productIds, bar, ana);
     } catch (e) {
       // Sem os pedidos, desfaz a carga (a pessoa pode tentar de novo do zero).
+      await this.remove(ctx).catch(() => undefined);
+      throw e;
+    }
+    return this.status(tenantId);
+  }
+
+  /** Pacote "Gás e água": vasilhames, produtos (cheio leva o vasilhame; "vazio" é a venda completa) e dois pedidos. */
+  private async loadGas(ctx: RequestContext) {
+    const tenantId = ctx.tenantId;
+    const { ids, customers } = await this.prisma.tx(async (tx) => {
+      const supplier = await tx.supplier.create({ data: { tenantId, name: `${TAG} Distribuidora de gás e água` } });
+      const customers = [];
+      for (const c of CUSTOMERS) customers.push(await tx.customer.create({ data: { tenantId, ...c, whatsapp: c.phone } }));
+      const types = new Map<string, string>();
+      for (const c of GAS_CONTAINERS) {
+        const t = await tx.containerType.upsert({ where: { tenantId_name: { tenantId, name: c.name } }, update: { active: true, depositPrice: c.deposit }, create: { tenantId, name: c.name, depositPrice: c.deposit } });
+        types.set(c.key, t.id);
+        await tx.containerStockMovement.create({ data: { tenantId, containerTypeId: t.id, kind: 'ADJUST', quantity: c.empties, userId: ctx.userId, note: 'Dados de exemplo' } });
+      }
+      const cats = new Map<string, string>();
+      for (const name of [...new Set(GAS_PRODUCTS.map((p) => p.cat))]) {
+        const c = await tx.category.upsert({ where: { tenantId_name: { tenantId, name } }, update: {}, create: { tenantId, name } });
+        cats.set(name, c.id);
+      }
+      const ids: Record<string, string> = {};
+      for (const p of GAS_PRODUCTS) {
+        const prod = await tx.product.create({
+          data: {
+            tenantId, sku: `${SAMPLE_SKU}${p.sku}`, description: `${p.description} ${TAG}`, categoryId: cats.get(p.cat), mainSupplierId: supplier.id,
+            baseUnit: 'UN', costPrice: p.cost, salePrice: p.price, minStock: Math.ceil(p.stock / 4), ncm: p.ncm,
+            containerTypeId: p.carries ? types.get(p.carries) : null, containerQty: p.carries ? 1 : 0,
+            containerSaleTypeId: p.sells ? types.get(p.sells) : null,
+            units: { create: [{ tenantId, code: 'UN', name: 'Unidade', factor: 1 }] },
+          },
+        });
+        await this.stock.move(tx, ctx, { productId: prod.id, type: 'ADJUSTMENT_IN', quantity: p.stock, unitCost: p.cost, originType: SAMPLE_ORIGIN, reason: 'Dados de exemplo' });
+        ids[p.sku] = prod.id;
+      }
+      await this.audit.log(ctx, 'sample_data.load', 'tenant', tenantId, { products: GAS_PRODUCTS.length, pack: 'gas' }, tx);
+      return { ids, customers };
+    });
+    const [, bar, ana] = customers;
+    try {
+      await this.orders.create(ctx, {
+        channel: 'PHONE', customerId: ana.id, customerName: ana.name, customerPhone: ana.phone ?? undefined, deliveryType: 'DELIVERY',
+        address: { street: 'Rua das Flores', addressNumber: '120', district: 'Centro' },
+        items: [{ productId: ids['GAS-P13'], unitCode: 'UN', quantity: '1' }],
+        paymentMethod: 'CASH', notes: 'Pedido de exemplo: troca de botijão P13. Experimente confirmar, separar e entregar.',
+      });
+      await this.orders.create(ctx, {
+        channel: 'WHATSAPP', customerId: bar.id, customerName: bar.name, customerPhone: bar.phone ?? undefined, deliveryType: 'DELIVERY',
+        address: { street: 'Avenida Central', addressNumber: '45', district: 'Centro' },
+        items: [{ productId: ids['AGUA-20L'], unitCode: 'UN', quantity: '2' }],
+        paymentMethod: 'PIX', notes: 'Pedido de exemplo: 2 galões de água (troca).',
+      });
+    } catch (e) {
       await this.remove(ctx).catch(() => undefined);
       throw e;
     }
@@ -123,6 +198,7 @@ export class SampleDataService {
       for (const p of products) await tx.product.update({ where: { id: p.id }, data: { active: false, sku: `${p.sku}-REMOVIDO-${stamp}` } });
       await tx.customer.updateMany({ where: { tenantId, name: { startsWith: TAG } }, data: { status: 'INACTIVE' } });
       await tx.supplier.updateMany({ where: { tenantId, name: { startsWith: TAG } }, data: { active: false } });
+      await tx.containerType.updateMany({ where: { tenantId, name: { endsWith: TAG } }, data: { active: false } });
       await this.audit.log(ctx, 'sample_data.remove', 'tenant', tenantId, { products: products.length }, tx);
     });
     return this.status(tenantId);

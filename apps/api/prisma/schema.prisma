@@ -456,6 +456,8 @@ model Product {
   /// Vasilhame retornável que acompanha cada unidade base (ex.: 1 garrafa 600ml)
   containerTypeId String?
   containerQty    Decimal          @default(0) @db.Decimal(10, 3)
+  /// Este produto É o vasilhame vendido ("completo": o cliente leva o botijão/galão sem devolver o vazio)
+  containerSaleTypeId String?
   trackLots       Boolean          @default(false)
   active          Boolean          @default(true)
   createdAt       DateTime         @default(now())
@@ -2111,6 +2113,24 @@ model ContainerMovement {
   @@index([tenantId, customerId, containerTypeId])
   @@index([tenantId, saleId])
   @@map("container_movements")
+}
+
+/// Estoque de vazios da EMPRESA por tipo de vasilhame (entra na troca, sai na devolução ao distribuidor).
+/// kind: SALE (vazios recebidos na venda) | SALE_REVERSAL | CUSTOMER_RETURN | SUPPLIER_RETURN | PURCHASE | ADJUST
+model ContainerStockMovement {
+  id              String   @id @default(cuid())
+  tenantId        String
+  containerTypeId String
+  kind            String
+  quantity        Decimal  @db.Decimal(12, 3)
+  saleId          String?
+  note            String?
+  userId          String?
+  createdAt       DateTime @default(now())
+
+  @@index([tenantId, containerTypeId])
+  @@index([tenantId, saleId])
+  @@map("container_stock_movements")
 }
 
 enum AssetStatus {
