@@ -28,6 +28,11 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
+export const reportQuery = z.object({
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
 export const repurchaseQuery = z.object({ aheadDays: z.coerce.number().int().min(0).max(30).default(2) });
 const contactSchema = z.object({ customerId: z.string().max(64), containerTypeId: z.string().max(64), outcome: z.enum(['CALLED', 'WHATSAPP', 'NOT_NOW']) });
 
@@ -42,7 +47,9 @@ export type RepurchaseRow = {
 export class RepurchaseService {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
-  async list(tenantId: string, aheadDays: number, now = new Date()) {
+  async list(tenantId: string, aheadDays: number, now = new Date(), opt: { minLate?: number; maxLate?: number; keepBusy?: boolean } = {}) {
+    const maxLate = opt.maxLate ?? MAX_LATE_DAYS;
+    const minLate = opt.minLate ?? -Infinity;
     const products = await this.prisma.product.findMany({ where: { tenantId, containerTypeId: { not: null } }, select: { id: true, containerTypeId: true, containerQty: true } });
     if (!products.length) return { rows: [] as RepurchaseRow[], hidden: 0 };
     const typeOf = new Map(products.map((p) => [p.id, { type: p.containerTypeId!, qty: Number(p.containerQty) || 1 }]));
@@ -76,7 +83,7 @@ export class RepurchaseService {
     const due = stats.map((s) => {
       const interval = s.interval || typical.get(s.typeId) || 0;
       return { ...s, intervalUsed: Math.round(interval), estimated: !s.interval, daysUntil: interval ? Math.round(s.last + interval) - today : Infinity };
-    }).filter((s) => s.intervalUsed > 0 && s.daysUntil <= aheadDays && s.daysUntil >= -MAX_LATE_DAYS);
+    }).filter((s) => s.intervalUsed > 0 && s.daysUntil <= aheadDays && s.daysUntil >= -maxLate && -s.daysUntil >= minLate);
     if (!due.length) return { rows: [] as RepurchaseRow[], hidden: 0 };
 
     const customerIds = [...new Set(due.map((s) => s.customerId))];
@@ -94,7 +101,7 @@ export class RepurchaseService {
       if (!c || !t) continue;
       const busy = openOrders.some((o) => o.customerId === s.customerId && dayOf(o.createdAt) >= s.last)
         || contacts.some((x) => x.customerId === s.customerId && x.containerTypeId === s.typeId && dayOf(x.createdAt) >= s.last);
-      if (busy) { hidden++; continue; }
+      if (busy && !opt.keepBusy) { hidden++; continue; }
       rows.push({
         customer: c, containerType: t, purchases: s.days.length,
         lastPurchaseAt: new Date(s.last * DAY + BRT), intervalDays: s.intervalUsed, estimated: s.estimated,
@@ -103,6 +110,75 @@ export class RepurchaseService {
     }
     rows.sort((a, b) => a.daysUntil - b.daysUntil || a.customer.name.localeCompare(b.customer.name));
     return { rows, hidden };
+  }
+
+  /**
+   * Relatório de gás, água e retornáveis no período (datas de Brasília):
+   *  - por dia e vasilhame: cheios vendidos, completos (vasilhame vendido junto), vazios recebidos;
+   *  - por vasilhame: faturamento, custo e margem dos produtos cheios (margem por unidade);
+   *  - clientes que pararam de comprar (passaram bem do ponto de recompra, até 1 ano).
+   */
+  async report(tenantId: string, from: string, to: string, now = new Date()) {
+    const start = new Date(`${from}T03:00:00.000Z`);
+    const end = new Date(new Date(`${to}T03:00:00.000Z`).getTime() + DAY);
+    const [types, products] = await Promise.all([
+      this.prisma.containerType.findMany({ where: { tenantId }, select: { id: true, name: true } }),
+      this.prisma.product.findMany({ where: { tenantId, OR: [{ containerTypeId: { not: null } }, { containerSaleTypeId: { not: null } }] }, select: { id: true, containerTypeId: true, containerQty: true, containerSaleTypeId: true } }),
+    ]);
+    if (!products.length) return { days: [], totals: [], stopped: [] };
+    const [items, emptyMoves] = await Promise.all([
+      this.prisma.saleItem.findMany({
+        where: { tenantId, productId: { in: products.map((p) => p.id) }, sale: { status: 'COMPLETED', completedAt: { gte: start, lt: end } } },
+        select: { productId: true, baseQuantity: true, total: true, costTotal: true, sale: { select: { completedAt: true } } },
+      }),
+      this.prisma.containerStockMovement.findMany({ where: { tenantId, kind: { in: ['SALE', 'SALE_REVERSAL'] }, createdAt: { gte: start, lt: end } }, select: { containerTypeId: true, quantity: true, createdAt: true } }),
+    ]);
+    const name = (id: string) => types.find((t) => t.id === id)?.name ?? 'Vasilhame';
+    const dayKey = (d: Date) => new Date(d.getTime() - BRT).toISOString().slice(0, 10);
+    const days = new Map<string, { day: string; containerTypeId: string; name: string; full: number; complete: number; empties: number }>();
+    const row = (day: string, t: string) => {
+      const k = `${day}|${t}`;
+      if (!days.has(k)) days.set(k, { day, containerTypeId: t, name: name(t), full: 0, complete: 0, empties: 0 });
+      return days.get(k)!;
+    };
+    const totals = new Map<string, { containerTypeId: string; name: string; full: number; complete: number; empties: number; revenue: number; cost: number }>();
+    const tot = (t: string) => {
+      if (!totals.has(t)) totals.set(t, { containerTypeId: t, name: name(t), full: 0, complete: 0, empties: 0, revenue: 0, cost: 0 });
+      return totals.get(t)!;
+    };
+    for (const it of items) {
+      const p = products.find((x) => x.id === it.productId)!;
+      const d = dayKey(it.sale.completedAt);
+      if (p.containerTypeId) {
+        const q = Number(it.baseQuantity) * (Number(p.containerQty) || 1);
+        row(d, p.containerTypeId).full += q;
+        const t = tot(p.containerTypeId);
+        t.full += q; t.revenue += Number(it.total); t.cost += Number(it.costTotal);
+      }
+      if (p.containerSaleTypeId) {
+        row(d, p.containerSaleTypeId).complete += Number(it.baseQuantity);
+        tot(p.containerSaleTypeId).complete += Number(it.baseQuantity);
+      }
+    }
+    for (const m of emptyMoves) {
+      row(dayKey(m.createdAt), m.containerTypeId).empties += Number(m.quantity);
+      tot(m.containerTypeId).empties += Number(m.quantity);
+    }
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    return {
+      days: [...days.values()].sort((a, b) => b.day.localeCompare(a.day) || a.name.localeCompare(b.name)),
+      totals: [...totals.values()].map((t) => ({
+        ...t, revenue: r2(t.revenue), cost: r2(t.cost), margin: r2(t.revenue - t.cost),
+        marginPerUnit: t.full ? r2((t.revenue - t.cost) / t.full) : 0, marginPercent: t.revenue ? r2(((t.revenue - t.cost) / t.revenue) * 100) : 0,
+      })),
+      stopped: await this.stopped(tenantId, now),
+    };
+  }
+
+  /** Clientes que passaram bem do ponto de recompra (mais de 60 dias de atraso, até 1 ano): provavelmente foram para outro fornecedor. */
+  async stopped(tenantId: string, now = new Date()) {
+    const { rows } = await this.list(tenantId, 0, now, { minLate: MAX_LATE_DAYS + 1, maxLate: LOOKBACK_DAYS, keepBusy: true });
+    return rows.map((r) => ({ customer: r.customer, containerType: r.containerType, lastPurchaseAt: r.lastPurchaseAt, intervalDays: r.intervalDays, daysLate: -r.daysUntil, purchases: r.purchases }));
   }
 
   async contact(ctx: RequestContext, input: z.infer<typeof contactSchema>) {
@@ -124,6 +200,11 @@ export class RepurchaseController {
   @Perms('customers.view')
   @ZQuery(repurchaseQuery)
   list(@Ctx() ctx: RequestContext, @Query() q: z.infer<typeof repurchaseQuery>) { return this.svc.list(ctx.tenantId, q.aheadDays); }
+
+  @Get('report')
+  @Perms('reports.view')
+  @ZQuery(reportQuery)
+  report(@Ctx() ctx: RequestContext, @Query() q: z.infer<typeof reportQuery>) { return this.svc.report(ctx.tenantId, q.from, q.to); }
 
   @Post('contacts')
   @Perms('customers.view')

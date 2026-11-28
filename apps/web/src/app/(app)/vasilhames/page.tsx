@@ -1,6 +1,6 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardCheck, FileText, HandCoins, PackageOpen, Plus, Recycle, Refrigerator, ShoppingCart, Trash2, Truck, Undo2 } from 'lucide-react';
+import { BarChart3, ClipboardCheck, FileText, HandCoins, PackageOpen, Plus, Recycle, Refrigerator, ShoppingCart, Trash2, Truck, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { ProductPicker } from '@/components/product-picker';
 import { usePerm } from '@/components/providers';
@@ -182,6 +182,65 @@ function EmptyStock() {
   );
 }
 
+const isoDay = (d: Date) => new Date(d.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
+const clean = (n: string) => n.replace(/\s*\[Exemplo\]/i, '');
+
+function Report() {
+  const [from, setFrom] = useState(() => isoDay(new Date(Date.now() - 29 * 86_400_000)));
+  const [to, setTo] = useState(() => isoDay(new Date()));
+  const { data, isLoading, error } = useQuery({ queryKey: ['containers-report', from, to], queryFn: () => api('/repurchase/report', { query: { from, to } }), enabled: !!from && !!to });
+  return (
+    <div className="space-y-4">
+      <Card>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="De"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label="Até"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+          <p className="mb-2 text-xs text-muted">Vendas concluídas no período (inclui as entregas acertadas).</p>
+        </div>
+      </Card>
+      <ErrorBox error={error} />
+      {isLoading || !data ? <Spinner /> : !data.totals.length ? <Card><Empty title="Sem vendas de gás, água ou retornáveis no período" /></Card> : (
+        <>
+          <Card title="Resumo por vasilhame">
+            <DataTable rows={data.totals} rowKey="containerTypeId" columns={[
+              { key: 'name', label: 'Vasilhame', render: (t: any) => clean(t.name) },
+              { key: 'full', label: 'Cheios vendidos', align: 'right', render: (t: any) => <b>{num(t.full)}</b> },
+              { key: 'complete', label: 'Completos', align: 'right', render: (t: any) => num(t.complete) },
+              { key: 'empties', label: 'Vazios recebidos', align: 'right', render: (t: any) => num(t.empties) },
+              { key: 'revenue', label: 'Faturamento', align: 'right', render: (t: any) => brl(t.revenue) },
+              { key: 'margin', label: 'Margem', align: 'right', render: (t: any) => <span>{brl(t.margin)} <span className="text-xs text-muted">({num(t.marginPercent)}%)</span></span> },
+              { key: 'marginPerUnit', label: 'Margem por unidade', align: 'right', render: (t: any) => <b>{brl(t.marginPerUnit)}</b> },
+            ]} />
+            <p className="mt-2 text-xs text-muted">Margem = faturamento dos produtos cheios menos o custo deles (preço de custo no momento da venda).</p>
+          </Card>
+          <Card title="Por dia">
+            <DataTable rows={data.days.map((d: any) => ({ ...d, key: `${d.day}|${d.containerTypeId}` }))} rowKey="key" columns={[
+              { key: 'day', label: 'Dia', render: (d: any) => date(`${d.day}T12:00:00`) },
+              { key: 'name', label: 'Vasilhame', render: (d: any) => clean(d.name) },
+              { key: 'full', label: 'Cheios', align: 'right', render: (d: any) => num(d.full) },
+              { key: 'complete', label: 'Completos', align: 'right', render: (d: any) => num(d.complete) },
+              { key: 'empties', label: 'Vazios', align: 'right', render: (d: any) => num(d.empties) },
+            ]} />
+          </Card>
+        </>
+      )}
+      {data && (
+        <Card title="Clientes que pararam de comprar">
+          {!data.stopped.length ? <p className="text-sm text-muted">Ninguém sumiu: todos os clientes frequentes estão dentro do ritmo de compra.</p> : (
+            <DataTable rows={data.stopped.map((r: any) => ({ ...r, key: `${r.customer.id}|${r.containerType.id}` }))} rowKey="key" columns={[
+              { key: 'customer', label: 'Cliente', render: (r: any) => <div><p className="font-medium">{r.customer.name}</p><p className="text-xs text-muted">{r.customer.whatsapp || r.customer.phone || ''}</p></div> },
+              { key: 'type', label: 'Comprava', render: (r: any) => `${clean(r.containerType.name)} a cada ${r.intervalDays} dias` },
+              { key: 'last', label: 'Última compra', render: (r: any) => date(r.lastPurchaseAt) },
+              { key: 'late', label: 'Sem comprar há', align: 'right', render: (r: any) => <Badge tone="red">{r.daysLate + r.intervalDays} dias</Badge> },
+            ]} />
+          )}
+          <p className="mt-2 text-xs text-muted">Passaram mais de 60 dias do ponto de recompra. Vale uma ligação para saber o motivo (preço, atendimento, mudou de endereço).</p>
+        </Card>
+      )}
+    </div>
+  );
+}
+
 function CustomerSearch({ onPick }: { onPick: (c: any) => void }) {
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
@@ -283,8 +342,8 @@ function Assets() {
 }
 
 export default function ReturnablesPage() {
-  const [tab, setTab] = useState<'saldos' | 'vazios' | 'tipos' | 'comodato'>('saldos');
-  const tabs: [typeof tab, string, any][] = [['saldos', 'Cascos com clientes', Recycle], ['vazios', 'Cheios e vazios', PackageOpen], ['tipos', 'Vasilhames e produtos', Recycle], ['comodato', 'Comodato (equipamentos)', Refrigerator]];
+  const [tab, setTab] = useState<'saldos' | 'vazios' | 'relatorio' | 'tipos' | 'comodato'>('saldos');
+  const tabs: [typeof tab, string, any][] = [['saldos', 'Cascos com clientes', Recycle], ['vazios', 'Cheios e vazios', PackageOpen], ['relatorio', 'Relatório', BarChart3], ['tipos', 'Vasilhames e produtos', Recycle], ['comodato', 'Comodato (equipamentos)', Refrigerator]];
   return (
     <div className="space-y-4">
       <PageHeader title="Vasilhames e comodato" description="Controle de cascos retornáveis com os clientes e dos equipamentos emprestados." />
@@ -293,6 +352,7 @@ export default function ReturnablesPage() {
       </div>
       {tab === 'saldos' && <Balances />}
       {tab === 'vazios' && <EmptyStock />}
+      {tab === 'relatorio' && <Report />}
       {tab === 'tipos' && <Types />}
       {tab === 'comodato' && <Assets />}
     </div>

@@ -31,6 +31,10 @@ function DeliverDialog({ stop, onClose, onDone }: { stop: any; onClose: () => vo
   const [photo, setPhoto] = useState<string | null>(null);
   const [signature, setSignature] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  // Vazios (gás/água): quantos o entregador recebeu de cada tipo; padrão = troca completa.
+  const containers: { containerTypeId: string; name: string; quantity: string }[] = stop.containers ?? [];
+  const [empties, setEmpties] = useState<Record<string, string>>(() => Object.fromEntries(containers.map((c) => [c.containerTypeId, String(Number(c.quantity))])));
+  const short = containers.some((c) => Number(parseDecimal(empties[c.containerTypeId] ?? '') || 0) < Number(c.quantity));
   const toast = useToast();
   async function pickPhoto(file?: File) {
     if (!file) return;
@@ -47,10 +51,11 @@ function DeliverDialog({ stop, onClose, onDone }: { stop: any; onClose: () => vo
     body: {
       payments: appPaid || mode === 'ON_ACCOUNT' ? [] : [{ method: mode, amount: total.toFixed(2), ...(mode === 'CASH' && recv ? { cashReceived: recv.toFixed(2) } : {}) }],
       onAccount: mode === 'ON_ACCOUNT', receiverName: receiver || null, ...(geo ?? {}), photo, signature,
+      containerReturns: containers.length ? containers.map((c) => ({ containerTypeId: c.containerTypeId, quantity: String(Number(parseDecimal(empties[c.containerTypeId] ?? '') || 0)) })) : undefined,
     },
   }), { success: 'Entrega registrada', onSuccess: onDone });
   return (
-    <Modal open onClose={onClose} title={`Entregar #${o.number}`} footer={<Button variant="success" className="w-full" loading={save.isPending} disabled={photoBusy || (mode === 'CASH' && !!received && change < 0)} onClick={() => save.mutate(undefined)}><CheckCircle2 className="h-4 w-4" /> Confirmar entrega</Button>}>
+    <Modal open onClose={onClose} title={`Entregar #${o.number}`} footer={<Button variant="success" className="w-full" loading={save.isPending} disabled={photoBusy || (mode === 'CASH' && !!received && change < 0) || (short && !o.customerId)} onClick={() => save.mutate(undefined)}><CheckCircle2 className="h-4 w-4" /> Confirmar entrega</Button>}>
       <div className="space-y-3">
         <p className="text-center text-3xl font-bold">{brl(total)}</p>
         {appPaid ? <p className="rounded bg-success/10 p-2 text-center text-sm text-success">Pago no aplicativo — não cobre nada do cliente.</p> : (
@@ -65,6 +70,18 @@ function DeliverDialog({ stop, onClose, onDone }: { stop: any; onClose: () => vo
           <Field label="Quanto o cliente deu" hint={recv ? (change >= 0 ? `Troco: ${brl(change)}` : 'Valor menor que o total') : o.changeFor ? `Pediu troco para ${brl(o.changeFor)}` : undefined}>
             <Input inputMode="decimal" value={received} onChange={(e) => setReceived(e.target.value)} placeholder={total.toFixed(2).replace('.', ',')} />
           </Field>
+        )}
+        {containers.length > 0 && (
+          <div className="rounded-lg border border-base p-3">
+            <p className="mb-2 text-sm font-medium">Vazios recebidos</p>
+            {containers.map((c) => (
+              <div key={c.containerTypeId} className="flex items-center justify-between gap-2 py-1 text-sm">
+                <span className="min-w-0 flex-1 truncate">{c.name.replace(/\s*\[Exemplo\]/i, '')} <span className="text-xs text-muted">(levou {Number(c.quantity)})</span></span>
+                <Input className="h-9 w-20 text-right" inputMode="numeric" value={empties[c.containerTypeId] ?? ''} onChange={(e) => setEmpties({ ...empties, [c.containerTypeId]: e.target.value.replace(/[^\d]/g, '') })} aria-label={`Vazios de ${c.name}`} />
+              </div>
+            ))}
+            {short && <p className={cn('mt-1 text-xs', o.customerId ? 'text-muted' : 'text-danger')}>{o.customerId ? 'O que faltar fica no saldo de vasilhames do cliente.' : 'Pedido sem cliente cadastrado: receba todos os vazios.'}</p>}
+          </div>
         )}
         <Field label="Quem recebeu (opcional)"><Input value={receiver} onChange={(e) => setReceiver(e.target.value)} placeholder="Nome de quem recebeu" /></Field>
         <Field label="Foto da entrega (opcional)" hint="Mercadoria entregue, canhoto ou fachada: evita o 'não recebi'.">

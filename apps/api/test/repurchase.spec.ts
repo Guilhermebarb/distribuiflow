@@ -62,4 +62,17 @@ describe('Chamar hoje (recompra)', () => {
     expect((await other.api.post('/repurchase/contacts', { customerId: once, containerTypeId: p13, outcome: 'CALLED' })).status).toBe(404);
     expect((await other.api.get('/repurchase')).body.rows).toEqual([]);
   });
+
+  it('relatório: cheios vendidos, vazios, margem e clientes que pararam de comprar', async () => {
+    const day = (n: number) => new Date(Date.now() - n * DAY - 3 * 3600_000).toISOString().slice(0, 10);
+    const r = (await api.get(`/repurchase/report?from=${day(400)}&to=${day(0)}`)).body;
+    const t = r.totals.find((x: any) => x.containerTypeId === p13);
+    expect(t.full).toBe(8); // 2 + 2 + 1 + 3 vendas de 1 P13
+    expect(t.revenue).toBe(960);
+    expect(t.margin).toBe(200); // (120 - 95) x 8
+    expect(t.marginPerUnit).toBe(25);
+    expect(r.stopped.map((x: any) => x.customer.name)).toEqual([expect.stringContaining('Sumido')]);
+    expect(r.stopped[0].daysLate).toBe(155);
+    expect((await api.get(`/repurchase/report?from=ontem&to=${day(0)}`)).status).toBe(400);
+  });
 });

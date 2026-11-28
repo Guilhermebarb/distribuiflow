@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client';
 import { Body, Controller, Get, HttpCode, Injectable, Logger, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { ContainersService } from '../returnables/containers';
 import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
@@ -37,6 +39,7 @@ export class DeliveriesService {
     private readonly ifood: IfoodService,
     private readonly whatsapp: WhatsappService,
     private readonly files: FilesService,
+    private readonly containers: ContainersService,
   ) {}
 
   /** Pessoas da empresa que podem fazer entregas (perfil com a permissão de entregador). */
@@ -118,9 +121,22 @@ export class DeliveriesService {
       const cur = load.get(k);
       load.set(k, { description: it.description, unitCode: it.unitCode, quantity: D(cur?.quantity ?? 0).plus(it.quantity) });
     }
+    // Vasilhames de cada entrega (troca de botijão/galão): quantos vazios o entregador deve trazer.
+    const prodIds = [...new Set(orders.flatMap((o) => o.items.map((i) => i.productId)))];
+    const prods = prodIds.length ? await this.prisma.product.findMany({ where: { tenantId, id: { in: prodIds } }, select: { id: true, containerTypeId: true, containerQty: true, containerSaleTypeId: true } }) : [];
+    const ctypes = prods.some((p) => p.containerTypeId) ? await this.prisma.containerType.findMany({ where: { tenantId }, select: { id: true, name: true } }) : [];
+    const expectedOf = async (o: { items: { productId: string; baseQuantity: any }[] } | undefined) => {
+      if (!o || !ctypes.length) return [];
+      const lines = o.items.map((i) => ({ product: prods.find((p) => p.id === i.productId)!, base: D(i.baseQuantity) })).filter((l) => l.product);
+      const need = await this.containers.needed(this.prisma as any, tenantId, lines);
+      return [...need.entries()].map(([containerTypeId, quantity]) => ({ containerTypeId, name: ctypes.find((t) => t.id === containerTypeId)?.name ?? 'Vasilhame', quantity: quantity.toString() }));
+    };
+    const expected = new Map<string, { containerTypeId: string; name: string; quantity: string }[]>();
+    for (const s of r.stops) expected.set(s.id, await expectedOf(byId.get(s.orderId)));
     const stops = r.stops.map((s) => {
       const o = byId.get(s.orderId)!;
       return {
+        containers: expected.get(s.id) ?? [], containerReturns: (s.containerReturns ?? null) as { containerTypeId: string; quantity: string }[] | null,
         id: s.id, sequence: s.sequence, status: s.status, deliveredAt: s.deliveredAt, failReason: s.failReason, payments: (s.payments ?? []) as unknown as DoorPayment[],
         onAccount: s.onAccount, receiverName: s.receiverName, latitude: s.latitude, longitude: s.longitude, notes: s.notes, settled: s.settled,
         hasPhoto: !!s.proofPhotoKey, hasSignature: !!s.signatureKey,
@@ -133,7 +149,16 @@ export class DeliveriesService {
       };
     });
     const delivered = stops.filter((s) => s.status === 'DELIVERED');
+    // Vazios que o entregador deve entregar no acerto (informado na entrega; sem informação = troca completa).
+    const empties = new Map<string, { containerTypeId: string; name: string; expected: number; received: number }>();
+    for (const s of delivered) for (const c of s.containers) {
+      const got = s.containerReturns ? Number(s.containerReturns.find((x) => x.containerTypeId === c.containerTypeId)?.quantity ?? 0) : Number(c.quantity);
+      const cur = empties.get(c.containerTypeId) ?? { containerTypeId: c.containerTypeId, name: c.name, expected: 0, received: 0 };
+      cur.expected += Number(c.quantity); cur.received += got;
+      empties.set(c.containerTypeId, cur);
+    }
     return {
+      empties: [...empties.values()],
       id: r.id, number: r.number, status: r.status, driver, vehicle: r.vehicle, notes: r.notes, createdAt: r.createdAt, startedAt: r.startedAt, finishedAt: r.finishedAt, settledAt: r.settledAt,
       cashExpected: r.cashExpected, cashReceived: r.cashReceived, cashDifference: r.cashDifference,
       totals: {
@@ -241,7 +266,7 @@ export class DeliveriesService {
   }
 
   /** Entregue: registra como o cliente pagou (a venda nasce no acerto). */
-  async deliverStop(ctx: Ctx, stopId: string, input: { payments: DoorPayment[]; onAccount?: boolean; receiverName?: string | null; latitude?: number | null; longitude?: number | null; notes?: string | null; photo?: string | null; signature?: string | null }) {
+  async deliverStop(ctx: Ctx, stopId: string, input: { containerReturns?: { containerTypeId: string; quantity: string }[] | null; payments: DoorPayment[]; onAccount?: boolean; receiverName?: string | null; latitude?: number | null; longitude?: number | null; notes?: string | null; photo?: string | null; signature?: string | null }) {
     const s = await this.stopFor(ctx, stopId);
     const o = await this.prisma.order.findFirstOrThrow({ where: { id: s.orderId, tenantId: ctx.tenantId } });
     const appPaid = o.paymentMethod === 'PAID_IN_APP';
@@ -257,6 +282,22 @@ export class DeliveriesService {
     } else if (!appPaid && !paid.equals(o.total)) {
       throw new BusinessError('PAYMENT_TOTAL', `Os pagamentos (${paid.toFixed(2)}) precisam somar o total do pedido (${D(o.total).toFixed(2)}).`);
     }
+    // Vazios recebidos (gás/água): só os tipos que este pedido leva; faltando vazio, o cliente precisa estar no pedido
+    // (o saldo de cascos fica com ele no acerto).
+    let containerReturns: { containerTypeId: string; quantity: string }[] | null = null;
+    if (input.containerReturns?.length) {
+      const items = await this.prisma.orderItem.findMany({ where: { tenantId: ctx.tenantId, orderId: o.id }, select: { productId: true, baseQuantity: true } });
+      const prods = await this.prisma.product.findMany({ where: { tenantId: ctx.tenantId, id: { in: items.map((i) => i.productId) } }, select: { id: true, containerTypeId: true, containerQty: true, containerSaleTypeId: true } });
+      const need = await this.containers.needed(this.prisma as any, ctx.tenantId, items.map((i) => ({ product: prods.find((p) => p.id === i.productId)!, base: D(i.baseQuantity) })).filter((l) => l.product));
+      containerReturns = [];
+      for (const r of input.containerReturns) {
+        if (!need.has(r.containerTypeId)) throw new BusinessError('INVALID_CONTAINER', 'Este pedido não leva esse vasilhame.');
+        const q = D(r.quantity);
+        if (q.isNegative()) throw new BusinessError('INVALID_QTY', 'Quantidade de vazios inválida.');
+        if (q.lt(need.get(r.containerTypeId)!) && !o.customerId) throw new BusinessError('CUSTOMER_REQUIRED', 'Faltou vazio e o pedido não tem cliente cadastrado: receba todos os vazios ou cadastre o cliente no pedido.');
+        containerReturns.push({ containerTypeId: r.containerTypeId, quantity: q.toString() });
+      }
+    }
     // Comprovante (opcional): foto e assinatura ficam como arquivos privados da empresa.
     if (input.photo) this.files.checkImage(input.photo);
     if (input.signature) this.files.checkImage(input.signature);
@@ -268,7 +309,7 @@ export class DeliveriesService {
         where: { id: s.id },
         data: {
           status: 'DELIVERED', deliveredAt: new Date(), failReason: null, payments: payments.map((p) => ({ method: p.method, amount: money(p.amount).toFixed(2), ...(p.method === 'CASH' && p.cashReceived ? { cashReceived: money(p.cashReceived).toFixed(2) } : {}) })) as any,
-          onAccount: !!input.onAccount, receiverName: input.receiverName?.trim() || null, latitude: input.latitude ?? null, longitude: input.longitude ?? null, notes: input.notes?.trim() || null,
+          onAccount: !!input.onAccount, containerReturns: (containerReturns ?? Prisma.DbNull) as any, receiverName: input.receiverName?.trim() || null, latitude: input.latitude ?? null, longitude: input.longitude ?? null, notes: input.notes?.trim() || null,
           proofPhotoKey: photo?.key ?? null, signatureKey: signature?.key ?? null,
         },
       });
@@ -337,7 +378,8 @@ export class DeliveriesService {
           const payments = ((s.payments ?? []) as unknown as DoorPayment[]).map((p) => ({ method: p.method, amount: p.amount, ...(p.cashReceived ? { cashReceived: p.cashReceived } : {}) }));
           const cust = o.customerId ? await this.prisma.customer.findFirst({ where: { id: o.customerId, tenantId: ctx.tenantId }, select: { paymentTermsDays: true } }) : null;
           const firstDue = cust?.paymentTermsDays ?? 30;
-          await this.orders.deliver(ctx, o.id, { payments, onAccount: s.onAccount ? { installments: 1, firstDueDays: firstDue, intervalDays: 30 } : undefined });
+          const containerReturns = (s.containerReturns ?? undefined) as { containerTypeId: string; quantity: string }[] | undefined;
+          await this.orders.deliver(ctx, o.id, { payments, onAccount: s.onAccount ? { installments: 1, firstDueDays: firstDue, intervalDays: 30 } : undefined, containerReturns });
           await this.notify(ctx, o.id, 'DELIVERED');
         } else if (s.status === 'FAILED') {
           if (o.status === 'OUT_FOR_DELIVERY') {
@@ -372,6 +414,7 @@ const routeSchema = z.object({
 const updateSchema = routeSchema.partial();
 const paymentSchema = z.object({ method: z.enum(DOOR_METHODS), amount: zPositiveDecimal, cashReceived: zPositiveDecimal.optional() });
 const deliverSchema = z.object({
+  containerReturns: z.array(z.object({ containerTypeId: z.string().max(64), quantity: z.string().regex(/^\d+(\.\d{1,3})?$/, 'Quantidade inválida') })).max(10).nullish(),
   payments: z.array(paymentSchema).max(5).default([]),
   onAccount: z.boolean().optional(),
   receiverName: z.string().trim().max(100).nullish(),

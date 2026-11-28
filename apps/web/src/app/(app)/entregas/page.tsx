@@ -175,6 +175,11 @@ function RouteDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <div className="grid gap-3 md:grid-cols-3">
             <div className="rounded bg-surface p-2">Dinheiro esperado<br /><b className="text-lg">{brl(r.totals.cash)}</b></div>
             <Field label="Dinheiro entregue pelo entregador" hint={diff !== null ? (Math.abs(diff) < 0.005 ? 'Confere' : diff < 0 ? `Faltam ${brl(-diff)}` : `Sobram ${brl(diff)}`) : undefined}><Input inputMode="decimal" value={cash} onChange={(e) => setCash(e.target.value)} placeholder={String(r.totals.cash).replace('.', ',')} /></Field>
+            {r.empties?.length > 0 && (
+              <div className="rounded bg-surface p-2">Vazios que o entregador traz
+                {r.empties.map((e: any) => <p key={e.containerTypeId}><b className="text-lg">{e.received}</b> {e.name.replace(/\s*\[Exemplo\]/i, '')}{e.received < e.expected && <span className="text-xs text-muted"> (de {e.expected}; o resto fica com os clientes)</span>}</p>)}
+              </div>
+            )}
             {r.totals.failed > 0 && <Field label="Não entregues"><Select value={failed} onChange={(e) => setFailed(e.target.value as any)}><option value="requeue">Voltar para a fila (nova tentativa)</option><option value="cancel">Cancelar os pedidos</option></Select></Field>}
           </div>
           <Button className="mt-3" variant="success" loading={settle.isPending} disabled={!cash} onClick={() => settle.mutate(undefined)}>Concluir acerto</Button>

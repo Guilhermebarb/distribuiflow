@@ -1906,6 +1906,8 @@ model DeliveryStop {
   /// Como o cliente pagou na entrega: [{ method, amount, cashReceived? }]
   payments     Json?
   onAccount    Boolean       @default(false)
+  /// Vazios recebidos pelo entregador: [{ containerTypeId, quantity }] (vazio = troca completa)
+  containerReturns Json?
   receiverName String?
   latitude     Float?
   longitude    Float?
