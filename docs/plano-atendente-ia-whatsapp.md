@@ -37,7 +37,7 @@ próprio negócio continuam permitidos).
 - ✅ Portfólio empresarial "DistribuiFlow" criado (ID 1444522064505153), 2FA para todos.
 - ✅ Domínio distribuiflow.tech verificado (metatag no layout do site).
 - ✅ App "DistribuiFlow Atendimento" criado (caso de uso WhatsApp, ligado ao portfólio).
-- ⏳ Verificação da empresa enviada (CCMEI + cartão CNPJ; telefone da verificação = celular pessoal do titular, como no cartão). Prazo ~2 dias úteis.
+- ✅ Empresa VERIFICADA pela Meta em 28/11/2026 (reenvio com CCMEI + cartão CNPJ).
 - Próximo: após aprovação → Provedor de Tecnologia, análise do app (vídeo de demonstração), ligar o número em coexistência.
 
 ## Fases
