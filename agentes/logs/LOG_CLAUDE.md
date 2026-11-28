@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-28 (Brasília) — Módulo Gás e Água, fase 1
+- **Pedido:** "Sim, fase 1" do plano docs/plano-modulo-gas-e-agua.md.
+- **Pré-checagem:** produção em 4063052; pedido por telefone com "repetir último pedido" já existia (não refeito).
+- **Execução:** commit fe16b11 — migração 20261128010000_gas_agua (products.containerSaleTypeId; tabela container_stock_movements com RLS); venda "completo"; estoque de vazios (venda, cancelamento, devolução de cliente/distribuidor, compra, contagem); aba "Cheios e vazios"; segmento "Gás e água" com pacote de exemplo; bloqueio de nota de GLP (NCM 2711); páginas /sistema-para-disk-gas e /sistema-para-distribuidora-de-agua.
+- **Pós-checagem:** 47 suítes / 266 testes locais ok; CI e Imagens verdes; migração aplicada e RLS ligado/forçado na tabela nova; app, site, páginas novas e renova 200.
+- **Pendências/riscos:** vazios na entrega pelo entregador seguem como troca total (acerto detalhado na fase 4); nota de GLP na fase 3.
+
 ## 2026-11-27 (Brasília) — Indique e ganhe, satisfação, sugestão de compra, vídeos, segurança
 - **Pedido:** "Pode fazer todas, na ordem" (7 melhorias; 2 e 5 unidas num fluxo de satisfação).
 - **Pré-checagem:** produção em aefeeb2; backup automático pelo deploy.
