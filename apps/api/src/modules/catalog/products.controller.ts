@@ -81,6 +81,7 @@ const bulkSchema = z.object({
   reason: z.string().min(3).max(200),
 });
 const importSchema = z.object({
+  mapping: z.record(z.string().max(60), z.string().max(120)).nullish(),
   csv: z.string().min(10).max(2_000_000).optional(),
   /** Arquivo .xlsx ou .csv em base64 (até 5 MB). */
   file: z.string().max(7_000_000).optional(),

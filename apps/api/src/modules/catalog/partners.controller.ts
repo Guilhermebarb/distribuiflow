@@ -62,7 +62,8 @@ const supplierSchema = z.object({
   active: z.boolean().optional(),
 });
 const formatQuery = z.object({ format: z.enum(['csv', 'xlsx']).default('csv') });
-const importSchema = z.object({ file: z.string().max(7_000_000).optional(), csv: z.string().max(2_000_000).optional(), fileName: z.string().max(200).optional() })
+const importSchema = z.object({
+  mapping: z.record(z.string().max(60), z.string().max(120)).nullish(), file: z.string().max(7_000_000).optional(), csv: z.string().max(2_000_000).optional(), fileName: z.string().max(200).optional() })
   .refine((v) => v.csv || v.file, 'Envie um arquivo .xlsx ou .csv');
 /** Colunas da planilha de clientes (exportação = modelo de importação). */
 const CUSTOMER_COLUMNS: XlsxColumn[] = [

@@ -95,7 +95,32 @@ export async function parseXlsx(buf: Buffer): Promise<Record<string, string>[]> 
 }
 
 /** Arquivo enviado pela tela (base64) → linhas, aceitando .xlsx ou .csv. */
-export async function rowsFromUpload(input: { csv?: string; file?: string; fileName?: string }, parseCsv: (t: string) => Record<string, string>[]) {
+export async function rowsFromUpload(input: { csv?: string; file?: string; fileName?: string; mapping?: Record<string, string> | null }, parseCsv: (t: string) => Record<string, string>[]) {
+  return applyMapping(await readUpload(input, parseCsv), input.mapping);
+}
+
+/**
+ * Planilha exportada de outro sistema: cada coluna nossa pode vir com outro nome ("Produto" em vez de "descricao").
+ * mapping = { campo_nosso: cabecalho_da_planilha }. Os cabeçalhos são comparados já normalizados.
+ */
+export function applyMapping(rows: Record<string, string>[], mapping?: Record<string, string> | null) {
+  const pairs = Object.entries(mapping ?? {}).map(([ours, theirs]) => [normalizeHeader(ours), normalizeHeader(String(theirs ?? ''))] as const).filter(([o, t]) => o && t && o !== t);
+  if (!pairs.length) return rows;
+  return rows.map((r) => {
+    const out = { ...r };
+    for (const [o, t] of pairs) out[o] = r[t] ?? '';
+    return out;
+  });
+}
+
+/** Cabeçalhos (normalizados) presentes nas linhas, na ordem em que aparecem. */
+export function headersOf(rows: Record<string, string>[]) {
+  const seen: string[] = [];
+  for (const r of rows.slice(0, 200)) for (const k of Object.keys(r)) if (!seen.includes(k)) seen.push(k);
+  return seen;
+}
+
+async function readUpload(input: { csv?: string; file?: string; fileName?: string }, parseCsv: (t: string) => Record<string, string>[]) {
   if (input.csv) return normalizeKeys(parseCsv(input.csv));
   if (!input.file) throw new BusinessError('FILE_REQUIRED', 'Envie um arquivo .xlsx ou .csv');
   const buf = Buffer.from(input.file, 'base64');

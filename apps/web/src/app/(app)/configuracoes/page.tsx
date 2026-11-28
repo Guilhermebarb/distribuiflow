@@ -1,4 +1,5 @@
 'use client';
+import { MigrationWizard } from '@/components/migration';
 import { IdleLogoutSetting } from '@/components/idle-logout';
 import { OpenApiSettings } from '@/components/open-api';
 import { useQuery } from '@tanstack/react-query';
@@ -179,7 +180,7 @@ function SettingsInner() {
   const params = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') ?? 'empresa');
   const { data, isLoading } = useQuery({ queryKey: ['settings'], queryFn: () => api('/settings') });
-  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['modulos', 'Módulos'], ['integracoes', 'Integrações'], ['api', 'Conectar sistemas'], ['automacoes', 'Automações'], ['assinatura', 'Assinatura'], ['indique', 'Indique e ganhe']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
+  const tabs = [['empresa', 'Empresa'], ['operacao', 'Operação e PDV'], ['fiscal', 'Fiscal'], ...(can('settings.manage') ? [['modulos', 'Módulos'], ['integracoes', 'Integrações'], ['api', 'Conectar sistemas'], ['automacoes', 'Automações'], ['assinatura', 'Assinatura'], ['indique', 'Indique e ganhe'], ['migracao', 'Trazer do sistema antigo']] : []), ['seguranca', 'Segurança'], ...(can('audit.view') ? [['auditoria', 'Auditoria']] : [])];
   return (
     <div>
       <PageHeader title="Configurações" />
@@ -196,6 +197,7 @@ function SettingsInner() {
         {tab === 'modulos' && <ModulesCard />}
         {tab === 'integracoes' && <div className="space-y-4"><AsaasCard />{mods.counter && <MercadoPagoCard />}<WhatsappCard />{mods.delivery && <IfoodCard />}</div>}
         {tab === 'api' && <OpenApiSettings />}
+        {tab === 'migracao' && <MigrationWizard />}
         {tab === 'seguranca' && <Security />}
         {tab === 'auditoria' && <Audit />}
       </>}
