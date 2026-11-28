@@ -204,6 +204,9 @@ export function Landing({ plans, appUrl, trialDays = 14, yearlyMonths = 10, foun
             <Reveal delay={100} className="mt-10">
               <SegmentCarousel items={SEGMENTS} href={signup} />
             </Reveal>
+            <p className="mt-8 text-center text-sm text-slate-600">
+              Também atende <a href="/sistema-para-disk-gas" className="font-semibold text-blue-600 hover:underline">disk gás</a> e <a href="/sistema-para-distribuidora-de-agua" className="font-semibold text-blue-600 hover:underline">distribuidora de água</a>: troca de botijão e galão, vazios e entregas.
+            </p>
           </div>
         </section>
 
