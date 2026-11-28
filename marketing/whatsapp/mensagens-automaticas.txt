@@ -11,11 +11,11 @@ Teste grátis por 14 dias, sem cartão: distribuiflow.tech
 
 ====================================================================
 2) MENSAGEM DE AUSÊNCIA  (Ferramentas comerciais › Mensagem de ausência)
-   Horário: "Fora do horário comercial"
-   (antes, em Perfil comercial › Horário: seg a sex 9h–18h, sáb 9h–12h)
+   Horário: "Fora do horário de atendimento"  (configurado em 28/11/2026)
+   Perfil comercial › Horário: TODOS os dias, 8h–20h
 ====================================================================
-Oi! Recebemos sua mensagem 🙂 Nosso atendimento é de segunda a sexta, das 9h às 18h, e sábado até o meio-dia. Respondemos assim que voltarmos.
-Se o caixa (PDV) estiver sem internet, pode continuar vendendo: tudo é enviado sozinho quando a conexão voltar.
+Oi! Nosso atendimento é de segunda a segunda, das 8h às 20h. Recebemos sua mensagem e respondemos assim que voltarmos.
+Se for urgente no sistema, veja a Central de ajuda (menu Ajuda dentro do DistribuiFlow).
 
 ====================================================================
 3) RESPOSTAS RÁPIDAS  (Ferramentas comerciais › Respostas rápidas › +)
