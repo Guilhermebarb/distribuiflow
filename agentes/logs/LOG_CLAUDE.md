@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-28 (Brasília) — Módulo Gás e Água, fase 2 ("Chamar hoje")
+- **Pedido:** "Sim, fase 2".
+- **Pré-checagem:** produção em 358e61c.
+- **Execução:** commit 305f43d — migração 20261128020000_repurchase (repurchase_contacts com RLS); GET /repurchase e POST /repurchase/contacts; tela /chamar-hoje (WhatsApp com mensagem pronta, ligar, pedido); /pedidos?novo=1&telefone= abre pedido já buscando o cliente.
+- **Pós-checagem:** 48 suítes / 268 testes locais ok; CI e Imagens verdes; migração aplicada, RLS ligado/forçado; app, site e renova 200.
+- **Pendências/riscos:** tela não conferida visualmente logado; lembrete automático pelo WhatsApp oficial depende da fase do atendente (Meta).
+
 ## 2026-11-28 (Brasília) — Módulo Gás e Água, fase 1
 - **Pedido:** "Sim, fase 1" do plano docs/plano-modulo-gas-e-agua.md.
 - **Pré-checagem:** produção em 4063052; pedido por telefone com "repetir último pedido" já existia (não refeito).

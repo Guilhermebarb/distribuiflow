@@ -1,6 +1,6 @@
 # Plano — Módulo "Gás e Água" (disk gás e distribuidora de água)
 
-Data: 27/11/2026. Situação: **fase 1 publicada em 28/11/2026 (commit fe16b11)**; fases 2–4 pendentes.
+Data: 27/11/2026. Situação: **fase 1 publicada em 28/11/2026 (commit fe16b11)**; fase 2 publicada em 28/11/2026 (commit 305f43d); fases 3–4 pendentes.
 
 ## Para quem
 - **Revenda de gás (GLP):** botijão P13 (cozinha), P20 (empilhadeira), P45 (comércio). Venda no balcão e, principalmente, **entrega por telefone/WhatsApp**.
