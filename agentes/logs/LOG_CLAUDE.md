@@ -2,6 +2,13 @@
 
 Modelo de entrada em [`CLAUDE.md`](../../CLAUDE.md#log-de-auditoria). Mais nova no topo. Nunca registrar segredos.
 
+## 2026-11-28 (Brasília) — Módulo Gás e Água, fase 4
+- **Pedido:** "Sim, fase 4".
+- **Pré-checagem:** produção em 0704049.
+- **Execução:** commit 927cf23 — migração 20261128030000_stop_containers (delivery_stops.containerReturns); entregador informa vazios por parada; acerto usa os vazios; GET /repurchase/report e aba Vasilhames › Relatório (cheios, completos, vazios por dia; margem por unidade; clientes que pararam).
+- **Pós-checagem:** 49 suítes / 272 testes locais ok; CI verde; migração aplicada; app, site e renova 200.
+- **Pendências/riscos:** validade do galão não implementada (regra não confirmada; controle por unidade pouco prático); telas não conferidas logado.
+
 ## 2026-11-28 (Brasília) — Módulo Gás e Água, fase 3 (nota do GLP)
 - **Pedido:** "Fase 3".
 - **Pré-checagem:** campos de combustível conferidos na documentação da Focus NFe (combustivel_codigo_anp, _descricao_anp, _percentual_glp, _percentual_gas_natural_nacional/_importado, _valor_partida, _sigla_uf); a doc não confirma explicitamente o grupo na NFC-e.
